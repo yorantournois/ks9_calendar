@@ -15,8 +15,16 @@ async function endOfDay() {
   await q(`update lists l set closed_at = null, closed_key = null, item_id = case when ${repeats} then item_id end, lead_id = case when ${repeats} then lead_id end where ${over}`)
 }
 
+/** Removes finished one-time items after a day; see lib/wipe.ts. Runs after endOfDay, so their lists are already dealt with. */
+async function wipe() {
+  await q(`delete from items i using done d where d.item_id = i.id and i.kind = 'todo' and i.repeat = 'none' and d.key = coalesce(i.date, '') and d.at < now() - interval '24 hours'`)
+  await q(`delete from items where kind = 'event' and repeat = 'none' and coalesce(end_date, date) < to_char((now() at time zone 'Europe/Amsterdam')::date - 1, 'YYYY-MM-DD')
+    and created_at < now() - interval '24 hours'`)
+}
+
 async function all() {
   await endOfDay()
+  await wipe()
   const [items, categories, people, done, lists] = await Promise.all([
     q(`select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips from items order by created_at, id`),
     q('select id, name, color from categories order by created_at, id'),

@@ -2,6 +2,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, addMonths, fmt, monthStart, relative, today, weekStart } from '../lib/dates.ts'
 import { tickLists } from '../lib/lists.ts'
+import { DAY } from '../lib/wipe.ts'
 import { doneSet, entriesBetween, line, overdue, priors, type Entry } from '../lib/occurrences.ts'
 import type { Data, Item, Tag } from '../lib/types.ts'
 import useFilters, { chosen, EVENTS, groupOf, noFilter, passes, Switch, type Filter } from './Filters.tsx'
@@ -254,12 +255,12 @@ function Todo({ send, filter, setFilter, onCategories, ...p }: Ctx & Filtered & 
     .map(l => (mine({ item: l.item, lead: null }) ? l : { ...l, priors: l.priors.filter(mine) }))
     .filter(l => l.priors.length || (l.item.kind === 'todo' && mine({ item: l.item, lead: null })))
     .sort((a, b) => a.sort.localeCompare(b.sort))
-  const recent = data.done.flatMap(d => {
+  const recent = data.done.filter(d => Date.parse(d.at) > Date.now() - DAY).flatMap(d => {
     const item = data.items.find(i => i.id === d.itemId), [start, lead] = d.key.split('|')
     if (!item || !passes(filter, item, data)) return []
     const e = lead ? priors(item, start, done).find(x => x.key === d.key) : item.kind === 'todo' && parent(item, start, true)
     return e && mine(e) ? [e] : []
-  }).slice(0, 15)
+  })
   const on = chosen(filter, data)
   const groups: { id: string; name: string; color: string }[] = [
     { id: EVENTS, name: 'For upcoming events', color: 'red' }, ...data.categories, { id: '', name: data.categories.length ? 'No category' : 'To-dos', color: 'grey' },
@@ -289,7 +290,7 @@ function Todo({ send, filter, setFilter, onCategories, ...p }: Ctx & Filtered & 
           </section>
         )
       })}
-      {recent.length > 0 && <details><summary>Recently done</summary><ul>{recent.map(e => <Row key={e.id + e.key} {...p} e={e} showDay={!!e.day} />)}</ul></details>}
+      {recent.length > 0 && <details><summary>Recently done</summary><p className="empty">Stays here for a day, in case you want to untick something.</p><ul>{recent.map(e => <Row key={e.id + e.key} {...p} e={e} showDay={!!e.day} />)}</ul></details>}
     </main>
   )
 }

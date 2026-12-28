@@ -11,6 +11,7 @@ import Sheet from './Sheet.tsx'
 
 type Base = { data: Data; done: Set<string>; now: string; send: Send; openList: (id: string) => void }
 
+const PEEK = 5
 export const count = (l: List) => { const n = openEntries(l).length; return n === 1 ? '1 item' : `${n} items` }
 const patch = (d: Data, id: string, f: (l: List) => List): Data => ({ ...d, lists: d.lists.map(l => (l.id === id ? f(l) : l)) })
 
@@ -42,12 +43,17 @@ export default function Lists(p: Base) {
       {!data.lists.length && <p className="empty">Collect things here as you think of them: groceries, a packing list, questions for the landlord.</p>}
       {data.lists.map(l => {
         const t = target(l, p), open = openEntries(l)
+        // The newest first, so what was just added is always in sight. "1 more" would take the line of the item itself.
+        const peek = [...open].reverse().slice(0, open.length > PEEK + 1 ? PEEK : PEEK + 1)
         return (
           <section key={l.id} className="listcard">
             <button className="listhead" onClick={() => openList(l.id)}>
               <span className="title">{l.name}</span><span className="count">{count(l)}</span>
               {t && <span className="sub">{l.closedKey !== null ? `${t.title} is done. ${t.item.repeat === 'none' ? 'This list goes away tonight.' : 'Clears tonight for next time.'}` : `For ${t.title}${t.at && `, ${t.at}`}`}</span>}
-              {open.length > 0 && <span className="peek">{open.slice(-12).reverse().map(e => e.text).join(', ')}</span>}
+              {open.length > 0 && <span className="peek">
+                {peek.map(e => <span key={e.id}>{e.text}</span>)}
+                {open.length > peek.length && <span className="more">… and {open.length - peek.length} more</span>}
+              </span>}
             </button>
             <QuickAdd label={l.name} what="an item" add={text => addEntry(send, l, text)} />
           </section>

@@ -2,7 +2,6 @@
 
 ## To build
 
-- [ ] After the next ship: turn the note on "Spouwmuur isolatie" ("Eerst: takken snoeien") into a real prior without a date.
 
 ## Suggested, not decided
 

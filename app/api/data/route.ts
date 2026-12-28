@@ -3,6 +3,7 @@ import { isDate } from '../../../lib/dates.ts'
 import { q, together } from '../../../lib/db.ts'
 import { nest, unnest } from '../../../lib/nest.ts'
 import type { Item } from '../../../lib/types.ts'
+import { KEEP_DAYS } from '../../../lib/wipe.ts'
 import { cleanEntry, cleanItem, cleanList, cleanTag, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
 
 const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips from items`
@@ -18,9 +19,9 @@ async function endOfDay() {
   await q(`update lists l set closed_at = null, closed_key = null, item_id = case when ${repeats} then item_id end, lead_id = case when ${repeats} then lead_id end where ${over}`)
 }
 
-/** Removes finished one-time items after a day; see lib/wipe.ts. Runs after endOfDay, so their lists are already dealt with. */
+/** Deletes completed to-dos after a week and past events after a day; see lib/wipe.ts. Runs after endOfDay, so their lists are already dealt with. */
 async function wipe() {
-  await q(`delete from items i using done d where d.item_id = i.id and i.kind = 'todo' and i.repeat = 'none' and d.key = coalesce(i.date, '') and d.at < now() - interval '24 hours'`)
+  await q(`delete from items i using done d where d.item_id = i.id and i.kind = 'todo' and i.repeat = 'none' and d.key = coalesce(i.date, '') and d.at < now() - interval '${KEEP_DAYS} days'`)
   await q(`delete from items where kind = 'event' and repeat = 'none' and coalesce(end_date, date) < to_char((now() at time zone 'Europe/Amsterdam')::date - 1, 'YYYY-MM-DD')
     and created_at < now() - interval '24 hours'`)
 }

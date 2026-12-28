@@ -5,10 +5,9 @@ const iso = (d: Date) => d.toISOString().slice(0, 10)
 export const isDate = (v: unknown): v is string =>
   typeof v === 'string' && /^(19|20|21)\d\d-\d\d-\d\d$/.test(v) && !isNaN(+utc(v)) && iso(utc(v)) === v
 
-export function today(): string {
-  const n = new Date()
-  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`
-}
+/** The calendar day of a moment, on the clock of this device. */
+export const localDay = (n: Date) => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`
+export const today = () => localDay(new Date())
 export const addDays = (d: string, n: number) => { const x = utc(d); x.setUTCDate(x.getUTCDate() + n); return iso(x) }
 export const diffDays = (a: string, b: string) => Math.round((+utc(b) - +utc(a)) / 864e5)
 /** Adds months, staying on the last day when the month is too short (31 Jan -> 28 Feb). */
@@ -29,6 +28,7 @@ export function relative(d: string, now: string) {
   if (n === 0) return 'Today'
   if (n === 1) return 'Tomorrow'
   if (n === -1) return 'Yesterday'
+  if (Math.abs(n) < 7 && n < 0) return `Last ${fmt(d, { weekday: 'long' })}`
   if (n > 1 && n < 7) return fmt(d, { weekday: 'long' })
   return fmt(d, { weekday: 'short', day: 'numeric', month: 'short', ...(d.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }) })
 }

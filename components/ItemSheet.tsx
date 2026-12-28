@@ -1,7 +1,6 @@
 'use client'
 import { useState } from 'react'
 import { addDays, fmt, today, weekday } from '../lib/dates.ts'
-import { listTurn } from '../lib/lists.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
@@ -9,6 +8,7 @@ import type { Data, Item, Lead, Repeat, Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import { LinkedLists } from './Lists.tsx'
+import Picker from './Picker.tsx'
 import Sheet from './Sheet.tsx'
 
 /** start: the turn that was tapped. priorId: open that prior instead of the whole item. fixed: no choice between event and to-do. */
@@ -37,8 +37,9 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
   const set = (p: Partial<Item>) => { setIt(x => ({ ...x, ...p })); setError('') }
   /** The name being typed for a new category, or null when that box is closed. */
   const [newCat, setNewCat] = useState<string | null>(null)
-  /** The id of the item this to-do moves under when saved, '' while choosing, or null when not asked for. */
-  const [into, setInto] = useState<string | null>(null)
+  /** What this to-do moves under when saved: the item and which turn of it. */
+  const [into, setInto] = useState<{ id: string; start: string } | null>(null)
+  const [picking, setPicking] = useState(false)
   const event = it.kind === 'event'
   const now = today()
   const repeating = !draft.isNew && draft.item.repeat !== 'none'
@@ -47,11 +48,9 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
   const rule = parse(it.repeat)
   const upcoming = !rule || !it.date ? [] : starts({ ...it, skips: [] }, from, addDays(from, Math.max(60, period(rule) * 9))).slice(0, period(rule) > 300 ? 3 : 8)
 
-  // What this to-do can become a prior of: everything still to come, except itself.
-  const canNest = !event && it.repeat === 'none' && !lists.done.has(`${it.id}#${it.date ?? ''}`)
-  const parents = !canNest ? [] : data.items.filter(i => i.id !== it.id).map(i => ({ i, start: listTurn(i, null, lists.done, now) }))
-    .filter((x): x is { i: Item; start: string } => x.start !== null).sort((a, b) => a.start.localeCompare(b.start) || a.i.title.localeCompare(b.i.title))
-  const target = parents.find(x => x.i.id === into)
+  const canNest = !event && it.repeat === 'none' && !lists.done.has(`${it.id}#${it.date ?? ''}`) && data.items.some(i => i.id !== it.id)
+  const under = canNest && into ? data.items.find(i => i.id === into.id) : undefined
+  const target = under && into ? { i: under, start: into.start } : null
 
   async function run(body: Record<string, unknown>) {
     setBusy(true)
@@ -141,18 +140,13 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
             <button type="button" className="chip new" onClick={addLead}>+ Add a prior</button>
             {event && SUGGESTED.filter(s => !it.leads.some(l => l.text.trim().toLowerCase() === s.text.toLowerCase())).map(s =>
               <button type="button" key={s.text} className="chip new" onClick={() => set({ leads: [...it.leads, { ...s, id: newId().slice(0, 8), personId: null }] })}>+ {s.text}</button>)}
-            {parents.length > 0 && into === null && <button type="button" className="chip new" onClick={() => setInto('')}>+ Add as prior</button>}
+            {canNest && !target && <button type="button" className="chip new" onClick={() => setPicking(true)}>+ Add as prior</button>}
           </div>
-          {parents.length > 0 && into !== null && <div className="prior">
-            <label>Add as prior to
-              <select autoFocus value={target ? into : ''} onChange={e => { setInto(e.target.value); setError('') }}>
-                <option value="">Choose a to-do or event</option>
-                {([['Events', parents.filter(x => x.i.kind === 'event')], ['To-dos with a date', parents.filter(x => x.i.kind === 'todo' && x.start)], ['To-dos without a date', parents.filter(x => x.i.kind === 'todo' && !x.start)]] as const).map(([label, list]) =>
-                  list.length > 0 && <optgroup key={label} label={label}>{list.map(({ i, start }) => <option key={i.id} value={i.id}>{i.title}{start && ` (${fmt(start, { weekday: 'short', day: 'numeric', month: 'short' })})`}</option>)}</optgroup>)}
-              </select>
-            </label>
-            {target && <p className="explain">{nestHint(it, target.i, target.start, lists.done)}</p>}
-            <button type="button" className="link" onClick={() => setInto(null)}>Cancel</button>
+          {target && <div className="prior">
+            <div className="linkedto"><span>Prior to <b>{target.i.title}</b></span>
+              <button type="button" className="link" onClick={() => setPicking(true)}>Change</button>
+              <button type="button" className="link red" onClick={() => setInto(null)}>Cancel</button></div>
+            <p className="explain">{nestHint(it, target.i, target.start, lists.done)}</p>
           </div>}
         </fieldset>
         {!draft.isNew && <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
@@ -163,6 +157,7 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
           <button type="button" className="link red" disabled={busy} onClick={() => sure ? run({ action: 'delete', id: it.id }) : setSure(true)}>{sure ? (repeating ? 'Yes, delete every repeat' : 'Yes, delete it') : 'Delete'}</button>
         </div>}
       </form>
+      {picking && <Picker data={data} done={lists.done} now={now} title="Add as prior to" without={it.id} close={() => setPicking(false)} onPick={x => { setInto({ id: x.itemId, start: x.start }); setError('') }} />}
     </Sheet>
   )
 }

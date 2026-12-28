@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { addMonths, weekStart } from '../lib/dates.ts'
-import { currentTurn, entriesBetween, leadMoment, line, overdue, priors, starts } from '../lib/occurrences.ts'
+import { currentTurn, entriesBetween, leadMoment, line, overdue, priors, starts, upcomingEvents } from '../lib/occurrences.ts'
 import type { Item, Lead } from '../lib/types.ts'
 import { cleanItem } from '../lib/validate.ts'
 
@@ -112,4 +112,10 @@ test('priors without a date stay with their parent and off the calendar', () => 
   const event = item({ kind: 'event', date: '2027-06-01', repeat: 'yearly', leads: [prior({ unit: 'none', amount: 0 })] })
   assert.equal(line(event, none, '2026-12-28'), null)
   assert.equal(line(event, none, '2027-05-25')!.priors.length, 1)
+})
+
+test('upcoming events show each event once, with the one going on now', () => {
+  const e = (id: string, p: Partial<Item>) => item({ id, title: id, kind: 'event', ...p })
+  const list = upcomingEvents([e('past', { date: '2026-12-27' }), e('now', { date: '2026-12-26', endDate: '2026-12-29' }), e('weekly', { date: '2026-01-01', repeat: 'weekly' }), e('late', { date: '2027-06-01' }), item({ date: '2026-12-29' })], '2026-12-28')
+  assert.deepEqual(list.map(x => [x.item.id, x.start]), [['now', '2026-12-26'], ['weekly', '2026-12-31'], ['late', '2027-06-01']])
 })

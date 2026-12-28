@@ -1,9 +1,9 @@
 'use client'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { addDays, addMonths, fmt, monthStart, relative, today, weekStart } from '../lib/dates.ts'
+import { addDays, addMonths, fmt, localDay, monthStart, relative, today, weekStart } from '../lib/dates.ts'
 import { tickLists } from '../lib/lists.ts'
-import { DAY } from '../lib/wipe.ts'
-import { doneSet, entriesBetween, line, overdue, priors, type Entry } from '../lib/occurrences.ts'
+import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
+import { doneSet, entriesBetween, leadMoment, line, overdue, priors, upcomingEvents, type Entry } from '../lib/occurrences.ts'
 import type { Data, Item, Tag } from '../lib/types.ts'
 import useFilters, { chosen, EVENTS, groupOf, noFilter, passes, Switch, type Filter } from './Filters.tsx'
 import ItemSheet, { blank, type Draft } from './ItemSheet.tsx'
@@ -26,6 +26,7 @@ export default function App() {
   const [day, setDay] = useState(now)
   const [todoFilter, setTodoFilter] = useState(noFilter)
   const [calFilter, setCalFilter] = useState(noFilter)
+  const [completed, setCompleted] = useState(false)
   // Every change gets a number; an answer older than the newest change is ignored.
   const version = useRef(0)
   const pending = useRef(0)
@@ -88,8 +89,10 @@ export default function App() {
 
   if (!data) return <main className="loading"><p role="status">{toast || 'Opening…'}</p>{toast && <button className="primary" onClick={() => { setToast(''); load() }}>Try again</button>}</main>
 
-  const ctx: Ctx = { data, done, now, tick, open: setDraft, openList: setListId }
-  const lists = { data, done, now, send, openList: setListId }
+  // Completed to-dos are kept for a week, but after a day they only show under Completed.
+  const shown = { ...data, items: data.items.filter(i => !finished(i, data.done, now, Date.now())) }
+  const ctx: Ctx = { data: shown, done, now, tick, open: setDraft, openList: setListId }
+  const lists = { data: shown, done, now, send, openList: setListId }
   // A new item starts with what is being looked at: the day, the person, or the one chosen category.
   const add = () => {
     if (tab === 'lists') { const box = document.getElementById('newlist'); box?.scrollIntoView({ block: 'center' }); return box?.focus() }
@@ -98,18 +101,20 @@ export default function App() {
     const categoryId = !more && only && only !== EVENTS ? only : null
     const item = blank(tab === 'todo' || categoryId ? 'todo' : 'event', tab === 'todo' ? null : tab === 'calendar' ? day : now)
     setDraft({ item: { ...item, categoryId, personId: f.who || null }, isNew: true, fixed: tab === 'todo' })
+    setCompleted(false)
   }
 
   return (
     <div className="app">
-      {tab === 'home' && <Home {...ctx} goTodo={() => setTab('todo')} />}
+      {tab === 'home' && <Home {...ctx} goTodo={() => { setTab('todo'); setCompleted(false) }} />}
       {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} filter={calFilter} setFilter={setCalFilter} />}
-      {tab === 'todo' && <Todo {...ctx} send={send} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
+      {tab === 'todo' && completed && <Completed {...ctx} data={data} filter={todoFilter} setFilter={setTodoFilter} back={() => setCompleted(false)} />}
+      {tab === 'todo' && !completed && <Todo {...ctx} send={send} goCompleted={() => { setCompleted(true); window.scrollTo(0, 0) }} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
       {tab === 'lists' && <Lists {...lists} />}
       <nav aria-label="Main">
         <NavButton on={tab === 'home'} label="Home" onClick={() => setTab('home')} d="M4 11 12 4l8 7v9h-5.5v-5.5h-5V20H4z" />
         <NavButton on={tab === 'calendar'} label="Calendar" onClick={() => setTab('calendar')} d="M4 6h16v14H4zM4 10.5h16M8.5 3.5V7M15.5 3.5V7" />
-        <NavButton on={tab === 'todo'} label="To-do" onClick={() => setTab('todo')} d="m4 7 2 2 3.5-4M13 7h7M4 16l2 2 3.5-4M13 16h7" />
+        <NavButton on={tab === 'todo'} label="To-do" onClick={() => { setTab('todo'); setCompleted(false) }} d="m4 7 2 2 3.5-4M13 7h7M4 16l2 2 3.5-4M13 16h7" />
         <NavButton on={tab === 'lists'} label="Lists" onClick={() => setTab('lists')} d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
         <button className="add" onClick={add}><svg viewBox="0 0 24 24" aria-hidden><path d="M12 5v14M5 12h14" /></svg>Add</button>
       </nav>
@@ -217,6 +222,8 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
   for (const e of entries) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e])
   const go = (n: number) => { const m = addMonths(month, n); setMonth(m); setDay(m === monthStart(now) ? now : m) }
   const list = byDay.get(day) ?? []
+  const [more, setMore] = useState(false)
+  const events = upcomingEvents(data.items, now).filter(x => !filter.who || x.item.personId === filter.who)
   return (
     <main>
       <header className="month">
@@ -241,11 +248,15 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
       <section><h2>{fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
         {list.length ? <ul>{list.map(e => <RowWithPriors key={e.id} {...p} e={e} />)}</ul> : <p className="empty">{filters.active ? 'Nothing on this day with this filter.' : 'Nothing planned. Tap Add to put something on this day.'}</p>}
       </section>
+      <section><h2>Upcoming events</h2>
+        {events.length ? <ul>{events.slice(0, more ? undefined : 5).map(x => <Row key={x.item.id} {...p} e={parent(x.item, x.start, false)} showDay />)}</ul> : <p className="empty">No events coming up{filter.who ? ' for this person' : ''}.</p>}
+        {events.length > 5 && !more && <button className="link" onClick={() => setMore(true)}>Show all {events.length} events</button>}
+      </section>
     </main>
   )
 }
 
-function Todo({ send, filter, setFilter, onCategories, ...p }: Ctx & Filtered & { send: Send; onCategories: () => void }) {
+function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx & Filtered & { send: Send; onCategories: () => void; goCompleted: () => void }) {
   const { data, done, now } = p
   const { who } = filter
   const filters = useFilters({ data, filter, set: setFilter, on: 'todo', onCategories })
@@ -255,19 +266,13 @@ function Todo({ send, filter, setFilter, onCategories, ...p }: Ctx & Filtered & 
     .map(l => (mine({ item: l.item, lead: null }) ? l : { ...l, priors: l.priors.filter(mine) }))
     .filter(l => l.priors.length || (l.item.kind === 'todo' && mine({ item: l.item, lead: null })))
     .sort((a, b) => a.sort.localeCompare(b.sort))
-  const recent = data.done.filter(d => Date.parse(d.at) > Date.now() - DAY).flatMap(d => {
-    const item = data.items.find(i => i.id === d.itemId), [start, lead] = d.key.split('|')
-    if (!item || !passes(filter, item, data)) return []
-    const e = lead ? priors(item, start, done).find(x => x.key === d.key) : item.kind === 'todo' && parent(item, start, true)
-    return e && mine(e) ? [e] : []
-  })
   const on = chosen(filter, data)
   const groups: { id: string; name: string; color: string }[] = [
     { id: EVENTS, name: 'For upcoming events', color: 'red' }, ...data.categories, { id: '', name: data.categories.length ? 'No category' : 'To-dos', color: 'grey' },
   ]
   return (
     <main>
-      <header className="month"><h1>To-do</h1>{filters.button}</header>
+      <header className="month"><h1>To-do</h1><button className="filterbtn" onClick={goCompleted}><svg viewBox="0 0 24 24" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>Completed</button>{filters.button}</header>
       <Switch label="Show to-dos of" value={who} options={[['', 'All'], ...data.people.map(x => [x.id, x.name] as [string, string])]} onPick={w => setFilter({ ...filter, who: w })} />
       {filters.panel}
       {groups.map(c => {
@@ -290,7 +295,33 @@ function Todo({ send, filter, setFilter, onCategories, ...p }: Ctx & Filtered & 
           </section>
         )
       })}
-      {recent.length > 0 && <details><summary>Recently done</summary><p className="empty">Stays here for a day, in case you want to untick something.</p><ul>{recent.map(e => <Row key={e.id + e.key} {...p} e={e} showDay={!!e.day} />)}</ul></details>}
+    </main>
+  )
+}
+
+/** Everything ticked in the past week, newest first. Unticking puts it back where it was. */
+function Completed({ filter, setFilter, back, ...p }: Ctx & Filtered & { back: () => void }) {
+  const { data, now } = p
+  const { who } = filter
+  const filters = useFilters({ data, filter, set: setFilter, on: 'todo' })
+  const list = data.done.filter(d => Date.parse(d.at) > Date.now() - KEEP_DAYS * DAY).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap(d => {
+    const item = data.items.find(i => i.id === d.itemId), [start, leadId] = d.key.split('|')
+    if (!item || !passes(filter, item, data)) return []
+    const lead = item.leads.find(l => l.id === leadId)
+    if (leadId ? !lead : item.kind !== 'todo') return []
+    const e: Entry = lead ? { ...parent(item, start, true), ...leadMoment(start, item.time, lead), id: item.id + d.key, lead, key: d.key, tickable: true } : { ...parent(item, start, true), id: item.id + d.key }
+    return !who || personOf(e) === who ? [{ e, on: localDay(new Date(d.at)) }] : []
+  })
+  const days = [...new Set(list.map(x => x.on))]
+  return (
+    <main>
+      <button className="link back" onClick={back}><svg viewBox="0 0 24 24" aria-hidden><path d="m14.5 5-7 7 7 7" /></svg>To-do</button>
+      <header className="month"><h1>Completed</h1>{filters.button}</header>
+      <Switch label="Show completed to-dos of" value={who} options={[['', 'All'], ...data.people.map(x => [x.id, x.name] as [string, string])]} onPick={w => setFilter({ ...filter, who: w })} />
+      {filters.panel}
+      <p className="empty">From the past {KEEP_DAYS} days. Untick something to bring it back.</p>
+      {!list.length && <p className="empty">Nothing completed{who || filters.active ? ' with this filter' : ' yet'}.</p>}
+      {days.map(d => <section key={d}><h2>{relative(d, now)}</h2><ul>{list.filter(x => x.on === d).map(({ e }) => <Row key={e.id} {...p} e={e} />)}</ul></section>)}
     </main>
   )
 }

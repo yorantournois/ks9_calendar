@@ -6,7 +6,7 @@ import { PEOPLE, type Data, type Item, type List } from '../lib/types.ts'
 import { endOfDay, tickLists } from '../lib/lists.ts'
 import { nest, unnest } from '../lib/nest.ts'
 import { doneSet } from '../lib/occurrences.ts'
-import { finished } from '../lib/wipe.ts'
+import { finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { cleanEntry, cleanItem, cleanList, cleanTag, COLORS, Invalid } from '../lib/validate.ts'
 
 const KEY = 'ks9-preview-3'
@@ -57,7 +57,7 @@ try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(k
 const change = (listId: string, f: (l: List) => List) => { data.lists = data.lists.map(l => (l.id === listId ? f(l) : l)) }
 try { const day = localStorage.getItem(KEY + '-day'); if (day && day < today()) data.lists = endOfDay(data.lists, data.items) } catch {}
 {
-  const gone = new Set(data.items.filter(i => finished(i, data.done, today(), Date.now())).map(i => i.id))
+  const gone = new Set(data.items.filter(i => finished(i, data.done, today(), Date.now(), KEEP_DAYS)).map(i => i.id))
   data = { ...data, items: data.items.filter(i => !gone.has(i.id)), done: data.done.filter(d => !gone.has(d.itemId)), lists: data.lists.map(l => (l.itemId && gone.has(l.itemId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l)) }
 }
 

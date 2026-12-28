@@ -14,7 +14,7 @@ export function passes(f: Filter, item: Item, data: Data) {
   return (!on.length || on.includes(groupOf(item))) && (!f.when || (f.when === 'dated') === !!item.date)
 }
 
-type Props = { data: Data; filter: Filter; set: (f: Filter) => void; on: 'calendar' | 'todo'; onCategories?: () => void }
+type Props = { data: Data; filter: Filter; set: (f: Filter) => void; on: 'calendar' | 'todo' | 'pick'; onCategories?: () => void }
 
 /** The Filter button with its panel. While closed, it still shows what is being filtered. */
 export default function useFilters({ data, filter, set, on, onCategories }: Props) {
@@ -22,7 +22,7 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
   const cats = chosen(filter, data)
   const calendar = on === 'calendar'
   const options = [
-    { id: EVENTS, name: calendar ? 'Events' : 'For events', color: 'red' }, ...data.categories,
+    { id: EVENTS, name: on === 'todo' ? 'For events' : 'Events', color: 'red' }, ...data.categories,
     ...(!calendar && data.items.some(i => i.kind === 'todo' && !i.categoryId) ? [{ id: '', name: 'No category', color: 'grey' }] : []),
   ]
   const flip = (id: string) => set({ ...filter, cats: cats.includes(id) ? cats.filter(x => x !== id) : [...cats, id] })

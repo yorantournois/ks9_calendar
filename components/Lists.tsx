@@ -2,10 +2,11 @@
 import { useState } from 'react'
 import { fmt } from '../lib/dates.ts'
 import { listsFor, listTurn, openEntries } from '../lib/lists.ts'
-import { leadMoment, line } from '../lib/occurrences.ts'
+import { leadMoment } from '../lib/occurrences.ts'
 import type { Data, Item, List, ListEntry } from '../lib/types.ts'
 import type { Send } from './App.tsx'
 import { newId } from './ItemSheet.tsx'
+import Picker from './Picker.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Sheet from './Sheet.tsx'
 
@@ -74,6 +75,7 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
   const { data, send, done, now } = p
   const l = data.lists.find(x => x.id === id)
   const [sure, setSure] = useState(false)
+  const [picking, setPicking] = useState(false)
   if (!l) return <Sheet title="List" close={close}><p className="empty">This list is gone. It was cleared or removed.</p></Sheet>
   const t = target(l, p)
   const save = (c: Partial<List>) => {
@@ -96,31 +98,26 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
     </li>
   )
   const ticked = current.filter(e => e.checked)
-  // Everything still to be done, soonest first, each followed by its priors.
-  const options = data.items.map(i => ({ i, l: line(i, done, now), start: listTurn(i, null, done, now) })).filter(x => x.start !== null || x.i.id === l.itemId)
-    .sort((a, b) => (a.l?.sort ?? a.start ?? '').localeCompare(b.l?.sort ?? b.start ?? ''))
   return (
     <Sheet title={l.name} close={close}>
       <div className="listsheet">
-        {closed && <p className="explain">{t?.title ?? 'The to-do'} is done, so {t && t.item.repeat !== 'none' ? 'these items clear tonight. What you add now is for next time.' : 'this list goes away tonight.'} Ticked it by accident? Untick it under Recently done.</p>}
+        {closed && <p className="explain">{t?.title ?? 'The to-do'} is done, so {t && t.item.repeat !== 'none' ? 'these items clear tonight. What you add now is for next time.' : 'this list goes away tonight.'} Ticked it by accident? Untick it under Completed in the To-do tab.</p>}
         <QuickAdd label={l.name} what="an item" focus={!l.entries.length} add={text => addEntry(send, l, text)} />
         {current.length > 0 && <ul className="entries">{sorted(current).map(row)}</ul>}
         {ticked.length > 0 && <button className="link" onClick={() => remove(ticked.map(e => e.id))}>Remove ticked items</button>}
         {old.length > 0 && <><h3>Clears tonight</h3><ul className="entries">{sorted(old).map(row)}</ul></>}
-        <label>Linked to
-          <select value={l.itemId ? `${l.itemId}|${l.leadId ?? ''}` : ''} onChange={e => { const [itemId, leadId] = e.target.value.split('|'); save({ itemId: itemId || null, leadId: leadId || null }) }}>
-            <option value="">Nothing, just a list</option>
-            {options.map(({ i, start }) => [
-              <option key={i.id} value={`${i.id}|`}>{i.title}{start && ` (${when(start)})`}</option>,
-              ...i.leads.map(x => <option key={i.id + x.id} value={`${i.id}|${x.id}`}>{'\u00a0\u00a0\u00a0Prior: '}{x.text || 'Get ready'}{start && x.unit !== 'none' && ` (${when(leadMoment(start, i.time, x).day)})`}</option>),
-            ])}
-          </select>
-        </label>
+        <fieldset><legend>Linked to</legend>
+          {t ? <div className="linkedto"><span><b>{t.title}</b>{t.at && <small>{t.at}</small>}</span>
+            <button type="button" className="link" onClick={() => setPicking(true)}>Change</button>
+            <button type="button" className="link red" onClick={() => save({ itemId: null, leadId: null })}>Unlink</button></div>
+            : <button type="button" className="chip new" onClick={() => setPicking(true)}>+ Link to a to-do, event or prior</button>}
+        </fieldset>
         {t && !closed && <p className="explain">{t.item.kind === 'event' && !l.leadId ? 'Stays until you delete it, because an event has nothing to tick.'
           : t.item.repeat === 'none' ? 'Goes away at the end of the day you tick that.' : 'Emptied at the end of the day you tick that, ready for next time.'}</p>}
         <label>Name<input key={l.name} defaultValue={l.name} maxLength={60} onBlur={e => { const n = e.target.value.trim(); if (!n) e.target.value = l.name; else if (n !== l.name) save({ name: n }) }} /></label>
         <div className="danger"><button className="link red" onClick={async () => { if (!sure) return setSure(true); if (!(await send({ action: 'deleteList', id }))) close() }}>{sure ? 'Yes, delete this list' : 'Delete list'}</button></div>
       </div>
+      {picking && <Picker data={data} done={done} now={now} title="Link this list to" withPriors close={() => setPicking(false)} onPick={x => save({ itemId: x.itemId, leadId: x.leadId })} />}
     </Sheet>
   )
 }

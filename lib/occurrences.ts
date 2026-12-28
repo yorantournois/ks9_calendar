@@ -109,3 +109,13 @@ export function line(item: Item, done: Set<string>, now: string): Line | null {
   }
   return null
 }
+
+/** Events that are on now or still to come, each once with its next date, soonest first. */
+export function upcomingEvents(items: Item[], now: string): { item: Item; start: string }[] {
+  return items.flatMap(item => {
+    if (item.kind !== 'event' || !item.date) return []
+    const span = item.endDate ? diffDays(item.date, item.endDate) : 0
+    const [start] = starts(item, addDays(now, -span), item.repeat === 'none' ? '9999-12-31' : addDays(now, horizon(item)))
+    return start ? [{ item, start }] : []
+  }).sort((a, b) => a.start.localeCompare(b.start) || (a.item.time ?? '').localeCompare(b.item.time ?? '') || a.item.title.localeCompare(b.item.title))
+}

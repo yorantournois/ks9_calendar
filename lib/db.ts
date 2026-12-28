@@ -1,4 +1,5 @@
 import pg from 'pg'
+import { PEOPLE } from './types.ts'
 
 const url = () => process.env.DATABASE_URL || process.env.POSTGRES_URL || ''
 export const hasDatabase = () => !!url()
@@ -24,8 +25,18 @@ async function setup(pool: pg.Pool) {
     await c.query('select pg_advisory_xact_lock(909)')
     await c.query(schema)
     const first = await c.query(`insert into meta values ('seeded') on conflict do nothing`)
-    if (first.rowCount) for (const [n, col] of [['House', 'blue'], ['Events', 'red'], ['Groceries', 'green'], ['Birthdays', 'purple']])
+    if (first.rowCount) for (const [n, col] of [['House', 'blue'], ['Events', 'red']])
       await c.query('insert into categories (name, color) values ($1, $2)', [n, col])
+    // Once: go to the two fixed people (keeping what was already theirs) and drop two starter categories.
+    const v2 = await c.query(`insert into meta values ('fixed-people') on conflict do nothing`)
+    if (v2.rowCount) {
+      for (const p of PEOPLE) {
+        await c.query('insert into people (id, name, color) values ($1, $2, $3)', [p.id, p.name, p.color])
+        await c.query('update items set person_id = $1 where person_id in (select id from people where lower(trim(name)) = lower($2))', [p.id, p.name])
+      }
+      await c.query('delete from people where id <> all($1::uuid[])', [PEOPLE.map(p => p.id)])
+      await c.query(`delete from categories where name in ('Groceries', 'Birthdays')`)
+    }
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }

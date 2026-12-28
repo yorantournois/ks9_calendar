@@ -2,13 +2,14 @@
 import { useState } from 'react'
 import { addDays, fmt, today } from '../lib/dates.ts'
 import type { Data, Item, Repeat, Tag } from '../lib/types.ts'
+import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import Sheet from './Sheet.tsx'
 
 export type Draft = { item: Item; isNew: boolean; start?: string }
 
 // crypto.randomUUID needs https, so this also works on a phone testing over local wifi.
-function newId() {
+export function newId() {
   const b = crypto.getRandomValues(new Uint8Array(16))
   b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128
   return [...b].map(x => x.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
@@ -25,6 +26,8 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
   const set = (p: Partial<Item>) => { setIt(x => ({ ...x, ...p })); setError('') }
+  /** The name being typed for a new category, or null when that box is closed. */
+  const [newCat, setNewCat] = useState<string | null>(null)
   const event = it.kind === 'event'
   const now = today()
   const repeating = !draft.isNew && draft.item.repeat !== 'none'
@@ -34,11 +37,29 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
     const e = await send(body)
     if (e) { setError(e); setBusy(false) } else close()
   }
-  function save(e: React.FormEvent) {
+  /** Creates the typed category, or picks the existing one with that name. Returns its id, or null when it failed. */
+  async function addCategory(): Promise<string | null> {
+    const name = newCat!.trim()
+    const same = data.categories.find(c => c.name.toLowerCase() === name.toLowerCase())
+    const id = same?.id ?? newId()
+    if (!same) {
+      setBusy(true)
+      const e = await send({ action: 'saveCategory', isNew: true, tag: { id, name, color: nextColor(data.categories) } })
+      setBusy(false)
+      if (e) { setError(e); return null }
+    }
+    set({ categoryId: id }); setNewCat(null)
+    return id
+  }
+  async function save(e: React.FormEvent) {
     e.preventDefault()
+    if (busy) return
     if (!it.title.trim()) return setError('Give it a name first.')
     if (event && !it.date) return setError('Pick a date for this event.')
-    run({ action: 'save', item: it, isNew: draft.isNew })
+    // Someone who types a new category and goes straight to Save means to use it.
+    const categoryId = newCat?.trim() ? await addCategory() : it.categoryId
+    if (newCat?.trim() && !categoryId) return
+    run({ action: 'save', item: { ...it, categoryId }, isNew: draft.isNew })
   }
   const toggleLead = (days: number) => set({ leads: it.leads.some(l => l.days === days) ? it.leads.filter(l => l.days !== days) : [...it.leads, { days, text: '' }].sort((a, b) => b.days - a.days) })
   const extra = it.leads.filter(l => !LEADS.some(([d]) => d === l.days)).map(l => [l.days, `${l.days} days`] as [number, string])
@@ -64,8 +85,14 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
           <label>Last day<input type="date" min={it.date} value={it.endDate ?? it.date} onChange={e => set({ endDate: e.target.value > it.date! ? e.target.value : null })} /></label>
           {it.time && <label>Ends at<input type="time" value={it.endTime ?? ''} onChange={e => set({ endTime: e.target.value || null })} /></label>}
         </div>}
-        <Pick label="Category" tags={data.categories} value={it.categoryId} none="None" onPick={categoryId => set({ categoryId })} />
-        {data.people.length > 0 && <Pick label="For" tags={data.people} value={it.personId} none="Everyone" onPick={personId => set({ personId })} />}
+        <Pick label="Category" tags={data.categories} value={it.categoryId} none="None" onPick={categoryId => { set({ categoryId }); setNewCat(null) }}>
+          {newCat === null ? <button type="button" className="chip new" onClick={() => setNewCat('')}>+ New category</button> : <div className="newcat">
+            <input autoFocus data-own-enter value={newCat} maxLength={40} placeholder="Name of the category" aria-label="Name of the new category" onChange={e => setNewCat(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (newCat.trim() && !busy) addCategory() } }} />
+            <button type="button" className="link" disabled={busy} onClick={() => newCat.trim() ? addCategory() : setNewCat(null)}>{newCat.trim() ? 'Create' : 'Cancel'}</button>
+          </div>}
+        </Pick>
+        <Pick label="For" tags={data.people} value={it.personId} none="Unassigned" onPick={personId => set({ personId })} />
         {it.date && <label>Repeat<select value={it.repeat} onChange={e => set({ repeat: e.target.value as Repeat })}>{REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
         {event && it.date && <fieldset><legend>Remind us before</legend>
           <div className="chips">{[...LEADS, ...extra].map(([d, l]) => <Chip key={d} on={it.leads.some(x => x.days === d)} onClick={() => toggleLead(d)}>{l}</Chip>)}</div>
@@ -86,9 +113,10 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return <button type="button" className="chip" aria-pressed={on} onClick={onClick}>{children}</button>
 }
-function Pick({ label, tags, value, none, onPick }: { label: string; tags: Tag[]; value: string | null; none: string; onPick: (id: string | null) => void }) {
+function Pick({ label, tags, value, none, onPick, children }: { children?: React.ReactNode; label: string; tags: Tag[]; value: string | null; none: string; onPick: (id: string | null) => void }) {
   return <fieldset><legend>{label}</legend><div className="chips">
     <Chip on={!value} onClick={() => onPick(null)}>{none}</Chip>
     {tags.map(t => <Chip key={t.id} on={value === t.id} onClick={() => onPick(t.id)}><i className={`c-${t.color}`} aria-hidden />{t.name}</Chip>)}
+    {children}
   </div></fieldset>
 }

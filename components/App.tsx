@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, addMonths, fmt, monthStart, relative, today, weekStart } from '../lib/dates.ts'
 import { currentTurn, doneSet, entriesBetween, overdue, type Entry } from '../lib/occurrences.ts'
 import type { Data, Item, Tag } from '../lib/types.ts'
+import Filters, { passes } from './Filters.tsx'
 import ItemSheet, { blank, type Draft } from './ItemSheet.tsx'
 import Settings from './Settings.tsx'
 
@@ -17,6 +18,9 @@ export default function App() {
   const [toast, setToast] = useState('')
   const [now, setNow] = useState(today)
   const [day, setDay] = useState(now)
+  const [who, setWho] = useState('')
+  const [todoCats, setTodoCats] = useState<string[]>([])
+  const [calCats, setCalCats] = useState<string[]>([])
   // Every change gets a number; an answer older than the newest change is ignored.
   const version = useRef(0)
   const pending = useRef(0)
@@ -72,13 +76,18 @@ export default function App() {
   if (!data) return <main className="loading"><div className="plate big" aria-hidden>9</div><p role="status">{toast || 'Opening…'}</p>{toast && <button className="primary" onClick={() => { setToast(''); load() }}>Try again</button>}</main>
 
   const ctx: Ctx = { data, done, now, tick, open: setDraft }
-  const add = () => setDraft({ item: blank(tab === 'todo' ? 'todo' : 'event', tab === 'todo' ? null : tab === 'calendar' ? day : now), isNew: true })
+  // A new item starts with what is being looked at: the day, the person, or the one chosen category.
+  const add = () => {
+    const cats = tab === 'todo' ? todoCats : tab === 'calendar' ? calCats : []
+    const item = blank(tab === 'todo' ? 'todo' : 'event', tab === 'todo' ? null : tab === 'calendar' ? day : now)
+    setDraft({ item: { ...item, categoryId: cats.length === 1 ? cats[0] || null : null, personId: (tab === 'todo' && who) || null }, isNew: true })
+  }
 
   return (
     <div className="app">
       {tab === 'home' && <Home {...ctx} goTodo={() => setTab('todo')} onSettings={() => setSettings(true)} />}
-      {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} />}
-      {tab === 'todo' && <Todo {...ctx} send={send} />}
+      {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} cats={calCats} setCats={setCalCats} />}
+      {tab === 'todo' && <Todo {...ctx} send={send} who={who} setWho={setWho} cats={todoCats} setCats={setTodoCats} />}
       <nav aria-label="Main">
         <NavButton on={tab === 'home'} label="Home" onClick={() => setTab('home')} d="M4 11 12 4l8 7v9h-5.5v-5.5h-5V20H4z" />
         <NavButton on={tab === 'calendar'} label="Calendar" onClick={() => setTab('calendar')} d="M4 6h16v14H4zM4 10.5h16M8.5 3.5V7M15.5 3.5V7" />
@@ -140,9 +149,8 @@ function Home(p: Ctx & { goTodo: () => void; onSettings: () => void }) {
       <header className="today">
         <div className="plate big" aria-hidden>{Number(now.slice(8))}</div>
         <div><h1>{fmt(now, { weekday: 'long' })}</h1><p>{fmt(now, { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
-        <button className="icon" onClick={p.onSettings} aria-label="People and categories"><svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg></button>
+        <button className="icon" onClick={p.onSettings} aria-label="Categories"><svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg></button>
       </header>
-      {!data.people.length && <button className="hint" onClick={p.onSettings}>Add the people who live here, so you can give tasks to someone.</button>}
       {late.length > 0 && <section><h2 className="late">Still open</h2><ul>{late.map(e => <Row key={e.id} {...p} e={e} showDay />)}</ul></section>}
       <section><h2>Today</h2>
         {todays.length ? <ul>{todays.map(e => <Row key={e.id} {...p} e={e} />)}</ul> : <p className="empty">Nothing planned today.</p>}
@@ -169,11 +177,13 @@ function LooseRow({ item, ...p }: Ctx & { item: Item }) {
   return <Row {...p} e={e} showDay={!!turn} />
 }
 
-function Calendar({ day, setDay, ...p }: Ctx & { day: string; setDay: (d: string) => void }) {
+type Cats = { cats: string[]; setCats: (c: string[]) => void }
+
+function Calendar({ day, setDay, cats, setCats, ...p }: Ctx & Cats & { day: string; setDay: (d: string) => void }) {
   const { data, done, now } = p
   const [month, setMonth] = useState(monthStart(day))
   const first = weekStart(month)
-  const entries = useMemo(() => entriesBetween(data.items, done, first, addDays(first, 41)), [data, done, first])
+  const entries = useMemo(() => entriesBetween(data.items.filter(i => passes(cats, i, data)), done, first, addDays(first, 41)), [data, done, first, cats])
   const weeks = weekStart(addDays(addMonths(month, 1), -1)) >= addDays(first, 35) ? 6 : 5
   const byDay = new Map<string, Entry[]>()
   for (const e of entries) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e])
@@ -187,6 +197,7 @@ function Calendar({ day, setDay, ...p }: Ctx & { day: string; setDay: (d: string
         <button className="icon" onClick={() => go(-1)} aria-label="Previous month"><svg viewBox="0 0 24 24" aria-hidden><path d="m14.5 5-7 7 7 7" /></svg></button>
         <button className="icon" onClick={() => go(1)} aria-label="Next month"><svg viewBox="0 0 24 24" aria-hidden><path d="m9.5 5 7 7-7 7" /></svg></button>
       </header>
+      <Filters data={data} cats={cats} setCats={setCats} />
       <div className="grid">
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <span key={d} className="wd" aria-hidden>{d}</span>)}
         {Array.from({ length: weeks * 7 }, (_, i) => addDays(first, i)).map(d => {
@@ -200,32 +211,32 @@ function Calendar({ day, setDay, ...p }: Ctx & { day: string; setDay: (d: string
         })}
       </div>
       <section><h2>{fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
-        {list.length ? <ul>{list.map(e => <Row key={e.id} {...p} e={e} />)}</ul> : <p className="empty">Nothing planned. Tap Add to put something on this day.</p>}
+        {list.length ? <ul>{list.map(e => <Row key={e.id} {...p} e={e} />)}</ul> : <p className="empty">{cats.length ? 'Nothing in these categories on this day.' : 'Nothing planned. Tap Add to put something on this day.'}</p>}
       </section>
     </main>
   )
 }
 
-function Todo({ send, ...p }: Ctx & { send: Send }) {
+function Todo({ send, who, setWho, cats, setCats, ...p }: Ctx & Cats & { send: Send; who: string; setWho: (w: string) => void }) {
   const { data, done, now } = p
-  const [who, setWho] = useState('')
-  const mine = (i: Item) => !who || i.personId === who
+  const mine = (i: Item) => (!who || i.personId === who) && passes(cats, i, data)
   const todos = data.items.filter(i => i.kind === 'todo' && mine(i))
   const open = todos.filter(i => (i.date ? currentTurn(i, done, now) !== null : !done.has(i.id + '#')))
     .sort((a, b) => (a.date ? currentTurn(a, done, now)! : '9').localeCompare(b.date ? currentTurn(b, done, now)! : '9'))
   const byId = new Map(data.items.map(i => [i.id, i]))
   const recent = data.done.filter(d => { const i = byId.get(d.itemId); return i && i.kind === 'todo' && mine(i) }).slice(0, 15)
-  const groups: (Tag | null)[] = [...data.categories, null]
+  const groups = ([...data.categories, null] as (Tag | null)[]).filter(c => !cats.some(x => !x || find(data.categories, x)) || cats.includes(c?.id ?? ''))
   return (
     <main>
       <header className="month"><h1>To-do</h1></header>
-      {data.people.length > 0 && <div className="chips" role="group" aria-label="Show to-dos of">
-        <button className="chip" aria-pressed={!who} onClick={() => setWho('')}>Everyone</button>
-        {data.people.map(x => <button key={x.id} className="chip" aria-pressed={who === x.id} onClick={() => setWho(x.id)}>{x.name}</button>)}
-      </div>}
+      <div className="switch three" role="group" aria-label="Show to-dos of">
+        <button aria-pressed={!who} onClick={() => setWho('')}>All</button>
+        {data.people.map(x => <button key={x.id} aria-pressed={who === x.id} onClick={() => setWho(x.id)}>{x.name}</button>)}
+      </div>
+      <Filters data={data} cats={cats} setCats={setCats} />
       {groups.map(c => {
         const list = open.filter(i => i.categoryId === (c?.id ?? null))
-        if (!c && !list.length && data.categories.length) return null
+        if (!c && !list.length && data.categories.length && !cats.includes('')) return null
         return (
           <section key={c?.id ?? 'none'} className={`group c-${c?.color ?? 'grey'}`}>
             <h2><i aria-hidden />{c?.name ?? 'Other'}</h2>

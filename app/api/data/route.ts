@@ -25,8 +25,6 @@ async function guarded(run: () => Promise<Response>) {
 }
 export const GET = () => guarded(all)
 
-const tables = { category: 'categories', person: 'people' } as const
-
 export const POST = (req: Request) => guarded(async () => {
   if (!req.headers.get('content-type')?.startsWith('application/json')) return no('Unknown request.', 415)
   const b = await req.json().catch(() => null)
@@ -53,17 +51,15 @@ export const POST = (req: Request) => guarded(async () => {
       else await q('delete from done where item_id = $1 and key = $2', [b.id, b.key])
       break
     }
-    case 'saveTag': {
-      const table = tables[b.type as keyof typeof tables]
-      if (!Object.hasOwn(tables, b.type)) throw new Invalid('Unknown request.')
+    case 'saveCategory': {
       const t = cleanTag(b.tag)
-      if (t.id) await q(`update ${table} set name = $2, color = $3 where id = $1`, [t.id, t.name, t.color])
-      else await q(`insert into ${table} (name, color) values ($1, $2)`, [t.name, t.color])
+      if (b.isNew) await q('insert into categories (id, name, color) values ($1, $2, $3) on conflict (id) do nothing', [t.id, t.name, t.color])
+      else await q('update categories set name = $2, color = $3 where id = $1', [t.id, t.name, t.color])
       break
     }
-    case 'deleteTag':
-      if (!Object.hasOwn(tables, b.type) || !isId(b.id)) throw new Invalid('Unknown request.')
-      await q(`delete from ${tables[b.type as keyof typeof tables]} where id = $1`, [b.id])
+    case 'deleteCategory':
+      if (!isId(b.id)) throw new Invalid('Unknown category.')
+      await q('delete from categories where id = $1', [b.id])
       break
     default: throw new Invalid('Unknown request.')
   }

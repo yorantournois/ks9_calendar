@@ -1,5 +1,5 @@
 import { isDate } from './dates.ts'
-import type { Item, Lead, Repeat } from './types.ts'
+import type { Item, Lead, Repeat, Tag } from './types.ts'
 
 export const COLORS = ['blue', 'red', 'green', 'purple', 'orange', 'teal', 'pink', 'grey']
 const REPEATS = ['none', 'daily', 'weekly', 'biweekly', 'monthly', 'yearly']
@@ -34,8 +34,10 @@ export function cleanItem(v: any): Item {
     skips: Array.isArray(v.skips) ? v.skips.filter(isDate).slice(-500) : [],
   }
 }
-export function cleanTag(v: any) {
+export const nextColor = (tags: Tag[]) => COLORS.find(c => !tags.some(t => t.color === c)) ?? COLORS[tags.length % COLORS.length]
+export function cleanTag(v: any): Tag {
+  if (!isId(v?.id)) throw new Invalid('This category has no valid id.')
   const name = text(v?.name, 40)
   if (!name) throw new Invalid('Give it a name first.')
-  return { id: isId(v.id) ? v.id : null, name, color: COLORS.includes(v.color) ? v.color as string : 'blue' }
+  return { id: v.id, name, color: COLORS.includes(v.color) ? v.color : 'blue' }
 }

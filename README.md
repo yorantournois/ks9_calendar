@@ -10,7 +10,7 @@ A shared calendar and to-do list for our home, made for phones. Next.js on Verce
 ## Put it online
 
 1. In Vercel, import this GitHub repository as a project.
-2. In the project, open **Storage**, create a **Neon** Postgres database and connect it. This sets `DATABASE_URL`.
+2. In the project, open **Storage**, create a **Neon** Postgres database in Frankfurt and connect it. This sets `DATABASE_URL`.
 3. Under **Settings > Environment Variables**, add `HOUSE_PASSWORD`. Use a long one: the app is on the public internet.
 4. Redeploy. The tables are created on first use.
 

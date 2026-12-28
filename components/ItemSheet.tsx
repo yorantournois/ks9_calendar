@@ -22,7 +22,7 @@ export const blank = (kind: Item['kind'], date: string | null): Item => ({
   id: newId(), kind, title: '', notes: '', categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [],
 })
 /** Priors that events often need, one tap away. */
-const SUGGESTED: Pick<Lead, 'text' | 'amount' | 'unit'>[] = [{ text: 'Find a dogsitter', amount: 14, unit: 'days' }]
+const SUGGESTED: Pick<Lead, 'text' | 'amount' | 'unit'>[] = [{ text: 'Plan dogsitter', amount: 14, unit: 'days' }]
 const REPEATS: [Repeat, string][] = [['none', 'Never'], ['daily', 'Every day'], ['weekly', 'Every week'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Every month'], ['yearly', 'Every year']]
 
 export type ListTools = { data: Data; done: Set<string>; now: string; send: Send; openList: (id: string) => void }

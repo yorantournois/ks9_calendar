@@ -43,6 +43,18 @@ export function cleanItem(v: any): Item {
   }
 }
 export const nextColor = (tags: Tag[]) => COLORS.find(c => !tags.some(t => t.color === c)) ?? COLORS[tags.length % COLORS.length]
+export function cleanList(v: any) {
+  if (!isId(v?.id)) throw new Invalid('This list has no valid id.')
+  const name = text(v.name, 60)
+  if (!name) throw new Invalid('Give the list a name first.')
+  const itemId = isId(v.itemId) ? v.itemId : null
+  return { id: v.id, name, itemId, leadId: itemId && isLeadId(v.leadId) ? v.leadId : null }
+}
+export function cleanEntry(v: any) {
+  const t = text(v?.text, 200)
+  if (!isId(v?.id) || !t) throw new Invalid('Type something to add first.')
+  return { id: v.id, text: t }
+}
 export function cleanTag(v: any): Tag {
   if (!isId(v?.id)) throw new Invalid('This category has no valid id.')
   const name = text(v?.name, 40)

@@ -1,21 +1,25 @@
 'use client'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, addMonths, fmt, monthStart, relative, today, weekStart } from '../lib/dates.ts'
+import { tickLists } from '../lib/lists.ts'
 import { doneSet, entriesBetween, line, overdue, priors, type Entry } from '../lib/occurrences.ts'
 import type { Data, Item, Tag } from '../lib/types.ts'
 import useFilters, { chosen, EVENTS, groupOf, noFilter, passes, Switch, type Filter } from './Filters.tsx'
 import ItemSheet, { blank, type Draft } from './ItemSheet.tsx'
+import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import PriorSheet from './PriorSheet.tsx'
+import QuickAdd from './QuickAdd.tsx'
 import Settings from './Settings.tsx'
 
 export type Send = (body: Record<string, unknown>, optimistic?: (d: Data) => Data) => Promise<string | null>
-type Tab = 'home' | 'calendar' | 'todo'
+type Tab = 'home' | 'calendar' | 'todo' | 'lists'
 
 export default function App() {
   const [data, setData] = useState<Data | null>(null)
   const [tab, setTab] = useState<Tab>('home')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [settings, setSettings] = useState(false)
+  const [listId, setListId] = useState<string | null>(null)
   const [toast, setToast] = useState('')
   const [now, setNow] = useState(today)
   const [day, setDay] = useState(now)
@@ -24,6 +28,7 @@ export default function App() {
   // Every change gets a number; an answer older than the newest change is ignored.
   const version = useRef(0)
   const pending = useRef(0)
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
   // What the server last confirmed, to go back to when a change fails.
   const saved = useRef<Data | null>(null)
 
@@ -54,6 +59,11 @@ export default function App() {
     pending.current++
     if (optimistic) setData(d => d && optimistic(d))
     let error: string | null = null
+    // One at a time, so things typed quickly arrive in the order they were typed.
+    const before = queue.current
+    let next = () => {}
+    queue.current = new Promise<void>(ok => { next = ok })
+    await before
     try {
       const r = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       const j = await r.json()
@@ -61,6 +71,7 @@ export default function App() {
       if (!r.ok) error = j.error
       else { saved.current = j; if (v === version.current) setData(j) }
     } catch { error = 'Not saved: no connection. Try again.' }
+    next()
     pending.current--
     if (error) { setToast(error); if (!pending.current) setData(saved.current) }
     if (!pending.current && (error || v !== version.current)) load(true)
@@ -71,13 +82,16 @@ export default function App() {
   const tick = (item: Item, key: string, on: boolean) =>
     send({ action: 'tick', id: item.id, key, done: on }, d => ({
       ...d, done: on ? [{ itemId: item.id, key, at: new Date().toISOString() }, ...d.done] : d.done.filter(x => !(x.itemId === item.id && x.key === key)),
+      lists: tickLists(d.lists, item.id, key, on),
     }))
 
   if (!data) return <main className="loading"><p role="status">{toast || 'Opening…'}</p>{toast && <button className="primary" onClick={() => { setToast(''); load() }}>Try again</button>}</main>
 
-  const ctx: Ctx = { data, done, now, tick, open: setDraft }
+  const ctx: Ctx = { data, done, now, tick, open: setDraft, openList: setListId }
+  const lists = { data, done, now, send, openList: setListId }
   // A new item starts with what is being looked at: the day, the person, or the one chosen category.
   const add = () => {
+    if (tab === 'lists') { const box = document.getElementById('newlist'); box?.scrollIntoView({ block: 'center' }); return box?.focus() }
     const f = tab === 'todo' ? todoFilter : tab === 'calendar' ? calFilter : noFilter
     const [only, more] = chosen(f, data)
     const categoryId = !more && only && only !== EVENTS ? only : null
@@ -90,20 +104,23 @@ export default function App() {
       {tab === 'home' && <Home {...ctx} goTodo={() => setTab('todo')} />}
       {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} filter={calFilter} setFilter={setCalFilter} />}
       {tab === 'todo' && <Todo {...ctx} send={send} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
+      {tab === 'lists' && <Lists {...lists} />}
       <nav aria-label="Main">
         <NavButton on={tab === 'home'} label="Home" onClick={() => setTab('home')} d="M4 11 12 4l8 7v9h-5.5v-5.5h-5V20H4z" />
         <NavButton on={tab === 'calendar'} label="Calendar" onClick={() => setTab('calendar')} d="M4 6h16v14H4zM4 10.5h16M8.5 3.5V7M15.5 3.5V7" />
         <NavButton on={tab === 'todo'} label="To-do" onClick={() => setTab('todo')} d="m4 7 2 2 3.5-4M13 7h7M4 16l2 2 3.5-4M13 16h7" />
+        <NavButton on={tab === 'lists'} label="Lists" onClick={() => setTab('lists')} d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
         <button className="add" onClick={add}><svg viewBox="0 0 24 24" aria-hidden><path d="M12 5v14M5 12h14" /></svg>Add</button>
       </nav>
-      {draft?.priorId && <PriorSheet key={draft.item.id + draft.priorId} draft={draft} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, priorId: undefined })} />}
-      {draft && !draft.priorId && <ItemSheet key={draft.item.id} draft={draft} data={data} send={send} close={() => setDraft(null)} />}
+      {draft?.priorId && <PriorSheet key={draft.item.id + draft.priorId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, priorId: undefined })} />}
+      {draft && !draft.priorId && <ItemSheet key={draft.item.id} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} />}
+      {listId && <ListSheet key={listId} {...lists} id={listId} close={() => setListId(null)} />}
       {settings && <Settings data={data} send={send} close={() => setSettings(false)} />}
       <div className="toast" role="status" data-on={!!toast}>{toast}</div>
     </div>
   )
 }
-type Ctx = { data: Data; done: Set<string>; now: string; tick: (i: Item, key: string, on: boolean) => void; open: (d: Draft) => void }
+type Ctx = { data: Data; done: Set<string>; now: string; tick: (i: Item, key: string, on: boolean) => void; open: (d: Draft) => void; openList: (id: string) => void }
 
 function NavButton({ on, label, onClick, d }: { on: boolean; label: string; onClick: () => void; d: string }) {
   return <button aria-current={on ? 'page' : undefined} onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>{label}</button>
@@ -124,7 +141,7 @@ function Check({ on, label, onChange }: { on: boolean; label: string; onChange: 
   return <label className="check"><input type="checkbox" checked={on} onChange={e => onChange(e.target.checked)} aria-label={label} /><span aria-hidden /></label>
 }
 
-function Row({ e, data, now, tick, open, showDay, nested }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean }) {
+function Row({ e, data, done, now, tick, open, openList, showDay, nested }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean }) {
   const { item, lead } = e
   const title = lead ? lead.text || `Get ready for ${item.title}` : item.title
   const bits: string[] = []
@@ -134,10 +151,11 @@ function Row({ e, data, now, tick, open, showDay, nested }: Ctx & { e: Entry; sh
   return (
     <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-lead={!!lead} data-nested={!!nested}>
       {e.tickable ? <Check on={e.done} label={`Done: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}
-      <button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
+      <div className="cellbody"><button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
         <span className="title">{title}</span>
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
       </button>
+      {(!item.endDate || e.lead || e.day === (e.start < now ? now : e.start)) && <ListLabels data={data} done={done} now={now} openList={openList} item={item} leadId={lead?.id ?? null} start={e.start} />}</div>
       <Who data={data} id={personOf(e)} />
       {e.time && !nested && <span className="time">{e.time}{!lead && item.endTime && <small>{item.endTime}</small>}</span>}
     </li>
@@ -267,21 +285,5 @@ function Todo({ send, filter, setFilter, onCategories, ...p }: Ctx & Filtered & 
       })}
       {recent.length > 0 && <details><summary>Recently done</summary><ul>{recent.map(e => <Row key={e.id + e.key} {...p} e={e} showDay={!!e.day} />)}</ul></details>}
     </main>
-  )
-}
-
-function QuickAdd({ label, add }: { label: string; add: (title: string) => Promise<string | null> }) {
-  const [v, setV] = useState('')
-  return (
-    <form className="quick" onSubmit={async e => {
-      e.preventDefault()
-      const t = v.trim()
-      if (!t) return
-      setV('')
-      if (await add(t)) setV(cur => cur || t)
-    }}>
-      <input value={v} onChange={e => setV(e.target.value)} maxLength={200} placeholder={`Add to ${label}`} aria-label={`Add a to-do to ${label}`} enterKeyHint="done" />
-      {v.trim() && <button>Add</button>}
-    </form>
   )
 }

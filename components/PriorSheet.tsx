@@ -3,11 +3,12 @@ import { useState } from 'react'
 import { fmt } from '../lib/dates.ts'
 import type { Data, Lead } from '../lib/types.ts'
 import type { Send } from './App.tsx'
-import { PriorFields, type Draft } from './ItemSheet.tsx'
+import { PriorFields, type Draft, type ListTools } from './ItemSheet.tsx'
+import { LinkedLists } from './Lists.tsx'
 import Sheet from './Sheet.tsx'
 
 /** Edits one prior. It is stored inside its parent, so the two can never lose each other. */
-export default function PriorSheet({ draft, data, send, close, openParent }: { draft: Draft; data: Data; send: Send; close: () => void; openParent: () => void }) {
+export default function PriorSheet({ draft, lists, data, send, close, openParent }: { lists: ListTools; draft: Draft; data: Data; send: Send; close: () => void; openParent: () => void }) {
   const parent = data.items.find(i => i.id === draft.item.id) ?? draft.item
   const [lead, setLead] = useState<Lead>(() => draft.item.leads.find(l => l.id === draft.priorId)!)
   const [error, setError] = useState('')
@@ -23,6 +24,7 @@ export default function PriorSheet({ draft, data, send, close, openParent }: { d
         <button type="button" className={`parentlink c-${parent.kind === 'event' ? 'red' : data.categories.find(c => c.id === parent.categoryId)?.color ?? 'grey'}`} onClick={openParent}>
           <i aria-hidden /><span>Before <b>{parent.title}</b><small>{draft.start && fmt(draft.start, { weekday: 'short', day: 'numeric', month: 'short' })}{parent.time && ` ${parent.time}`}</small></span><em>Edit</em>
         </button>
+        <LinkedLists {...lists} item={parent} leadId={lead.id} start={draft.start ?? ''} />
         <div className="prior plain"><PriorFields lead={lead} date={draft.start ?? parent.date} time={parent.time} people={data.people} set={p => { setLead(l => ({ ...l, ...p })); setError('') }} /></div>
         {parent.repeat !== 'none' && <p className="explain">{parent.title} repeats, so this change counts every time.</p>}
         {error && <p className="error" role="alert">{error}</p>}

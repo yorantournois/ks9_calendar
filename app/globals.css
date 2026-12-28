@@ -72,7 +72,7 @@ section > h2 + ul, section > h2 + .dayrow { margin-top: 8px }
 ::placeholder { color: #93a2c1; opacity: 1 }
 details { margin-top: 28px } summary { font-weight: 650; color: var(--soft); min-height: 44px; display: flex; align-items: center; cursor: pointer } details ul { background: var(--white); border-radius: 8px }
 
-nav { position: fixed; z-index: 2; inset: auto 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 160px)); justify-content: center; background: var(--white); border-top: 1px solid var(--line); padding: 6px 8px calc(env(safe-area-inset-bottom) + 6px) }
+nav { position: fixed; z-index: 2; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 130px)); justify-content: center; background: var(--white); border-top: 1px solid var(--line); padding: 6px 8px calc(env(safe-area-inset-bottom) + 6px) }
 nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 54px; font-size: .8125rem; font-weight: 600; color: var(--soft); border-radius: 8px }
 nav [aria-current=page] { color: var(--link) } nav .add { background: var(--yellow); color: var(--on-yellow) }
 
@@ -121,3 +121,13 @@ dialog::backdrop { background: rgb(4 8 20 / .7) }
 .prior.plain { padding: 0; background: none } .prior.plain input, .prior.plain .when select { background-color: var(--sky) }
 .parentlink { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px 8px; text-align: left; background: var(--sky); border-radius: 8px } .parentlink i { width: 5px; align-self: stretch; border-radius: 3px; background: var(--c); flex: none } .parentlink span { flex: 1; min-width: 0; overflow-wrap: anywhere } .parentlink small { display: block; font-size: .875rem; color: var(--soft) } .parentlink em { font-style: normal; font-weight: 650; color: var(--link) }
 .group > ul:last-child:not(:empty) { border-radius: 8px }
+.cellbody { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column } .cellbody .body { flex: 1 1 auto; width: 100%; align-self: auto }
+.listlabel { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; min-height: 36px; margin: 0 0 8px; padding: 3px 12px 0 9px; border-radius: 8px; background: var(--enamel); color: #fff; font-size: .9375rem; font-weight: 650; text-align: left } .listlabel svg { width: 18px; height: 18px; margin-top: -3px; flex: none }
+.listcard { background: var(--white); border-radius: 8px; margin-top: 14px; overflow: hidden } .listhead { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; width: 100%; padding: 13px 14px 11px; text-align: left } .listhead .title { font-size: 1.125rem; font-weight: 700 } .listhead .count { color: var(--soft); font-variant-numeric: tabular-nums } .listhead .sub { grid-column: 1 / -1 }
+.peek { grid-column: 1 / -1; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere } .listcard .quick { border-radius: 0; border-top: 1px solid var(--line) }
+section > h2 + .quick { margin-top: 8px }
+.listsheet { display: grid; gap: 14px } .listsheet h3 { font-size: 1rem; color: var(--soft); margin-bottom: -8px } .listsheet > .link { justify-self: start; margin-top: -10px } .listsheet .quick { border-radius: 8px; border: 1.5px solid var(--edge) } .entries { background: var(--sky); border-radius: 8px } .entries .row { padding-right: 2px } .entries .icon { color: var(--soft) } .entries .icon svg { width: 18px; height: 18px }
+.sheet .tickrow { flex: 1; display: flex; align-items: center; min-width: 0; cursor: pointer; font-weight: 400 } .sheet .tickrow input { min-height: 0; margin: 0; padding: 0; border: 0 } .tickrow .title { padding: 12px 0 9px 10px; font-size: 1rem } .tickrow .check { flex: none }
+.listlink { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 3px 14px 0; background: var(--enamel); color: #fff; border-radius: 8px; text-align: left; font-weight: 650 } .listlink span { flex: 1; min-width: 0; overflow-wrap: anywhere } .listlink svg { width: 20px; height: 20px; margin-top: -3px } .listlink small { font-size: .875rem; font-weight: 500 }
+.newlink { display: flex; flex-wrap: wrap; gap: 8px } .chip.skip[aria-pressed=true] { background: none; border-style: dashed; border-color: var(--edge); color: var(--soft); text-decoration: line-through }
+.sheet select { padding-right: 40px; text-overflow: ellipsis } .prior .when select { padding-right: 28px }

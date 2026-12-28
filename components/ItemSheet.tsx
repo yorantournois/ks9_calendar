@@ -1,10 +1,11 @@
 'use client'
 import { useState } from 'react'
 import { addDays, fmt, today } from '../lib/dates.ts'
-import { leadMoment } from '../lib/occurrences.ts'
+import { leadMoment, starts } from '../lib/occurrences.ts'
 import type { Data, Item, Lead, Repeat, Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
+import { LinkedLists } from './Lists.tsx'
 import Sheet from './Sheet.tsx'
 
 /** start: the turn that was tapped. priorId: open that prior instead of the whole item. fixed: no choice between event and to-do. */
@@ -21,7 +22,9 @@ export const blank = (kind: Item['kind'], date: string | null): Item => ({
 })
 const REPEATS: [Repeat, string][] = [['none', 'Never'], ['daily', 'Every day'], ['weekly', 'Every week'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Every month'], ['yearly', 'Every year']]
 
-export default function ItemSheet({ draft, data, send, close }: { draft: Draft; data: Data; send: Send; close: () => void }) {
+export type ListTools = { data: Data; done: Set<string>; now: string; send: Send; openList: (id: string) => void }
+
+export default function ItemSheet({ draft, lists, data, send, close }: { lists: ListTools; draft: Draft; data: Data; send: Send; close: () => void }) {
   const [it, setIt] = useState(draft.item)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -32,6 +35,9 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
   const event = it.kind === 'event'
   const now = today()
   const repeating = !draft.isNew && draft.item.repeat !== 'none'
+
+  const from = draft.start && draft.start < now ? draft.start : now
+  const upcoming = it.repeat === 'none' || !it.date ? [] : starts({ ...it, skips: [] }, from, addDays(from, it.repeat === 'yearly' ? 1100 : 250)).slice(0, it.repeat === 'yearly' ? 3 : 8)
 
   async function run(body: Record<string, unknown>) {
     setBusy(true)
@@ -72,7 +78,7 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
           <button type="button" aria-pressed={event} onClick={() => { set({ kind: 'event', date: it.date ?? now, categoryId: null }); setNewCat(null) }}>Event</button>
           <button type="button" aria-pressed={!event} onClick={() => set({ kind: 'todo', endDate: null, endTime: null })}>To-do</button>
         </div>}
-        <input className="name" autoFocus={draft.isNew} value={it.title} maxLength={200} onChange={e => set({ title: e.target.value })} placeholder={event ? 'What is happening?' : 'What needs doing?'} aria-label="Name" />
+        <input className="name" data-focus={draft.isNew || undefined} value={it.title} maxLength={200} onChange={e => set({ title: e.target.value })} placeholder={event ? 'What is happening?' : 'What needs doing?'} aria-label="Name" />
         <div className="chips" role="group" aria-label="Date">
           {!event && <Chip on={!it.date} onClick={() => set({ date: null, time: null, repeat: 'none' })}>Any time</Chip>}
           <Chip on={it.date === now} onClick={() => set({ date: now, endDate: null })}>Today</Chip>
@@ -95,6 +101,10 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
         </Pick>}
         <Pick label="For" tags={data.people} value={it.personId} none="Unassigned" onPick={personId => set({ personId })} />
         {it.date && <label>Repeat<select value={it.repeat} onChange={e => set({ repeat: e.target.value as Repeat })}>{REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
+        {!draft.isNew && upcoming.length > 0 && <fieldset><legend>Skip a time</legend>
+          <div className="chips">{upcoming.map(d => <button key={d} type="button" className="chip skip" aria-pressed={it.skips.includes(d)} onClick={() => set({ skips: it.skips.includes(d) ? it.skips.filter(x => x !== d) : [...it.skips, d] })}>{fmt(d, { day: 'numeric', month: 'short' })}</button>)}</div>
+          <p className="explain">{it.skips.some(d => upcoming.includes(d)) ? 'Crossed-out dates are skipped, with their priors. Tap again to bring one back.' : 'Away for a while? Tap the dates to skip.'}</p>
+        </fieldset>}
         <fieldset><legend>Priors</legend>
           {!it.leads.length && <p className="explain">{it.date ? 'Something that has to happen first, like charging the car the day before.' : 'Pick a date first. Then you can add things that have to happen before it.'}</p>}
           {it.leads.map((l, n) => <div className="prior" key={l.id} role="group" aria-label={`Prior ${n + 1}`}>
@@ -104,11 +114,11 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
           </div>)}
           {it.date && <button type="button" className="chip new" onClick={addLead}>+ Add a prior</button>}
         </fieldset>
+        {!draft.isNew && <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{draft.isNew ? 'Add' : 'Save'}</button>
         {!draft.isNew && <div className="danger">
-          {repeating && draft.start && <button type="button" className="link" disabled={busy} onClick={() => run({ action: 'save', item: { ...draft.item, skips: [...draft.item.skips, draft.start!] }, isNew: false })}>Skip {fmt(draft.start, { day: 'numeric', month: 'short' })} only</button>}
           <button type="button" className="link red" disabled={busy} onClick={() => sure ? run({ action: 'delete', id: it.id }) : setSure(true)}>{sure ? (repeating ? 'Yes, delete every repeat' : 'Yes, delete it') : 'Delete'}</button>
         </div>}
       </form>

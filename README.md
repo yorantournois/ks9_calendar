@@ -4,7 +4,8 @@ A shared calendar and to-do list for our home, made for phones. Next.js on Verce
 
 - **Home**: what is still open, today, the next six days, and to-dos without a date
 - **Calendar**: month view with the plan for each day
-- **To-do**: lists per category, with quick add
+- **To-do**: lists per category, with quick add and linked priors
+- **Lists**: groceries and other lists, loose or linked to a to-do, event or prior; a linked list clears at the end of the day it is ticked
 - Events and to-dos can have priors: linked to-dos that must happen some hours or days before ("Charge the car", 24 hours before)
 
 ## Put it online

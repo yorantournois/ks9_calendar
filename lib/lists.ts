@@ -1,0 +1,36 @@
+import { addDays } from './dates.ts'
+import { currentTurn, starts } from './occurrences.ts'
+import type { Data, Item, List } from './types.ts'
+
+/** Closes or reopens lists after a tick. Ticking a parent also closes the lists of its priors, since those go away with it. */
+export function tickLists(lists: List[], itemId: string, key: string, done: boolean): List[] {
+  const lead = key.split('|')[1]
+  return lists.map(l => {
+    if (l.itemId !== itemId) return l
+    if (done) return l.closedKey === null && (!lead || l.leadId === lead) ? { ...l, closedKey: key } : l
+    return l.closedKey === key ? { ...l, closedKey: null, entries: l.entries.map(e => ({ ...e, late: false })) } : l
+  })
+}
+/** What the end of the day does to closed lists. The server does the same in SQL. */
+export function endOfDay(lists: List[], items: Item[]): List[] {
+  return lists.flatMap(l => {
+    if (l.closedKey === null) return [l]
+    const entries = l.entries.filter(e => e.late).map(e => ({ ...e, late: false }))
+    if (items.some(i => i.id === l.itemId && i.repeat !== 'none')) return [{ ...l, closedKey: null, entries }]
+    return entries.length ? [{ ...l, itemId: null, leadId: null, closedKey: null, entries }] : []
+  })
+}
+export const openEntries = (l: List) => l.entries.filter(e => !e.checked && (l.closedKey === null || e.late))
+
+/** The turn a linked list is for: the first one that is still to be done. null when there is none, '' without a date. */
+export function listTurn(item: Item, leadId: string | null, done: Set<string>, now: string): string | null {
+  if (!item.date) return done.has(item.id + '#') ? null : ''
+  const from = item.kind === 'todo' ? currentTurn(item, done, now) : now
+  if (!from) return null
+  const key = (s: string) => `${item.id}#${s}${leadId ? '|' + leadId : ''}`
+  return starts(item, from, item.repeat === 'none' ? '9999-12-31' : addDays(from, 800)).find(s => !done.has(key(s)) && !done.has(`${item.id}#${s}`)) ?? null
+}
+/** The lists to show with one line of the calendar or to-do list. */
+export const listsFor = (data: Data, done: Set<string>, now: string, item: Item, leadId: string | null, start: string) =>
+  data.lists.filter(l => l.itemId === item.id && l.leadId === leadId &&
+    (l.closedKey === start + (leadId ? '|' + leadId : '') || listTurn(item, leadId, done, now) === start))

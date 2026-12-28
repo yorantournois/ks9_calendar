@@ -2,12 +2,19 @@
 import { createRoot } from 'react-dom/client'
 import App from '../components/App.tsx'
 import { addDays, today, weekStart } from '../lib/dates.ts'
-import { PEOPLE, type Data, type Item } from '../lib/types.ts'
-import { cleanItem, cleanTag, COLORS, Invalid } from '../lib/validate.ts'
+import { PEOPLE, type Data, type Item, type List } from '../lib/types.ts'
+import { endOfDay, tickLists } from '../lib/lists.ts'
+import { cleanEntry, cleanItem, cleanList, cleanTag, COLORS, Invalid } from '../lib/validate.ts'
 
 const KEY = 'ks9-preview-3'
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
+const GROCERIES = id(102)
+function sampleLists(link = true): List[] {
+  let n = 500
+  const of = (name: string, texts: string[], to: Partial<List> = {}): List => ({ id: id(n++), name, itemId: null, leadId: null, closedKey: null, entries: texts.map(text => ({ id: id(n++), text, checked: false, late: false })), ...to })
+  return [of('Groceries', ['Eggs', 'Milk', 'Coffee', 'Dishwasher tablets', 'Bananas'], link ? { itemId: GROCERIES, leadId: 'a' } : {}), of('Questions for the landlord', ['When is the boiler check?', 'Can we paint the hallway?'])]
+}
 function sample(): Data {
   const D = (n: number) => addDays(today(), n)
   const house = id(1), [su, yoran] = PEOPLE.map(p => p.id)
@@ -18,10 +25,11 @@ function sample(): Data {
     categories: [{ id: house, name: 'House', color: 'blue' }, { id: id(3), name: 'Garden', color: 'green' }],
     people: PEOPLE,
     done: [],
+    lists: sampleLists(),
     items: [
       it({ kind: 'event', title: 'Dentist', date: D(0), time: '16:30', endTime: '17:00', personId: su }),
       it({ kind: 'event', title: "Mum's birthday", date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null }] }),
-      it({ title: 'Groceries delivered', date: saturday, time: '11:00', categoryId: house, leads: [{ id: 'a', text: 'Fill the order up to the minimum', amount: 48, unit: 'hours', personId: su }] }),
+      it({ title: 'Groceries delivered', date: saturday, time: '11:00', repeat: 'weekly', categoryId: house, leads: [{ id: 'a', text: 'Fill the order up to the minimum', amount: 48, unit: 'hours', personId: su }] }),
       it({ title: 'Put the bins out', date: D(1), repeat: 'weekly', personId: yoran, categoryId: house }),
       it({ title: 'Pay the plumber', date: D(-2), categoryId: house }),
       it({ kind: 'event', title: 'Dinner with the neighbours', date: D(2), time: '19:00' }),
@@ -35,22 +43,29 @@ function sample(): Data {
 /** Brings what someone tried in an earlier preview along: events lose their category, as in the real app. */
 function upgrade(d: Data): Data {
   const categories = d.categories.filter(c => c.id !== id(2)).map(c => (COLORS.includes(c.color) ? c : { ...c, color: 'purple' }))
-  return { ...d, categories, items: d.items.map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
+  const lists = d.lists ?? sampleLists(d.items.some(i => i.id === GROCERIES && i.leads.some(l => l.id === 'a')))
+  return { ...d, lists, categories, items: d.items.map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
 }
 let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }
+
+const change = (listId: string, f: (l: List) => List) => { data.lists = data.lists.map(l => (l.id === listId ? f(l) : l)) }
+try { const day = localStorage.getItem(KEY + '-day'); if (day && day < today()) data.lists = endOfDay(data.lists, data.items) } catch {}
 
 function apply(b: any) {
   if (b.action === 'save') {
     const item = cleanItem(b.item), old = data.items.find(i => i.id === item.id)
     if (old?.date && item.date && old.repeat === 'none' && item.repeat === 'none')
       data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith(old.date + '|') ? { ...d, key: item.date + d.key.slice(10) } : d))
+    data.lists = data.lists.map(l => (l.itemId === item.id && l.leadId && !item.leads.some(x => x.id === l.leadId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l))
     data.items = data.items.some(i => i.id === item.id) ? data.items.map(i => (i.id === item.id ? item : i)) : [...data.items, item]
   } else if (b.action === 'delete') {
     data.items = data.items.filter(i => i.id !== b.id)
     data.done = data.done.filter(d => d.itemId !== b.id)
+    data.lists = data.lists.map(l => (l.itemId === b.id ? { ...l, itemId: null, leadId: null } : l))
   } else if (b.action === 'tick') {
     data.done = data.done.filter(d => !(d.itemId === b.id && d.key === b.key))
+    data.lists = tickLists(data.lists, b.id, b.key, b.done)
     if (b.done) data.done.unshift({ itemId: b.id, key: b.key, at: new Date().toISOString() })
   } else if (b.action === 'saveCategory') {
     const tag = cleanTag(b.tag)
@@ -59,7 +74,19 @@ function apply(b: any) {
     data.categories = data.categories.filter(c => c.id !== b.id)
     data.items = data.items.map(i => (i.categoryId === b.id ? { ...i, categoryId: null } : i))
   }
-  try { localStorage.setItem(KEY, JSON.stringify(data)) } catch {}
+  else if (b.action === 'saveList') {
+    const l = cleanList(b.list)
+    if (b.isNew) data.lists = [...data.lists, { ...l, closedKey: null, entries: [] }]
+    else change(l.id, x => ({ ...x, ...l, closedKey: x.itemId === l.itemId && x.leadId === l.leadId ? x.closedKey : null }))
+  } else if (b.action === 'deleteList') data.lists = data.lists.filter(l => l.id !== b.id)
+  else if (b.action === 'addEntry') change(b.listId, l => ({ ...l, entries: [...l.entries, { ...cleanEntry(b.entry), checked: false, late: l.closedKey !== null }] }))
+  else if (b.action === 'checkEntry') data.lists = data.lists.map(l => ({ ...l, entries: l.entries.map(e => (e.id === b.id ? { ...e, checked: b.checked } : e)) }))
+  else if (b.action === 'deleteEntries') data.lists = data.lists.map(l => ({ ...l, entries: l.entries.filter(e => !b.ids.includes(e.id)) }))
+  keep()
+}
+function keep() {
+  try { localStorage.setItem(KEY + '-day', today())
+    localStorage.setItem(KEY, JSON.stringify(data)) } catch {}
 }
 window.fetch = async (_url, init) => {
   try { if (init?.method === 'POST') apply(JSON.parse(String(init.body))) } catch (e) {

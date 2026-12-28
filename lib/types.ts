@@ -28,4 +28,12 @@ export const PEOPLE: Tag[] = [
   { id: '5e000000-0000-4000-8000-000000000002', name: 'Yoran', color: 'orange' },
 ]
 export type Done = { itemId: string; key: string; at: string }
-export type Data = { items: Item[]; categories: Tag[]; people: Tag[]; done: Done[] }
+/** late: added after the list was closed, so it is meant for next time. */
+export type ListEntry = { id: string; text: string; checked: boolean; late: boolean }
+/**
+ * A plain list, loose or linked to an item or to one of its priors.
+ * Ticking what it is linked to closes it. It stays visible until the day ends; then a list of a repeating item is
+ * emptied for the next turn, and any other list is removed. Unticking before that opens it again.
+ */
+export type List = { id: string; name: string; itemId: string | null; leadId: string | null; closedKey: string | null; entries: ListEntry[] }
+export type Data = { items: Item[]; categories: Tag[]; people: Tag[]; done: Done[]; lists: List[] }

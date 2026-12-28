@@ -1,18 +1,32 @@
 import { signedIn } from '../../../lib/auth.ts'
 import { isDate } from '../../../lib/dates.ts'
 import { q } from '../../../lib/db.ts'
-import { cleanItem, cleanTag, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
+import { cleanEntry, cleanItem, cleanList, cleanTag, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
 
 const no = (error: string, status: number) => Response.json({ error }, { status })
 
+/** Closed lists last until the end of the day at home; see List in lib/types.ts for what happens then. */
+async function endOfDay() {
+  const over = `closed_at < date_trunc('day', now() at time zone 'Europe/Amsterdam') at time zone 'Europe/Amsterdam'`
+  if (!(await q(`select 1 from lists where ${over} limit 1`)).rowCount) return
+  const repeats = `exists (select 1 from items i where i.id = l.item_id and i.repeat <> 'none')`
+  await q(`delete from list_entries e using lists l where e.list_id = l.id and l.${over} and e.created_at <= l.closed_at`)
+  await q(`delete from lists l where ${over} and not ${repeats} and not exists (select 1 from list_entries e where e.list_id = l.id)`)
+  await q(`update lists l set closed_at = null, closed_key = null, item_id = case when ${repeats} then item_id end, lead_id = case when ${repeats} then lead_id end where ${over}`)
+}
+
 async function all() {
-  const [items, categories, people, done] = await Promise.all([
+  await endOfDay()
+  const [items, categories, people, done, lists] = await Promise.all([
     q(`select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips from items order by created_at, id`),
     q('select id, name, color from categories order by created_at, id'),
     q('select id, name, color from people order by created_at, id'),
     q('select item_id "itemId", key, at from done order by at desc'),
+    q(`select l.id, l.name, l.item_id "itemId", l.lead_id "leadId", l.closed_key "closedKey", coalesce((select jsonb_agg(jsonb_build_object(
+      'id', e.id, 'text', e.text, 'checked', e.checked, 'late', coalesce(e.created_at > l.closed_at, false)) order by e.created_at, e.id)
+      from list_entries e where e.list_id = l.id), '[]') entries from lists l order by l.created_at, l.id`),
   ])
-  return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows }, { headers: { 'Cache-Control': 'no-store' } })
+  return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows }, { headers: { 'Cache-Control': 'no-store' } })
 }
 async function guarded(run: () => Promise<Response>) {
   if (!(await signedIn())) return no('Sign in again.', 401)
@@ -38,10 +52,14 @@ export const POST = (req: Request) => guarded(async () => {
         const old = (await q('select date, repeat from items where id = $1', [i.id])).rows[0]
         const r = await q(`update items set kind=$2, title=$3, notes=$4, category_id=$5, person_id=$6, date=$7, end_date=$8, time=$9, end_time=$10, repeat=$11, leads=$12, skips=$13 where id=$1`, vals)
         if (!r.rowCount) return no('Someone just removed that. The list is now up to date.', 409)
+        // A list whose prior was removed stays, without a link.
+        await q('update lists set item_id = null, lead_id = null, closed_key = null, closed_at = null where item_id = $1 and lead_id is not null and lead_id <> all($2::text[])', [i.id, i.leads.map(l => l.id)])
         // Moving a one-time item to another day keeps the priors that were already ticked.
-        if (old?.date && i.date && old.date !== i.date && old.repeat === 'none' && i.repeat === 'none')
+        if (old?.date && i.date && old.date !== i.date && old.repeat === 'none' && i.repeat === 'none') {
+          await q(`update lists set closed_key = $3 || substr(closed_key, 11) where item_id = $1 and closed_key like $2 || '|%'`, [i.id, old.date, i.date])
           await q(`with moved as (delete from done where item_id = $1 and key like $2 || '|%' returning key, at)
             insert into done (item_id, key, at) select $1, $3 || substr(key, 11), at from moved on conflict do nothing`, [i.id, old.date, i.date])
+        }
       }
       break
     }
@@ -52,8 +70,13 @@ export const POST = (req: Request) => guarded(async () => {
     case 'tick': {
       const [d, lead] = String(b.key).split('|')
       if (!isId(b.id) || !(b.key === '' || (isDate(d) && (lead === undefined || isLeadId(lead))))) throw new Invalid('Unknown item.')
-      if (b.done) await q('insert into done (item_id, key) values ($1, $2) on conflict do nothing', [b.id, b.key])
-      else await q('delete from done where item_id = $1 and key = $2', [b.id, b.key])
+      if (b.done) {
+        const r = await q('insert into done (item_id, key) values ($1, $2) on conflict do nothing', [b.id, b.key])
+        if (r.rowCount) await q('update lists set closed_key = $2, closed_at = clock_timestamp() where item_id = $1 and closed_at is null and ($3::text is null or lead_id = $3)', [b.id, b.key, lead ?? null])
+      } else {
+        await q('delete from done where item_id = $1 and key = $2', [b.id, b.key])
+        await q('update lists set closed_key = null, closed_at = null where item_id = $1 and closed_key = $2', [b.id, b.key])
+      }
       break
     }
     case 'saveCategory': {
@@ -65,6 +88,33 @@ export const POST = (req: Request) => guarded(async () => {
     case 'deleteCategory':
       if (!isId(b.id)) throw new Invalid('Unknown category.')
       await q('delete from categories where id = $1', [b.id])
+      break
+    case 'saveList': {
+      const l = cleanList(b.list)
+      if (b.isNew) await q('insert into lists (id, name, item_id, lead_id) values ($1, $2, $3, $4) on conflict (id) do nothing', [l.id, l.name, l.itemId, l.leadId])
+      // Linking to something else opens a closed list again.
+      else await q(`update lists set name = $2, item_id = $3, lead_id = $4,
+        closed_key = case when item_id is not distinct from $3 and lead_id is not distinct from $4 then closed_key end,
+        closed_at = case when item_id is not distinct from $3 and lead_id is not distinct from $4 then closed_at end where id = $1`, [l.id, l.name, l.itemId, l.leadId])
+      break
+    }
+    case 'deleteList':
+      if (!isId(b.id)) throw new Invalid('Unknown list.')
+      await q('delete from lists where id = $1', [b.id])
+      break
+    case 'addEntry': {
+      const e = cleanEntry(b.entry)
+      if (!isId(b.listId)) throw new Invalid('Unknown list.')
+      await q('insert into list_entries (id, list_id, text) values ($1, $2, $3) on conflict (id) do nothing', [e.id, b.listId, e.text])
+      break
+    }
+    case 'checkEntry':
+      if (!isId(b.id)) throw new Invalid('Unknown list item.')
+      await q('update list_entries set checked = $2 where id = $1', [b.id, b.checked === true])
+      break
+    case 'deleteEntries':
+      if (!Array.isArray(b.ids) || !b.ids.every(isId)) throw new Invalid('Unknown list item.')
+      await q('delete from list_entries where id = any($1::uuid[])', [b.ids])
       break
     default: throw new Invalid('Unknown request.')
   }

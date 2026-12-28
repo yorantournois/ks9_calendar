@@ -15,6 +15,10 @@ create table if not exists items (
   date text, end_date text, time text, end_time text, repeat text not null default 'none',
   leads jsonb not null default '[]', skips jsonb not null default '[]', created_at timestamptz not null default now());
 create table if not exists done (item_id uuid not null references items on delete cascade, key text not null, at timestamptz not null default now(), primary key (item_id, key));
+create table if not exists lists (id uuid primary key, name text not null, item_id uuid references items on delete set null, lead_id text,
+  closed_key text, closed_at timestamptz, created_at timestamptz not null default clock_timestamp());
+create table if not exists list_entries (id uuid primary key, list_id uuid not null references lists on delete cascade, text text not null,
+  checked boolean not null default false, created_at timestamptz not null default clock_timestamp());
 create table if not exists login_attempts (ip text not null, at timestamptz not null default now());
 create table if not exists meta (key text primary key);
 `

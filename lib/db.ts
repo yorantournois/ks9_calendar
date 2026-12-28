@@ -1,0 +1,40 @@
+import pg from 'pg'
+
+const url = () => process.env.DATABASE_URL || process.env.POSTGRES_URL || ''
+export const hasDatabase = () => !!url()
+
+const g = globalThis as unknown as { ks9Pool?: pg.Pool; ks9Ready?: Promise<void> }
+
+const schema = `
+create table if not exists categories (id uuid primary key default gen_random_uuid(), name text not null, color text not null, created_at timestamptz not null default clock_timestamp());
+create table if not exists people (id uuid primary key default gen_random_uuid(), name text not null, color text not null, created_at timestamptz not null default clock_timestamp());
+create table if not exists items (
+  id uuid primary key, kind text not null check (kind in ('event','todo')), title text not null, notes text not null default '',
+  category_id uuid references categories on delete set null, person_id uuid references people on delete set null,
+  date text, end_date text, time text, end_time text, repeat text not null default 'none',
+  leads jsonb not null default '[]', skips jsonb not null default '[]', created_at timestamptz not null default now());
+create table if not exists done (item_id uuid not null references items on delete cascade, key text not null, at timestamptz not null default now(), primary key (item_id, key));
+create table if not exists login_attempts (ip text not null, at timestamptz not null default now());
+create table if not exists meta (key text primary key);
+`
+async function setup(pool: pg.Pool) {
+  const c = await pool.connect()
+  try {
+    await c.query('begin')
+    await c.query('select pg_advisory_xact_lock(909)')
+    await c.query(schema)
+    const first = await c.query(`insert into meta values ('seeded') on conflict do nothing`)
+    if (first.rowCount) for (const [n, col] of [['House', 'blue'], ['Events', 'red'], ['Groceries', 'green'], ['Birthdays', 'purple']])
+      await c.query('insert into categories (name, color) values ($1, $2)', [n, col])
+    await c.query('commit')
+  } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
+}
+export async function q<T extends pg.QueryResultRow = pg.QueryResultRow>(sql: string, args: unknown[] = []) {
+  if (!g.ks9Pool) {
+    g.ks9Pool = new pg.Pool({ connectionString: url(), max: 3, idleTimeoutMillis: 10_000 })
+    g.ks9Pool.on('error', e => console.error('database connection lost', e.message))
+  }
+  g.ks9Ready ??= setup(g.ks9Pool).catch(e => { g.ks9Ready = undefined; throw e })
+  await g.ks9Ready
+  return g.ks9Pool.query<T>(sql, args)
+}

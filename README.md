@@ -1,0 +1,21 @@
+# KS9 Home
+
+A shared calendar and to-do list for our home, made for phones. Next.js on Vercel, data in Postgres (Neon).
+
+- **Home**: what is still open, today, the next six days, and to-dos without a date
+- **Calendar**: month view with the plan for each day
+- **To-do**: lists per category, with quick add
+- Events can put lead-up steps on earlier days ("Buy a present", 7 days before)
+
+## Put it online
+
+1. In Vercel, import this GitHub repository as a project.
+2. In the project, open **Storage**, create a **Neon** Postgres database and connect it. This sets `DATABASE_URL`.
+3. Under **Settings > Environment Variables**, add `HOUSE_PASSWORD`. Use a long one: the app is on the public internet.
+4. Redeploy. The tables are created on first use.
+
+Changing `HOUSE_PASSWORD` and redeploying signs every phone out.
+
+## Work on it
+
+Copy `.env.example` to `.env.local`, fill it in, then run `npm install` and `npm run dev`. Tests: `npm test`.

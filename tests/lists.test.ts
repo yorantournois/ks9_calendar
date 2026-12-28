@@ -4,7 +4,7 @@ import { endOfDay, listTurn, tickLists } from '../lib/lists.ts'
 import type { Item, List } from '../lib/types.ts'
 
 const item = (p: Partial<Item> = {}): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', categoryId: null, personId: null, date: '2027-01-02', endDate: null, time: null, endTime: null, repeat: 'weekly', leads: [{ id: 'p', text: '', amount: 2, unit: 'days', personId: null }], skips: [], ...p })
-const list = (p: Partial<List> = {}): List => ({ id: 'l', name: 'Groceries', itemId: 'a', leadId: 'p', closedKey: null, entries: [{ id: 'e', text: 'Eggs', checked: false, late: false }], ...p })
+const list = (p: Partial<List> = {}): List => ({ id: 'l', name: 'Groceries', kind: 'list', itemId: 'a', leadId: 'p', closedKey: null, entries: [{ id: 'e', text: 'Eggs', checked: false, late: false }], ...p })
 
 test('ticking closes the right lists and unticking opens them', () => {
   const both = [list(), list({ id: 'm', leadId: null }), list({ id: 'n', itemId: 'b' })]
@@ -27,4 +27,10 @@ test('a list moves on to the next turn after a tick or a skip', () => {
   assert.equal(t(item()), '2027-01-02')
   assert.equal(t(item(), ['a#2027-01-02|p']), '2027-01-09')
   assert.equal(t(item({ skips: ['2027-01-02', '2027-01-09'] })), '2027-01-16')
+})
+test('a checklist keeps its items and is only unticked', () => {
+  const c = list({ kind: 'checklist', closedKey: '2027-01-02|p', entries: [{ id: 'e', text: 'Keys', checked: true, late: false }, { id: 'f', text: 'Water', checked: true, late: true }] })
+  const after = (i: Item) => endOfDay([c], [i]).map(l => [l.itemId, l.closedKey, l.entries.map(e => e.checked)])
+  assert.deepEqual(after(item()), [['a', null, [false, false]]])
+  assert.deepEqual(after(item({ repeat: 'none' })), [[null, null, [false, false]]])
 })

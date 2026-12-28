@@ -84,5 +84,5 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
   return { button, panel, active: active.length > 0 }
 }
 export function Switch({ label, value, options, onPick }: { label: string; value: string; options: [string, string][]; onPick: (v: string) => void }) {
-  return <div className="switch three" role="group" aria-label={label}>{options.map(([v, l]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onPick(v)}>{l}</button>)}</div>
+  return <div className={options.length === 3 ? 'switch three' : 'switch'} role="group" aria-label={label}>{options.map(([v, l]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onPick(v)}>{l}</button>)}</div>
 }

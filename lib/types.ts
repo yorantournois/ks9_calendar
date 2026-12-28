@@ -31,10 +31,12 @@ export const PEOPLE: Tag[] = [
 export type Done = { itemId: string; key: string; at: string }
 /** late: added after the list was closed, so it is meant for next time. */
 export type ListEntry = { id: string; text: string; checked: boolean; late: boolean }
+/** A list empties once it is dealt with, like groceries. A checklist keeps its items and is unticked for the next time, like packing. */
+export type ListKind = 'list' | 'checklist'
 /**
  * A plain list, loose or linked to an item or to one of its priors.
  * Ticking what it is linked to closes it. It stays visible until the day ends; then a list of a repeating item is
- * emptied for the next turn, and any other list is removed. Unticking before that opens it again.
+ * emptied for the next turn, and any other list is removed. A checklist is only unticked, and let go of a one-time item. Unticking before that opens it again.
  */
-export type List = { id: string; name: string; itemId: string | null; leadId: string | null; closedKey: string | null; entries: ListEntry[] }
+export type List = { id: string; name: string; kind: ListKind; itemId: string | null; leadId: string | null; closedKey: string | null; entries: ListEntry[] }
 export type Data = { items: Item[]; categories: Tag[]; people: Tag[]; done: Done[]; lists: List[] }

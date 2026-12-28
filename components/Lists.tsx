@@ -1,10 +1,11 @@
 'use client'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { fmt } from '../lib/dates.ts'
 import { listsFor, listTurn, openEntries } from '../lib/lists.ts'
 import { leadMoment } from '../lib/occurrences.ts'
-import type { Data, Item, List, ListEntry } from '../lib/types.ts'
+import type { Data, Item, List, ListEntry, ListKind } from '../lib/types.ts'
 import type { Send } from './App.tsx'
+import { Switch } from './Filters.tsx'
 import { newId } from './ItemSheet.tsx'
 import Picker from './Picker.tsx'
 import QuickAdd from './QuickAdd.tsx'
@@ -13,15 +14,23 @@ import Sheet from './Sheet.tsx'
 type Base = { data: Data; done: Set<string>; now: string; send: Send; openList: (id: string) => void }
 
 const PEEK = 5
-export const count = (l: List) => { const n = openEntries(l).length; return n === 1 ? '1 item' : `${n} items` }
+const KINDS: [string, string][] = [['list', 'List'], ['checklist', 'Checklist']]
+const EXPLAIN: Record<ListKind, string> = {
+  list: 'For things you deal with once, like groceries. Empties when it is done.',
+  checklist: 'For things you use again, like packing. Items stay, and you can untick them all for the next time.',
+}
+export const count = (l: List) => {
+  if (l.kind === 'checklist' && l.entries.length) return `${l.entries.filter(e => e.checked).length} of ${l.entries.length} done`
+  const n = openEntries(l).length; return n === 1 ? '1 item' : `${n} items` }
+const tonight = (l: List) => (l.kind === 'checklist' ? 'resets tonight' : 'clears tonight')
 const patch = (d: Data, id: string, f: (l: List) => List): Data => ({ ...d, lists: d.lists.map(l => (l.id === id ? f(l) : l)) })
 
 function addEntry(send: Send, l: List, text: string) {
   const entry: ListEntry = { id: newId(), text, checked: false, late: l.closedKey !== null }
   return send({ action: 'addEntry', listId: l.id, entry }, d => patch(d, l.id, x => ({ ...x, entries: [...x.entries, entry] })))
 }
-function createList(send: Send, name: string, itemId: string | null = null, leadId: string | null = null) {
-  const list: List = { id: newId(), name, itemId, leadId, closedKey: null, entries: [] }
+function createList(send: Send, name: string, itemId: string | null = null, leadId: string | null = null, kind: ListKind = 'list') {
+  const list: List = { id: newId(), name, kind, itemId, leadId, closedKey: null, entries: [] }
   return { id: list.id, saved: send({ action: 'saveList', list, isNew: true }, d => ({ ...d, lists: [...d.lists, list] })) }
 }
 const when = (day: string, time?: string | null) => fmt(day, { weekday: 'short', day: 'numeric', month: 'short' }) + (time ? ` ${time}` : '')
@@ -38,11 +47,14 @@ function target(l: List, { data, done, now }: Pick<Base, 'data' | 'done' | 'now'
 
 export default function Lists(p: Base) {
   const { data, send, openList } = p
+  const [kind, setKind] = useState<ListKind>('list')
   return (
     <main>
       <header className="month"><h1>Lists</h1></header>
       {!data.lists.length && <p className="empty">Collect things here as you think of them: groceries, a packing list, questions for the landlord.</p>}
-      {data.lists.map(l => {
+      {(['list', 'checklist'] as const).map(k => <Fragment key={k}>
+      {k === 'checklist' && data.lists.some(l => l.kind === k) && <section><h2>Checklists</h2></section>}
+      {data.lists.filter(l => l.kind === k).map(l => {
         const t = target(l, p), open = openEntries(l)
         // The newest first, so what was just added is always in sight. "1 more" would take the line of the item itself.
         const peek = [...open].reverse().slice(0, open.length > PEEK + 1 ? PEEK : PEEK + 1)
@@ -50,7 +62,7 @@ export default function Lists(p: Base) {
           <section key={l.id} className="listcard">
             <button className="listhead" onClick={() => openList(l.id)}>
               <span className="title">{l.name}</span><span className="count">{count(l)}</span>
-              {t && <span className="sub">{l.closedKey !== null ? `${t.title} is done. ${t.item.repeat === 'none' ? 'This list goes away tonight.' : 'Clears tonight for next time.'}` : `For ${t.title}${t.at && `, ${t.at}`}`}</span>}
+              {t && <span className="sub">{l.closedKey !== null ? `${t.title} is done. ${l.kind === 'checklist' ? 'Unticked tonight for next time.' : t.item.repeat === 'none' ? 'This list goes away tonight.' : 'Clears tonight for next time.'}` : `For ${t.title}${t.at && `, ${t.at}`}`}</span>}
               {open.length > 0 && <span className="peek">
                 {peek.map(e => <span key={e.id}>{e.text}</span>)}
                 {open.length > peek.length && <span className="more">… and {open.length - peek.length} more</span>}
@@ -60,9 +72,12 @@ export default function Lists(p: Base) {
           </section>
         )
       })}
-      <section><h2>New list</h2>
-        <QuickAdd id="newlist" label="a list" placeholder="Name of the list" what="a list" add={async name => {
-          const l = createList(send, name), e = await l.saved
+      </Fragment>)}
+      <section><h2>{kind === 'list' ? 'New list' : 'New checklist'}</h2>
+        <Switch label="Kind of list" value={kind} options={KINDS} onPick={k => setKind(k as ListKind)} />
+        <p className="explain">{EXPLAIN[kind]}</p>
+        <QuickAdd id="newlist" label="a list" placeholder={`Name of the ${kind}`} what="a list" add={async name => {
+          const l = createList(send, name, null, null, kind), e = await l.saved
           if (!e) openList(l.id)
           return e
         }} />
@@ -82,11 +97,11 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
     const list = { ...l, ...c }
     const moved = list.itemId !== l.itemId || list.leadId !== l.leadId
     if (moved) list.closedKey = null
-    return send({ action: 'saveList', list }, d => patch(d, id, x => ({ ...x, name: list.name, itemId: list.itemId, leadId: list.leadId, closedKey: list.closedKey })))
+    return send({ action: 'saveList', list }, d => patch(d, id, x => ({ ...x, name: list.name, kind: list.kind, itemId: list.itemId, leadId: list.leadId, closedKey: list.closedKey })))
   }
   const remove = (ids: string[]) => send({ action: 'deleteEntries', ids }, d => patch(d, id, x => ({ ...x, entries: x.entries.filter(e => !ids.includes(e.id)) })))
-  const closed = l.closedKey !== null
-  const current = l.entries.filter(e => !closed || e.late), old = closed ? l.entries.filter(e => !e.late) : []
+  const closed = l.closedKey !== null, check = l.kind === 'checklist'
+  const current = l.entries.filter(e => !closed || check || e.late), old = closed && !check ? l.entries.filter(e => !e.late) : []
   const sorted = (es: ListEntry[]) => [...es.filter(e => !e.checked), ...es.filter(e => e.checked)]
   const row = (e: ListEntry) => (
     <li key={e.id} className="row c-blue" data-done={e.checked}>
@@ -101,10 +116,11 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
   return (
     <Sheet title={l.name} close={close}>
       <div className="listsheet">
-        {closed && <p className="explain">{t?.title ?? 'The to-do'} is done, so {t && t.item.repeat !== 'none' ? 'these items clear tonight. What you add now is for next time.' : 'this list goes away tonight.'} Ticked it by accident? Untick it under Completed in the To-do tab.</p>}
+        {closed && <p className="explain">{t?.title ?? 'The to-do'} is done, so {check ? 'everything here is unticked tonight, ready for next time.' : t && t.item.repeat !== 'none' ? 'these items clear tonight. What you add now is for next time.' : 'this list goes away tonight.'} Ticked it by accident? Untick it under Completed in the To-do tab.</p>}
         <QuickAdd label={l.name} what="an item" focus={!l.entries.length} add={text => addEntry(send, l, text)} />
         {current.length > 0 && <ul className="entries">{sorted(current).map(row)}</ul>}
-        {ticked.length > 0 && <button className="link" onClick={() => remove(ticked.map(e => e.id))}>Remove ticked items</button>}
+        {check && ticked.length > 0 && <button className="link" onClick={() => send({ action: 'uncheckAll', id }, d => patch(d, id, x => ({ ...x, entries: x.entries.map(e => ({ ...e, checked: false })) })))}>Untick everything</button>}
+        {!check && ticked.length > 0 && <button className="link" onClick={() => remove(ticked.map(e => e.id))}>Remove ticked items</button>}
         {old.length > 0 && <><h3>Clears tonight</h3><ul className="entries">{sorted(old).map(row)}</ul></>}
         <fieldset><legend>Linked to</legend>
           {t ? <div className="linkedto"><span><b>{t.title}</b>{t.at && <small>{t.at}</small>}</span>
@@ -112,10 +128,11 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
             <button type="button" className="link red" onClick={() => save({ itemId: null, leadId: null })}>Unlink</button></div>
             : <button type="button" className="chip new" onClick={() => setPicking(true)}>+ Link to a to-do, event or prior</button>}
         </fieldset>
-        {t && !closed && <p className="explain">{t.item.kind === 'event' && !l.leadId ? 'Stays until you delete it, because an event has nothing to tick.'
+        {t && !closed && <p className="explain">{check ? (t.item.kind === 'event' && !l.leadId ? 'Stays here. Untick everything yourself when you want to use it again.' : 'Stays here. Everything is unticked at the end of the day you tick that.') : t.item.kind === 'event' && !l.leadId ? 'Stays until you delete it, because an event has nothing to tick.'
           : t.item.repeat === 'none' ? 'Goes away at the end of the day you tick that.' : 'Emptied at the end of the day you tick that, ready for next time.'}</p>}
+        <fieldset><legend>Kind</legend><Switch label="Kind of list" value={l.kind} options={KINDS} onPick={k => save({ kind: k as ListKind })} /><p className="explain">{EXPLAIN[l.kind]}</p></fieldset>
         <label>Name<input key={l.name} defaultValue={l.name} maxLength={60} onBlur={e => { const n = e.target.value.trim(); if (!n) e.target.value = l.name; else if (n !== l.name) save({ name: n }) }} /></label>
-        <div className="danger"><button className="link red" onClick={async () => { if (!sure) return setSure(true); if (!(await send({ action: 'deleteList', id }))) close() }}>{sure ? 'Yes, delete this list' : 'Delete list'}</button></div>
+        <div className="danger"><button className="link red" onClick={async () => { if (!sure) return setSure(true); if (!(await send({ action: 'deleteList', id }))) close() }}>{sure ? `Yes, delete this ${l.kind}` : `Delete ${l.kind}`}</button></div>
       </div>
       {picking && <Picker data={data} done={done} now={now} title="Link this list to" withPriors close={() => setPicking(false)} onPick={x => save({ itemId: x.itemId, leadId: x.leadId })} />}
     </Sheet>
@@ -129,7 +146,7 @@ export function LinkedLists({ item, leadId, start, ...p }: Base & { item: Item; 
   const loose = p.data.lists.filter(l => !l.itemId)
   return (
     <fieldset><legend>Lists</legend>
-      {mine.map(l => <button type="button" key={l.id} className="listlink" onClick={() => p.openList(l.id)}><ListIcon /><span>{l.name}</span><small>{l.closedKey !== null ? 'clears tonight' : count(l)}</small></button>)}
+      {mine.map(l => <button type="button" key={l.id} className="listlink" onClick={() => p.openList(l.id)}><ListIcon /><span>{l.name}</span><small>{l.closedKey !== null ? tonight(l) : count(l)}</small></button>)}
       {adding ? <div className="newlink">
         {loose.map(l => <button type="button" key={l.id} className="chip" onClick={async () => {
           if (!(await p.send({ action: 'saveList', list: { ...l, itemId: item.id, leadId } }, d => patch(d, l.id, x => ({ ...x, itemId: item.id, leadId }))))) setAdding(false)
@@ -150,7 +167,7 @@ function NewList({ create, onCancel }: { create: (name: string) => void; onCance
 /** The small label on a line in Home, Calendar and To-do that opens the list straight away. */
 export function ListLabels({ item, leadId, start, ...p }: Omit<Base, 'send'> & { item: Item; leadId: string | null; start: string }) {
   return listsFor(p.data, p.done, p.now, item, leadId, start).map(l => (
-    <button key={l.id} className="listlabel" onClick={() => p.openList(l.id)}><ListIcon />{l.name}, {l.closedKey !== null ? 'clears tonight' : count(l)}</button>
+    <button key={l.id} className="listlabel" onClick={() => p.openList(l.id)}><ListIcon />{l.name}, {l.closedKey !== null ? tonight(l) : count(l)}</button>
   ))
 }
 const ListIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></svg>

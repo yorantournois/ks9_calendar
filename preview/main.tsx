@@ -15,7 +15,7 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 const GROCERIES = id(102)
 function sampleLists(link = true): List[] {
   let n = 500
-  const of = (name: string, texts: string[], to: Partial<List> = {}): List => ({ id: id(n++), name, itemId: null, leadId: null, closedKey: null, entries: texts.map(text => ({ id: id(n++), text, checked: false, late: false })), ...to })
+  const of = (name: string, texts: string[], to: Partial<List> = {}): List => ({ id: id(n++), name, kind: 'list', itemId: null, leadId: null, closedKey: null, entries: texts.map(text => ({ id: id(n++), text, checked: false, late: false })), ...to })
   return [of('Groceries', ['Eggs', 'Milk', 'Coffee', 'Dishwasher tablets', 'Bananas', 'Rice', 'Butter', 'Apples', 'Olive oil'], link ? { itemId: GROCERIES, leadId: 'a' } : {}), of('Questions for the landlord', ['When is the boiler check?', 'Can we paint the hallway?'])]
 }
 function sample(): Data {
@@ -49,7 +49,7 @@ function sample(): Data {
 function upgrade(d: Data): Data {
   const categories = d.categories.filter(c => c.id !== id(2)).map(c => (COLORS.includes(c.color) ? c : { ...c, color: 'purple' }))
   const lists = d.lists ?? sampleLists(d.items.some(i => i.id === GROCERIES && i.leads.some(l => l.id === 'a')))
-  return { ...d, lists, categories, items: d.items.map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
+  return { ...d, lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
 }
 let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }
@@ -102,6 +102,7 @@ function apply(b: any) {
   } else if (b.action === 'deleteList') data.lists = data.lists.filter(l => l.id !== b.id)
   else if (b.action === 'addEntry') change(b.listId, l => ({ ...l, entries: [...l.entries, { ...cleanEntry(b.entry), checked: false, late: l.closedKey !== null }] }))
   else if (b.action === 'checkEntry') data.lists = data.lists.map(l => ({ ...l, entries: l.entries.map(e => (e.id === b.id ? { ...e, checked: b.checked } : e)) }))
+  else if (b.action === 'uncheckAll') change(b.id, l => ({ ...l, entries: l.entries.map(e => ({ ...e, checked: false })) }))
   else if (b.action === 'deleteEntries') data.lists = data.lists.map(l => ({ ...l, entries: l.entries.filter(e => !b.ids.includes(e.id)) }))
   keep()
 }

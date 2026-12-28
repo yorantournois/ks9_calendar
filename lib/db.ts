@@ -52,6 +52,9 @@ async function setup(pool: pg.Pool) {
       await c.query(`delete from categories where name = 'Events'`)
       await c.query(`update categories set color = case color when 'red' then 'purple' when 'orange' then 'sand' when 'teal' then 'lime' else 'green' end where color in ('red', 'orange', 'teal', 'grey')`)
     }
+    // Once: lists can be checklists.
+    const v5 = await c.query(`insert into meta values ('checklists') on conflict do nothing`)
+    if (v5.rowCount) await c.query(`alter table lists add column if not exists kind text not null default 'list'`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }

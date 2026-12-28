@@ -1,6 +1,6 @@
 import { addDays, diffDays, isDate } from './dates.ts'
 import { tidy } from './repeat.ts'
-import type { Item, Lead, Tag } from './types.ts'
+import type { Item, Lead, ListKind, Tag } from './types.ts'
 
 /** Colours for to-do categories. Red is left out: it always means an event. Teal and orange are Su and Yoran. */
 export const COLORS = ['blue', 'green', 'purple', 'lime', 'pink', 'sand']
@@ -52,7 +52,7 @@ export function cleanList(v: any) {
   const name = text(v.name, 60)
   if (!name) throw new Invalid('Give the list a name first.')
   const itemId = isId(v.itemId) ? v.itemId : null
-  return { id: v.id, name, itemId, leadId: itemId && isLeadId(v.leadId) ? v.leadId : null }
+  return { id: v.id, name, kind: (v.kind === 'checklist' ? 'checklist' : 'list') as ListKind, itemId, leadId: itemId && isLeadId(v.leadId) ? v.leadId : null }
 }
 export function cleanEntry(v: any) {
   const t = text(v?.text, 200)

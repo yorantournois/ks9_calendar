@@ -15,12 +15,14 @@ export function tickLists(lists: List[], itemId: string, key: string, done: bool
 export function endOfDay(lists: List[], items: Item[]): List[] {
   return lists.flatMap(l => {
     if (l.closedKey === null) return [l]
+    const repeats = items.some(i => i.id === l.itemId && i.repeat !== 'none')
+    if (l.kind === 'checklist') return [{ ...l, closedKey: null, ...(!repeats && { itemId: null, leadId: null }), entries: l.entries.map(e => ({ ...e, checked: false, late: false })) }]
     const entries = l.entries.filter(e => e.late).map(e => ({ ...e, late: false }))
-    if (items.some(i => i.id === l.itemId && i.repeat !== 'none')) return [{ ...l, closedKey: null, entries }]
+    if (repeats) return [{ ...l, closedKey: null, entries }]
     return entries.length ? [{ ...l, itemId: null, leadId: null, closedKey: null, entries }] : []
   })
 }
-export const openEntries = (l: List) => l.entries.filter(e => !e.checked && (l.closedKey === null || e.late))
+export const openEntries = (l: List) => l.entries.filter(e => !e.checked && (l.closedKey === null || e.late || l.kind === 'checklist'))
 
 /** The turn a linked list is for: the first one that is still to be done. null when there is none, '' without a date. */
 export function listTurn(item: Item, leadId: string | null, done: Set<string>, now: string): string | null {

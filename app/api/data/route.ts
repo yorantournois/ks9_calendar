@@ -14,8 +14,9 @@ async function endOfDay() {
   const over = `closed_at < date_trunc('day', now() at time zone 'Europe/Amsterdam') at time zone 'Europe/Amsterdam'`
   if (!(await q(`select 1 from lists where ${over} limit 1`)).rowCount) return
   const repeats = `exists (select 1 from items i where i.id = l.item_id and i.repeat <> 'none')`
-  await q(`delete from list_entries e using lists l where e.list_id = l.id and l.${over} and e.created_at <= l.closed_at`)
-  await q(`delete from lists l where ${over} and not ${repeats} and not exists (select 1 from list_entries e where e.list_id = l.id)`)
+  await q(`delete from list_entries e using lists l where e.list_id = l.id and l.${over} and l.kind = 'list' and e.created_at <= l.closed_at`)
+  await q(`update list_entries e set checked = false from lists l where e.list_id = l.id and l.${over} and l.kind = 'checklist'`)
+  await q(`delete from lists l where ${over} and l.kind = 'list' and not ${repeats} and not exists (select 1 from list_entries e where e.list_id = l.id)`)
   await q(`update lists l set closed_at = null, closed_key = null, item_id = case when ${repeats} then item_id end, lead_id = case when ${repeats} then lead_id end where ${over}`)
 }
 
@@ -34,7 +35,7 @@ async function all() {
     q('select id, name, color from categories order by created_at, id'),
     q('select id, name, color from people order by created_at, id'),
     q('select item_id "itemId", key, at from done order by at desc'),
-    q(`select l.id, l.name, l.item_id "itemId", l.lead_id "leadId", l.closed_key "closedKey", coalesce((select jsonb_agg(jsonb_build_object(
+    q(`select l.id, l.name, l.kind, l.item_id "itemId", l.lead_id "leadId", l.closed_key "closedKey", coalesce((select jsonb_agg(jsonb_build_object(
       'id', e.id, 'text', e.text, 'checked', e.checked, 'late', coalesce(e.created_at > l.closed_at, false)) order by e.created_at, e.id)
       from list_entries e where e.list_id = l.id), '[]') entries from lists l order by l.created_at, l.id`),
   ])
@@ -135,11 +136,11 @@ export const POST = (req: Request) => guarded(async () => {
       break
     case 'saveList': {
       const l = cleanList(b.list)
-      if (b.isNew) await q('insert into lists (id, name, item_id, lead_id) values ($1, $2, $3, $4) on conflict (id) do nothing', [l.id, l.name, l.itemId, l.leadId])
+      if (b.isNew) await q('insert into lists (id, name, item_id, lead_id, kind) values ($1, $2, $3, $4, $5) on conflict (id) do nothing', [l.id, l.name, l.itemId, l.leadId, l.kind])
       // Linking to something else opens a closed list again.
-      else await q(`update lists set name = $2, item_id = $3, lead_id = $4,
+      else await q(`update lists set name = $2, item_id = $3, lead_id = $4, kind = $5,
         closed_key = case when item_id is not distinct from $3 and lead_id is not distinct from $4 then closed_key end,
-        closed_at = case when item_id is not distinct from $3 and lead_id is not distinct from $4 then closed_at end where id = $1`, [l.id, l.name, l.itemId, l.leadId])
+        closed_at = case when item_id is not distinct from $3 and lead_id is not distinct from $4 then closed_at end where id = $1`, [l.id, l.name, l.itemId, l.leadId, l.kind])
       break
     }
     case 'deleteList':
@@ -155,6 +156,10 @@ export const POST = (req: Request) => guarded(async () => {
     case 'checkEntry':
       if (!isId(b.id)) throw new Invalid('Unknown list item.')
       await q('update list_entries set checked = $2 where id = $1', [b.id, b.checked === true])
+      break
+    case 'uncheckAll':
+      if (!isId(b.id)) throw new Invalid('Unknown list.')
+      await q('update list_entries set checked = false where list_id = $1', [b.id])
       break
     case 'deleteEntries':
       if (!Array.isArray(b.ids) || !b.ids.every(isId)) throw new Invalid('Unknown list item.')

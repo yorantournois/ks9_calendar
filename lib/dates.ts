@@ -20,6 +20,8 @@ export function addMonths(d: string, n: number) {
 export const monthStart = (d: string) => d.slice(0, 8) + '01'
 /** Monday of the week that holds d. */
 export const weekStart = (d: string) => addDays(d, -((utc(d).getUTCDay() + 6) % 7))
+/** 1 for Monday up to 7 for Sunday. */
+export const weekday = (d: string) => ((utc(d).getUTCDay() + 6) % 7) + 1
 export const fmt = (d: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-GB', { ...o, timeZone: 'UTC' }).format(utc(d))
 export function relative(d: string, now: string) {

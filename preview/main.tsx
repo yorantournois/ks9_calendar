@@ -34,6 +34,7 @@ function sample(): Data {
       it({ title: 'Pay the plumber', date: D(-2), categoryId: house }),
       it({ kind: 'event', title: 'Dinner with the neighbours', date: D(2), time: '19:00' }),
       it({ kind: 'event', title: 'Weekend in Ghent', date: D(4), endDate: D(6), time: '10:00', personId: yoran, leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', personId: su }] }),
+      it({ title: 'Change the water filter', date: D(1), repeat: 'every:6:weeks', categoryId: house }),
       it({ title: 'Cavity wall insulation', categoryId: house, leads: [{ id: 'a', text: 'Prune the branches', amount: 0, unit: 'none', personId: yoran }] }),
       it({ title: 'Fix the bathroom tap', categoryId: house }),
       it({ title: 'Hang the hallway mirror', categoryId: house, personId: yoran }),

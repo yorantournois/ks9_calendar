@@ -1,5 +1,5 @@
 import { addDays } from './dates.ts'
-import { currentTurn, starts } from './occurrences.ts'
+import { currentTurn, horizon, starts } from './occurrences.ts'
 import type { Data, Item, List } from './types.ts'
 
 /** Closes or reopens lists after a tick. Ticking a parent also closes the lists of its priors, since those go away with it. */
@@ -28,7 +28,7 @@ export function listTurn(item: Item, leadId: string | null, done: Set<string>, n
   const from = item.kind === 'todo' ? currentTurn(item, done, now) : now
   if (!from) return null
   const key = (s: string) => `${item.id}#${s}${leadId ? '|' + leadId : ''}`
-  return starts(item, from, item.repeat === 'none' ? '9999-12-31' : addDays(from, 800)).find(s => !done.has(key(s)) && !done.has(`${item.id}#${s}`)) ?? null
+  return starts(item, from, item.repeat === 'none' ? '9999-12-31' : addDays(from, horizon(item))).find(s => !done.has(key(s)) && !done.has(`${item.id}#${s}`)) ?? null
 }
 /** The lists to show with one line of the calendar or to-do list. */
 export const listsFor = (data: Data, done: Set<string>, now: string, item: Item, leadId: string | null, start: string) =>

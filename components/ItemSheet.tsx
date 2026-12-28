@@ -1,7 +1,8 @@
 'use client'
 import { useState } from 'react'
-import { addDays, fmt, today } from '../lib/dates.ts'
+import { addDays, fmt, today, weekday } from '../lib/dates.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
+import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
 import type { Data, Item, Lead, Repeat, Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
@@ -37,7 +38,8 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
   const repeating = !draft.isNew && draft.item.repeat !== 'none'
 
   const from = draft.start && draft.start < now ? draft.start : now
-  const upcoming = it.repeat === 'none' || !it.date ? [] : starts({ ...it, skips: [] }, from, addDays(from, it.repeat === 'yearly' ? 1100 : 250)).slice(0, it.repeat === 'yearly' ? 3 : 8)
+  const rule = parse(it.repeat)
+  const upcoming = !rule || !it.date ? [] : starts({ ...it, skips: [] }, from, addDays(from, Math.max(60, period(rule) * 9))).slice(0, period(rule) > 300 ? 3 : 8)
 
   async function run(body: Record<string, unknown>) {
     setBusy(true)
@@ -102,7 +104,12 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
           </div>}
         </Pick>}
         <Pick label="For" tags={data.people} value={it.personId} none="Unassigned" onPick={personId => set({ personId })} />
-        {it.date && <label>Repeat<select value={it.repeat} onChange={e => set({ repeat: e.target.value as Repeat })}>{REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
+        {it.date && <div className="repeat">
+          <label>Repeat<select value={it.repeat.startsWith('every:') ? 'custom' : it.repeat} onChange={e => set({ repeat: e.target.value === 'custom' ? 'every:6:weeks' : e.target.value })}>
+            {REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}<option value="custom">Custom…</option>
+          </select></label>
+          {it.repeat.startsWith('every:') && <CustomRepeat date={it.date} repeat={it.repeat} set={repeat => set({ repeat })} />}
+        </div>}
         {!draft.isNew && upcoming.length > 0 && <fieldset><legend>Skip a time</legend>
           <div className="chips">{upcoming.map(d => <button key={d} type="button" className="chip skip" aria-pressed={it.skips.includes(d)} onClick={() => set({ skips: it.skips.includes(d) ? it.skips.filter(x => x !== d) : [...it.skips, d] })}>{fmt(d, { day: 'numeric', month: 'short' })}</button>)}</div>
           <p className="explain">{it.skips.some(d => upcoming.includes(d)) ? 'Crossed-out dates are skipped, with their priors. Tap again to bring one back.' : 'Away for a while? Tap the dates to skip.'}</p>
@@ -125,6 +132,30 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
         </div>}
       </form>
     </Sheet>
+  )
+}
+/** "Every 6 weeks", with a choice of weekdays when it counts in weeks. */
+function CustomRepeat({ date, repeat, set }: { date: string; repeat: string; set: (r: string) => void }) {
+  // Kept apart from the pattern itself, so the number can be empty for a moment while typing.
+  const [, n, unit, days] = repeat.split(':') as [string, string, Unit, string?]
+  const rule: Rule = { n: Number(n), unit, days: days ? days.split(',').map(Number) : [] }
+  const chosen = rule.days.length ? rule.days : [weekday(date)]
+  const valid = parse(repeat)
+  const next = valid ? starts({ ...blank('todo', date), repeat }, date, addDays(date, period(valid) * 4 + 7)).slice(0, 3) : []
+  const flip = (d: number) => { const to = chosen.includes(d) ? chosen.filter(x => x !== d) : [...chosen, d]; if (to.length) set(write({ ...rule, days: to })) }
+  return (
+    <div className="custom" role="group" aria-label="Custom repeat">
+      <div className="every"><span>Every</span>
+        <input type="number" inputMode="numeric" min={1} max={MAX[unit]} value={rule.n || ''} aria-label="How many" onChange={e => set(write({ ...rule, n: Math.trunc(Math.abs(Number(e.target.value))) || 0 }))} />
+        <select value={unit} aria-label="Days, weeks, months or years" onChange={e => set(write({ ...rule, unit: e.target.value as Unit, days: [] }))}>
+          {(['days', 'weeks', 'months', 'years'] as const).map(u => <option key={u} value={u}>{rule.n === 1 ? u.slice(0, -1) : u}</option>)}
+        </select>
+      </div>
+      {unit === 'weeks' && <div className="weekdays" role="group" aria-label="On these days">
+        {[1, 2, 3, 4, 5, 6, 7].map(d => <button key={d} type="button" aria-pressed={chosen.includes(d)} aria-label={fmt(addDays('2026-12-27', d), { weekday: 'long' })} onClick={() => flip(d)}>{fmt(addDays('2026-12-27', d), { weekday: 'short' })}</button>)}
+      </div>}
+      <p className="explain">{next.length ? `Next: ${next.map(d => fmt(d, { weekday: 'short', day: 'numeric', month: 'short', ...(d.slice(0, 4) !== date.slice(0, 4) && { year: 'numeric' }) })).join(' / ')}` : `Fill in a number from 1 to ${MAX[unit]}.`}</p>
+    </div>
   )
 }
 export function PriorFields({ lead: l, date, time, people, focus, set, children }: { lead: Lead; date: string | null; time: string | null; people: Tag[]; focus?: boolean; set: (p: Partial<Lead>) => void; children?: React.ReactNode }) {

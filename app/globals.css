@@ -132,3 +132,6 @@ section > h2 + .quick { margin-top: 8px }
 .newlink { display: flex; flex-wrap: wrap; gap: 8px } .chip.skip[aria-pressed=true] { background: none; border-style: dashed; border-color: var(--edge); color: var(--soft); text-decoration: line-through }
 .sheet select { padding-right: 40px; text-overflow: ellipsis } .prior .when select { padding-right: 28px }
 .prior .when[data-loose=true] { grid-template-columns: 140px 1fr }
+.repeat { display: grid; gap: 10px } .custom { display: grid; gap: 10px; padding: 12px; background: var(--sky); border-radius: 8px }
+.every { display: grid; grid-template-columns: auto 80px 1fr; gap: 10px; align-items: center; font-weight: 600 } .sheet .every input, .sheet .every select { width: 100%; min-width: 0; min-height: 46px; margin: 0; padding: 9px 12px 6px; background-color: var(--white); border: 1.5px solid var(--edge); border-radius: 8px }
+.weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px } .weekdays button { min-height: 42px; padding-top: 3px; border: 1.5px solid var(--edge); border-radius: 8px; font-size: .875rem; font-weight: 600 } .weekdays [aria-pressed=true] { background: var(--enamel); border-color: var(--enamel); color: #fff }

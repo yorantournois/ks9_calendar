@@ -1,4 +1,5 @@
-export type Repeat = 'none' | 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'yearly'
+/** 'none', a preset, or a custom pattern such as 'every:6:weeks' or 'every:2:weeks:1,4' (Mondays and Thursdays). See lib/repeat.ts. */
+export type Repeat = string
 /**
  * A "prior": a linked to-do that must happen some time before its parent, such as "Charge the car" 24 hours ahead.
  * 'none' has no date and only comes first. Counted in hours it has a clock time; counted in days it is for the whole day. No personId means: same as the parent.

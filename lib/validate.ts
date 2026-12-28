@@ -1,9 +1,9 @@
-import { isDate } from './dates.ts'
-import type { Item, Lead, Repeat, Tag } from './types.ts'
+import { addDays, diffDays, isDate } from './dates.ts'
+import { tidy } from './repeat.ts'
+import type { Item, Lead, Tag } from './types.ts'
 
 /** Colours for to-do categories. Red is left out: it always means an event. Teal and orange are Su and Yoran. */
 export const COLORS = ['blue', 'green', 'purple', 'lime', 'pink', 'sand']
-const REPEATS = ['none', 'daily', 'weekly', 'biweekly', 'monthly', 'yearly']
 export const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)
 export const isLeadId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v)
 const isTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
@@ -16,10 +16,13 @@ export function cleanItem(v: any): Item {
   const title = text(v.title, 200)
   if (!title) throw new Invalid('Give it a name first.')
   const kind = v.kind === 'event' ? 'event' : 'todo'
-  const date = isDate(v.date) ? v.date : null
+  const picked = isDate(v.date) ? v.date : null
+  const pattern = picked && v.repeat && v.repeat !== 'none' ? tidy(picked, String(v.repeat)) : null
+  if (picked && v.repeat && v.repeat !== 'none' && !pattern) throw new Invalid('Fill in how often it repeats, like every 6 weeks.')
+  const date = pattern?.date ?? picked
   if (kind === 'event' && !date) throw new Invalid('An event needs a date.')
   const event = kind === 'event'
-  const endDate = event && isDate(v.endDate) && v.endDate > date! ? v.endDate : null
+  const endDate = event && isDate(v.endDate) && v.endDate > picked! ? addDays(v.endDate, diffDays(picked!, date!)) : null
   if (endDate && (Date.parse(endDate) - Date.parse(date!)) / 864e5 > 90) throw new Invalid('An event can last 90 days at most.')
   const time = date && isTime(v.time) ? v.time : null
   const endTime = event && time && isTime(v.endTime) ? v.endTime : null
@@ -37,7 +40,7 @@ export function cleanItem(v: any): Item {
     id: v.id, kind, title, notes: text(v.notes, 4000),
     categoryId: !event && isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,
     date, endDate, time, endTime,
-    repeat: date && REPEATS.includes(v.repeat) ? (v.repeat as Repeat) : 'none',
+    repeat: pattern?.repeat ?? 'none',
     leads: [...leads.values()],
     skips: Array.isArray(v.skips) ? v.skips.filter(isDate).slice(-500) : [],
   }

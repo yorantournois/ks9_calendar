@@ -3,9 +3,23 @@ import { useState } from 'react'
 import type { Data, Item } from '../lib/types.ts'
 
 /** cats holds category ids, EVENTS, or '' for to-dos without a category. Choosing nothing shows everything. */
-export type Filter = { cats: string[]; who: string; when: '' | 'dated' | 'loose' }
+export type Filter = {
+  cats: string[]; who: string; when: '' | 'dated' | 'loose'
+  /** Home only: whose items to leave out ('' for unassigned), and whether repeating to-dos show only on their day. */
+  hide: string[]; repeatToday: boolean
+}
 export const EVENTS = 'events'
-export const noFilter: Filter = { cats: [], who: '', when: '' }
+export const noFilter: Filter = { cats: [], who: '', when: '', hide: [], repeatToday: false }
+
+/** The Home filter is kept on the phone itself, so Su and Yoran can each have their own. */
+const KEY = 'ks9-home-filter'
+export function loadHomeFilter(): Filter {
+  try {
+    const f = JSON.parse(localStorage.getItem(KEY)!), strings = (v: unknown) => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : [])
+    return { ...noFilter, cats: strings(f.cats), hide: strings(f.hide), when: ['dated', 'loose'].includes(f.when) ? f.when : '', repeatToday: f.repeatToday === true }
+  } catch { return noFilter }
+}
+export function saveHomeFilter(f: Filter) { try { localStorage.setItem(KEY, JSON.stringify(f)) } catch {} }
 export const groupOf = (i: Item) => (i.kind === 'event' ? EVENTS : i.categoryId ?? '')
 /** A category that was removed stops counting. */
 export const chosen = (f: Filter, data: Data) => f.cats.filter(c => !c || c === EVENTS || data.categories.some(x => x.id === c))
@@ -14,19 +28,23 @@ export function passes(f: Filter, item: Item, data: Data) {
   return (!on.length || on.includes(groupOf(item))) && (!f.when || (f.when === 'dated') === !!item.date)
 }
 
-type Props = { data: Data; filter: Filter; set: (f: Filter) => void; on: 'calendar' | 'todo' | 'pick'; onCategories?: () => void }
+type Props = { data: Data; filter: Filter; set: (f: Filter) => void; on: 'home' | 'calendar' | 'todo' | 'pick'; onCategories?: () => void }
 
 /** The Filter button with its panel. While closed, it still shows what is being filtered. */
 export default function useFilters({ data, filter, set, on, onCategories }: Props) {
   const [open, setOpen] = useState(false)
   const cats = chosen(filter, data)
-  const calendar = on === 'calendar'
+  const calendar = on === 'calendar', home = on === 'home'
   const options = [
     { id: EVENTS, name: on === 'todo' ? 'For events' : 'Events', color: 'red' }, ...data.categories,
     ...(!calendar && data.items.some(i => i.kind === 'todo' && !i.categoryId) ? [{ id: '', name: 'No category', color: 'grey' }] : []),
   ]
   const flip = (id: string) => set({ ...filter, cats: cats.includes(id) ? cats.filter(x => x !== id) : [...cats, id] })
+  const hide = (id: string) => set({ ...filter, hide: filter.hide.includes(id) ? filter.hide.filter(x => x !== id) : [...filter.hide, id] })
+  const people = [...data.people, { id: '', name: 'Unassigned', color: 'grey' }]
   const active = [
+    ...(home ? people.filter(p => filter.hide.includes(p.id)).map(p => ({ key: 'h' + p.id, label: `Without ${p.name}`, off: () => hide(p.id) })) : []),
+    ...(home && filter.repeatToday ? [{ key: 'repeat', label: 'Repeats today only', off: () => set({ ...filter, repeatToday: false }) }] : []),
     ...(calendar && filter.who ? [{ key: 'who', label: data.people.find(p => p.id === filter.who)?.name, off: () => set({ ...filter, who: '' }) }] : []),
     ...(filter.when ? [{ key: 'when', label: filter.when === 'dated' ? 'Scheduled' : 'Not scheduled', off: () => set({ ...filter, when: '' }) }] : []),
     ...options.filter(o => cats.includes(o.id)).map(o => ({ key: 'c' + o.id, label: o.name, off: () => flip(o.id) })),
@@ -40,16 +58,25 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
     <div className="filters">
       {calendar && <Switch label="Person" value={filter.who} options={[['', 'All'], ...data.people.map(p => [p.id, p.name] as [string, string])]} onPick={who => set({ ...filter, who })} />}
       {!calendar && <Switch label="Planning" value={filter.when} options={[['', 'All'], ['dated', 'Scheduled'], ['loose', 'Not scheduled']]} onPick={when => set({ ...filter, when: when as Filter['when'] })} />}
+      {home && <>
+        <h3>Hide</h3>
+        <div className="chips" role="group" aria-label="Hide items of">
+          {people.map(p => <button key={p.id} className={`chip c-${p.color}`} aria-pressed={filter.hide.includes(p.id)} onClick={() => hide(p.id)}><i aria-hidden />{p.id ? `${p.name}'s` : p.name}</button>)}
+          <button className="chip" aria-pressed={filter.repeatToday} onClick={() => set({ ...filter, repeatToday: !filter.repeatToday })}>Repeating to-dos after today</button>
+        </div>
+        <h3>Show only</h3>
+      </>}
       <div className="chips" role="group" aria-label={calendar ? 'Events and to-do categories' : 'Categories'}>
         {options.map(o => <button key={o.id} className={`chip c-${o.color}`} aria-pressed={cats.includes(o.id)} onClick={() => flip(o.id)}><i aria-hidden />{o.name}</button>)}
       </div>
+      {home && <p className="empty">Saved on this phone.</p>}
       <div className="filterend">
         {onCategories && <button className="link" onClick={onCategories}>Edit categories</button>}
         {active.length > 0 && <button className="link" onClick={() => set({ ...noFilter, who: calendar ? '' : filter.who })}>Clear</button>}
         <button className="link" onClick={() => setOpen(false)}>Done</button>
       </div>
     </div>
-  ) : active.length > 0 ? (
+  ) : active.length > 0 && !home ? (
     <div className="chips active" role="group" aria-label="Active filters">
       {active.map(a => <button key={a.key} className="chip" onClick={a.off} aria-label={`Stop filtering on ${a.label}`}>{a.label}<svg viewBox="0 0 24 24" aria-hidden><path d="M7 7l10 10M17 7 7 17" /></svg></button>)}
     </div>

@@ -5,7 +5,7 @@ import { tickLists } from '../lib/lists.ts'
 import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { doneSet, entriesBetween, leadMoment, line, overdue, priors, upcomingEvents, type Entry } from '../lib/occurrences.ts'
 import type { Data, Item, Tag } from '../lib/types.ts'
-import useFilters, { chosen, EVENTS, groupOf, noFilter, passes, Switch, type Filter } from './Filters.tsx'
+import useFilters, { chosen, EVENTS, groupOf, loadHomeFilter, noFilter, passes, saveHomeFilter, Switch, type Filter } from './Filters.tsx'
 import ItemSheet, { blank, type Draft } from './ItemSheet.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import PriorSheet from './PriorSheet.tsx'
@@ -26,6 +26,8 @@ export default function App() {
   const [day, setDay] = useState(now)
   const [todoFilter, setTodoFilter] = useState(noFilter)
   const [calFilter, setCalFilter] = useState(noFilter)
+  const [homeFilter, setHomeFilter] = useState(noFilter)
+  useEffect(() => setHomeFilter(loadHomeFilter()), [])
   const [completed, setCompleted] = useState(false)
   // Every change gets a number; an answer older than the newest change is ignored.
   const version = useRef(0)
@@ -106,7 +108,7 @@ export default function App() {
 
   return (
     <div className="app">
-      {tab === 'home' && <Home {...ctx} goTodo={() => { setTab('todo'); setCompleted(false) }} />}
+      {tab === 'home' && <Home {...ctx} filter={homeFilter} setFilter={f => { setHomeFilter(f); saveHomeFilter(f) }} goTodo={() => { setTab('todo'); setCompleted(false) }} />}
       {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} filter={calFilter} setFilter={setCalFilter} />}
       {tab === 'todo' && completed && <Completed {...ctx} data={data} filter={todoFilter} setFilter={setTodoFilter} back={() => setCompleted(false)} />}
       {tab === 'todo' && !completed && <Todo {...ctx} send={send} goCompleted={() => { setCompleted(true); window.scrollTo(0, 0) }} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
@@ -169,37 +171,45 @@ function Row({ e, data, done, now, tick, open, openList, showDay, nested }: Ctx 
 }
 
 /** A line with its open priors that have no date. Those have no day of their own, so they show wherever the parent does. */
-function RowWithPriors({ e, showDay, ...p }: Ctx & { e: Entry; showDay?: boolean }) {
-  const open = e.lead || e.day !== e.start ? [] : priors(e.item, e.start, p.done).filter(x => !x.day && !x.done)
+function RowWithPriors({ e, showDay, only, ...p }: Ctx & { e: Entry; showDay?: boolean; only?: (e: Entry) => boolean }) {
+  const open = e.lead || e.day !== e.start ? [] : priors(e.item, e.start, p.done).filter(x => !x.day && !x.done && (!only || only(x)))
   return <><Row {...p} e={e} showDay={showDay} />{open.map(x => <Row key={x.id} {...p} e={x} nested />)}</>
 }
 
-function Home(p: Ctx & { goTodo: () => void }) {
+function Home({ filter, setFilter, ...p }: Ctx & Filtered & { goTodo: () => void }) {
   const { data, done, now } = p
-  const late = useMemo(() => overdue(data.items, done, now), [data, done, now])
-  const week = useMemo(() => entriesBetween(data.items, done, now, addDays(now, 6)), [data, done, now])
+  const filters = useFilters({ data, filter, set: setFilter, on: 'home' })
+  const theirs = (e: Entry) => !filter.hide.includes(personOf(e) ?? '')
+  // Under a hidden parent there can be a prior without a date for someone who is shown; the parent then stays above it.
+  const show = (e: Entry) => passes(filter, e.item, data) && (theirs(e) || (!e.lead && e.day === e.start && priors(e.item, e.start, done).some(x => !x.day && !x.done && theirs(x))))
+  const later = (e: Entry) => !filter.repeatToday || e.day === now || e.item.kind === 'event' || e.item.repeat === 'none'
+  const late = useMemo(() => overdue(data.items, done, now), [data, done, now]).filter(show)
+  const week = useMemo(() => entriesBetween(data.items, done, now, addDays(now, 6)), [data, done, now]).filter(e => show(e) && later(e))
   const todays = week.filter(e => e.day === now)
   const days = Array.from({ length: 6 }, (_, i) => addDays(now, i + 1)).map(d => [d, week.filter(e => e.day === d)] as const).filter(([, l]) => l.length)
-  const loose = data.items.filter(i => i.kind === 'todo' && !i.date && !done.has(i.id + '#'))
+  const loose = data.items.filter(i => i.kind === 'todo' && !i.date && !done.has(i.id + '#')).map(i => parent(i, '', false)).filter(show)
+  const nothing = (text: string) => <p className="empty">{filters.active ? 'Nothing to show with your filter.' : text}</p>
   return (
     <main>
       <header className="today">
         <div><h1>{fmt(now, { weekday: 'long' })}</h1><p>{fmt(now, { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
+        {filters.button}
       </header>
-      {late.length > 0 && <section><h2 className="late">Still open</h2><ul>{late.map(e => <RowWithPriors key={e.id} {...p} e={e} showDay />)}</ul></section>}
+      {filters.panel}
+      {late.length > 0 && <section><h2 className="late">Still open</h2><ul>{late.map(e => <RowWithPriors key={e.id} {...p} e={e} only={theirs} showDay />)}</ul></section>}
       <section><h2>Today</h2>
-        {todays.length ? <ul>{todays.map(e => <RowWithPriors key={e.id} {...p} e={e} />)}</ul> : <p className="empty">Nothing planned today.</p>}
+        {todays.length ? <ul>{todays.map(e => <RowWithPriors key={e.id} {...p} e={e} only={theirs} />)}</ul> : nothing('Nothing planned today.')}
       </section>
       <section><h2>Next days</h2>
         {days.length ? days.map(([d, list]) => (
           <div className="dayrow" key={d}>
             <div className="daytag"><b aria-hidden>{Number(d.slice(8))}</b><h3><span className="vh">{fmt(d, { day: 'numeric', month: 'long' })}, </span>{fmt(d, { weekday: 'short' })}</h3></div>
-            <ul>{list.map(e => <RowWithPriors key={e.id} {...p} e={e} />)}</ul>
-          </div>)) : <p className="empty">The coming six days are free.</p>}
+            <ul>{list.map(e => <RowWithPriors key={e.id} {...p} e={e} only={theirs} />)}</ul>
+          </div>)) : nothing('The coming six days are free.')}
       </section>
       <section><h2>To do, any time</h2>
-        {loose.length ? <ul>{loose.slice(0, 5).map(i => <RowWithPriors key={i.id} {...p} e={parent(i, '', false)} />)}</ul> : <p className="empty">No open to-dos.</p>}
-        {loose.length > 5 && <button className="link" onClick={p.goTodo}>Show all {loose.length} to-dos</button>}
+        {loose.length ? <ul>{loose.slice(0, 5).map(e => <RowWithPriors key={e.id} {...p} e={e} only={theirs} />)}</ul> : nothing('No open to-dos.')}
+        {loose.length > 5 && <button className="link" onClick={p.goTodo}>{filters.active ? 'Go to all to-dos' : `Show all ${loose.length} to-dos`}</button>}
       </section>
     </main>
   )

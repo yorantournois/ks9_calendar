@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import StatusIcon from './StatusIcon.tsx'
 import { STATUSES, type Data, type Item } from '../lib/types.ts'
 
 /** cats holds category ids, EVENTS, or '' for to-dos without a category. Choosing nothing shows everything. */
@@ -73,7 +74,7 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
       {board && <div className="chips"><button className="chip" aria-pressed={filter.repeatToday} onClick={() => set({ ...filter, repeatToday: !filter.repeatToday })}>Hide repeating to-dos after today</button></div>}
       {withStatus && <>
         <h3>{home ? 'Show only to-dos that are' : 'Status'}</h3>
-        <div className="chips" role="group" aria-label="Status">{STATUSES.map(s => <button key={s.id} className="chip" aria-pressed={filter.statuses.includes(s.id)} onClick={() => flipStatus(s.id)}>{s.name}</button>)}</div>
+        <div className="chips" role="group" aria-label="Status">{STATUSES.map(s => <button key={s.id} className="chip" aria-pressed={filter.statuses.includes(s.id)} onClick={() => flipStatus(s.id)}><StatusIcon status={s.id} />{s.name}</button>)}</div>
       </>}
       {(withStatus || board) && <h3>{home ? 'Show only' : calendar ? 'Events and categories' : 'Categories'}</h3>}
       <div className="chips" role="group" aria-label={calendar ? 'Events and to-do categories' : 'Categories'}>

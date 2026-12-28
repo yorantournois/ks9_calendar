@@ -159,3 +159,4 @@ section > .switch { background: var(--white); margin: 8px 0 } section > .explain
 .facts .due { padding: 2px 8px 0; background: #000; color: #fff; border-radius: 6px; font-weight: 600 } .facts [data-late=true] { color: var(--red); font-weight: 600 }
 .hintline { margin-top: 10px; font-size: .9375rem }
 .goal { display: block; margin: 8px -12px -9px; padding: 7px 12px 5px; background: var(--yellow); color: var(--on-yellow); font-weight: 700; font-size: .9375rem; border-radius: 0 0 8px 8px }
+.sicon { width: 18px; height: 18px; flex: none; margin-top: -3px; stroke-width: 2.2 } .status { display: inline-flex; align-items: center; gap: 5px; padding-left: 6px } .status .sicon { width: 15px; height: 15px; margin-top: -2px } .col h2 { display: flex; align-items: center; gap: 7px } .goal { display: flex; align-items: center; gap: 7px }

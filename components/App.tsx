@@ -12,6 +12,7 @@ import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import PriorSheet from './PriorSheet.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Settings from './Settings.tsx'
+import StatusIcon from './StatusIcon.tsx'
 
 export type Send = (body: Record<string, unknown>, optimistic?: (d: Data) => Data) => Promise<string | null>
 type Tab = 'home' | 'calendar' | 'todo' | 'board' | 'lists'
@@ -175,7 +176,7 @@ function Row({ e, data, done, now, tick, open, openList, showDay, nested }: Ctx 
       <div className="cellbody"><button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
         <span className="title">{title}</span>
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
-        {!lead && !e.done && item.kind === 'todo' && item.status !== 'open' && <span className="status">{STATUSES.find(s => s.id === item.status)?.name}</span>}
+        {!lead && !e.done && item.kind === 'todo' && item.status !== 'open' && <span className="status"><StatusIcon status={item.status} />{STATUSES.find(s => s.id === item.status)?.name}</span>}
       </button>
       {(!item.endDate || e.lead || e.day === (e.start < now ? now : e.start)) && <ListLabels data={data} done={done} now={now} openList={openList} item={item} leadId={lead?.id ?? null} start={e.start} />}</div>
       <Who data={data} id={personOf(e)} />

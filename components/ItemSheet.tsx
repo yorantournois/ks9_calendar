@@ -11,6 +11,7 @@ import { Switch } from './Filters.tsx'
 import { LinkedLists } from './Lists.tsx'
 import Picker from './Picker.tsx'
 import Sheet from './Sheet.tsx'
+import StatusIcon from './StatusIcon.tsx'
 
 /** start: the turn that was tapped. priorId: open that prior instead of the whole item. fixed: no choice between event and to-do. */
 export type Draft = { item: Item; isNew: boolean; start?: string; priorId?: string; fixed?: boolean }
@@ -135,8 +136,8 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
         </Pick>}
         <Pick label="For" tags={data.people} value={it.personId} none="Unassigned" onPick={personId => set({ personId })} />
         {!event && <fieldset><legend>Status</legend><div className="chips">
-          {STATUSES.map(s => <Chip key={s.id} on={!closed && it.status === s.id} onClick={() => { set({ status: s.id }); setClosed(false) }}>{s.name}</Chip>)}
-          {!draft.isNew && <Chip on={closed} onClick={() => setClosed(true)}>Closed</Chip>}
+          {STATUSES.map(s => <Chip key={s.id} on={!closed && it.status === s.id} onClick={() => { set({ status: s.id }); setClosed(false) }}><StatusIcon status={s.id} />{s.name}</Chip>)}
+          {!draft.isNew && <Chip on={closed} onClick={() => setClosed(true)}><StatusIcon status="closed" />Closed</Chip>}
         </div></fieldset>}
         {it.date && <div className="repeat">
           <label>Repeat<select value={it.repeat.startsWith('every:') ? 'custom' : it.repeat} onChange={e => set({ repeat: e.target.value === 'custom' ? 'every:6:weeks' : e.target.value })}>

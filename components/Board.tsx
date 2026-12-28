@@ -6,6 +6,7 @@ import { STATUSES, type Data, type Item, type Status } from '../lib/types.ts'
 import { DAY, KEEP_DAYS } from '../lib/wipe.ts'
 import useFilters, { passes, Switch, type Filter } from './Filters.tsx'
 import type { Draft } from './ItemSheet.tsx'
+import StatusIcon from './StatusIcon.tsx'
 
 type Column = Status | 'closed'
 type Card = { item: Item; start: string; col: Column; open: number; sort: string }
@@ -128,7 +129,7 @@ export default function Board({ data, done, now, filter, setFilter, tick, setSta
           const list = cards.filter(x => x.col === c.id)
           return (
             <section key={c.id} className="col" data-col={c.id} data-over={!!drag && drag.over === c.id && drag.card.col !== c.id} aria-label={c.name}>
-              <h2>{c.name} <span>{list.length}</span></h2>
+              <h2><StatusIcon status={c.id} />{c.name} <span>{list.length}</span></h2>
               {list.map(x => (
                 <button key={x.item.id + x.start} className="card" data-held={drag?.card.item.id === x.item.id} onPointerDown={e => grab(e, x)} onContextMenu={e => e.preventDefault()}
                   onClick={() => { if (!dropped.current) open({ item: x.item, isNew: false, start: x.start }) }}><Face card={x} data={data} now={now} /></button>
@@ -139,7 +140,7 @@ export default function Board({ data, done, now, filter, setFilter, tick, setSta
         })}
       </div>
       <p className="empty hintline">Hold a card and drag it to another column, or tap it to change its status.</p>
-      {drag && <div className="card ghost" aria-hidden style={{ width: drag.width, left: drag.x - drag.dx, top: drag.y - drag.dy }}><Face card={drag.card} data={data} now={now} />{drag.over && drag.over !== drag.card.col && <span className="goal">Move to {COLUMNS.find(c => c.id === drag.over)!.name}</span>}</div>}
+      {drag && <div className="card ghost" aria-hidden style={{ width: drag.width, left: drag.x - drag.dx, top: drag.y - drag.dy }}><Face card={drag.card} data={data} now={now} />{drag.over && drag.over !== drag.card.col && <span className="goal"><StatusIcon status={drag.over} />Move to {COLUMNS.find(c => c.id === drag.over)!.name}</span>}</div>}
     </main>
   )
 }

@@ -4,6 +4,8 @@ import App from '../components/App.tsx'
 import { addDays, today, weekStart } from '../lib/dates.ts'
 import { PEOPLE, type Data, type Item, type List } from '../lib/types.ts'
 import { endOfDay, tickLists } from '../lib/lists.ts'
+import { nest } from '../lib/nest.ts'
+import { doneSet } from '../lib/occurrences.ts'
 import { finished } from '../lib/wipe.ts'
 import { cleanEntry, cleanItem, cleanList, cleanTag, COLORS, Invalid } from '../lib/validate.ts'
 
@@ -66,6 +68,13 @@ function apply(b: any) {
       data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith((old.date ?? '') + '|') ? { ...d, key: (item.date ?? '') + d.key.slice((old.date ?? '').length) } : d))
     data.lists = data.lists.map(l => (l.itemId === item.id && l.leadId && !item.leads.some(x => x.id === l.leadId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l))
     data.items = data.items.some(i => i.id === item.id) ? data.items.map(i => (i.id === item.id ? item : i)) : [...data.items, item]
+  } else if (b.action === 'nest') {
+    const todo = data.items.find(i => i.id === b.id)!, into = data.items.find(i => i.id === b.parentId)!
+    let n = Date.now()
+    const { parent, ids } = nest(todo, into, into.date ? b.start : '', doneSet(data.done), () => (n++).toString(36).slice(-8))
+    data.items = data.items.filter(i => i.id !== b.id).map(i => (i.id === parent.id ? cleanItem(parent) : i))
+    data.done = data.done.filter(d => d.itemId !== b.id)
+    data.lists = data.lists.map(l => (l.itemId !== b.id ? l : { ...l, itemId: ids[l.leadId ?? ''] ? parent.id : null, leadId: ids[l.leadId ?? ''] ?? null }))
   } else if (b.action === 'delete') {
     data.items = data.items.filter(i => i.id !== b.id)
     data.done = data.done.filter(d => d.itemId !== b.id)

@@ -1,6 +1,8 @@
 'use client'
 import { useState } from 'react'
 import { addDays, fmt, today, weekday } from '../lib/dates.ts'
+import { listTurn } from '../lib/lists.ts'
+import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
 import type { Data, Item, Lead, Repeat, Tag } from '../lib/types.ts'
@@ -35,6 +37,8 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
   const set = (p: Partial<Item>) => { setIt(x => ({ ...x, ...p })); setError('') }
   /** The name being typed for a new category, or null when that box is closed. */
   const [newCat, setNewCat] = useState<string | null>(null)
+  /** The id of the item this to-do moves under when saved, or ''. */
+  const [into, setInto] = useState('')
   const event = it.kind === 'event'
   const now = today()
   const repeating = !draft.isNew && draft.item.repeat !== 'none'
@@ -42,6 +46,12 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
   const from = draft.start && draft.start < now ? draft.start : now
   const rule = parse(it.repeat)
   const upcoming = !rule || !it.date ? [] : starts({ ...it, skips: [] }, from, addDays(from, Math.max(60, period(rule) * 9))).slice(0, period(rule) > 300 ? 3 : 8)
+
+  // What this to-do can become a prior of: everything still to come, except itself.
+  const canNest = !event && it.repeat === 'none' && !lists.done.has(`${it.id}#${it.date ?? ''}`)
+  const parents = !canNest ? [] : data.items.filter(i => i.id !== it.id).map(i => ({ i, start: listTurn(i, null, lists.done, now) }))
+    .filter((x): x is { i: Item; start: string } => x.start !== null).sort((a, b) => a.start.localeCompare(b.start) || a.i.title.localeCompare(b.i.title))
+  const target = parents.find(x => x.i.id === into)
 
   async function run(body: Record<string, unknown>) {
     setBusy(true)
@@ -72,7 +82,11 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
     if (newCat?.trim() && !categoryId) return
     // Without a date there is nothing to count back from, as the form already shows.
     const leads = it.date ? it.leads : it.leads.map(l => ({ ...l, amount: 0, unit: 'none' as const }))
-    run({ action: 'save', item: { ...it, categoryId, leads }, isNew: draft.isNew })
+    const body = { action: 'save', item: { ...it, categoryId, leads }, isNew: draft.isNew }
+    if (!target) return run(body)
+    setBusy(true)
+    const failed = await send(body)
+    if (failed) { setError(failed); setBusy(false) } else run({ action: 'nest', id: it.id, parentId: target.i.id, start: target.start })
   }
   const setLead = (id: string, p: Partial<Lead>) => set({ leads: it.leads.map(l => (l.id === id ? { ...l, ...p } : l)) })
   const addLead = () => set({ leads: [...it.leads, { id: newId().slice(0, 8), text: '', personId: null, ...(!it.date ? { amount: 0, unit: 'none' } : it.time ? { amount: 24, unit: 'hours' } : { amount: 1, unit: 'days' }) } as Lead] })
@@ -129,16 +143,35 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
               <button type="button" key={s.text} className="chip new" onClick={() => set({ leads: [...it.leads, { ...s, id: newId().slice(0, 8), personId: null }] })}>+ {s.text}</button>)}
           </div>
         </fieldset>
+        {parents.length > 0 && <div className="nest">
+          <label>Make this a prior of
+            <select value={target ? into : ''} onChange={e => { setInto(e.target.value); setError('') }}>
+              <option value="">Nothing, keep it as its own to-do</option>
+              {([['Events', parents.filter(x => x.i.kind === 'event')], ['To-dos with a date', parents.filter(x => x.i.kind === 'todo' && x.start)], ['To-dos without a date', parents.filter(x => x.i.kind === 'todo' && !x.start)]] as const).map(([label, list]) =>
+                list.length > 0 && <optgroup key={label} label={label}>{list.map(({ i, start }) => <option key={i.id} value={i.id}>{i.title}{start && ` (${fmt(start, { weekday: 'short', day: 'numeric', month: 'short' })})`}</option>)}</optgroup>)}
+            </select>
+          </label>
+          {target && <p className="explain">{nestHint(it, target.i, target.start, lists.done)}</p>}
+        </div>}
         {!draft.isNew && <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>{draft.isNew ? 'Add' : 'Save'}</button>
+        <button className="primary" disabled={busy}>{target ? 'Save as prior' : draft.isNew ? 'Add' : 'Save'}</button>
         {!draft.isNew && <div className="danger">
           <button type="button" className="link red" disabled={busy} onClick={() => sure ? run({ action: 'delete', id: it.id }) : setSure(true)}>{sure ? (repeating ? 'Yes, delete every repeat' : 'Yes, delete it') : 'Delete'}</button>
         </div>}
       </form>
     </Sheet>
   )
+}
+/** Says beforehand what moving a to-do under another item does. */
+function nestHint(todo: Item, parent: Item, start: string, done: Set<string>) {
+  try {
+    const { parent: p, ids } = nest({ ...todo, title: todo.title || 'This' }, parent, start, done, newId)
+    const lead = p.leads.find(l => l.id === ids[''])!, at = leadMoment(start, parent.time, lead)
+    const when = at.day ? `${lead.amount} ${lead.unit === 'days' ? (lead.amount === 1 ? 'day' : 'days') : lead.amount === 1 ? 'hour' : 'hours'} before, on ${fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })}${at.time ? ` at ${at.time}` : ''}` : 'any time before'
+    return [`It moves under ${parent.title}: ${when}.`, Object.keys(ids).length > 1 && 'Its own priors move along.', todo.notes && 'Its notes move to the notes there.', parent.repeat !== 'none' && `${parent.title} repeats, so this comes back every time.`].filter(Boolean).join(' ')
+  } catch (e) { return (e as Error).message }
 }
 /** "Every 6 weeks", with a choice of weekdays when it counts in weeks. */
 function CustomRepeat({ date, repeat, set }: { date: string; repeat: string; set: (r: string) => void }) {

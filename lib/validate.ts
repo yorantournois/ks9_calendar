@@ -5,6 +5,7 @@ import type { Item, Lead, Tag } from './types.ts'
 /** Colours for to-do categories. Red is left out: it always means an event. Teal and orange are Su and Yoran. */
 export const COLORS = ['blue', 'green', 'purple', 'lime', 'pink', 'sand']
 export const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)
+export const MAX_LEADS = 20
 export const isLeadId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v)
 const isTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
@@ -28,7 +29,7 @@ export function cleanItem(v: any): Item {
   const endTime = event && time && isTime(v.endTime) ? v.endTime : null
   if (endTime && !endDate && endTime <= time!) throw new Invalid('The end time must be after the start time.')
   const leads = new Map<string, Lead>()
-  if (Array.isArray(v.leads)) for (const l of v.leads.slice(0, 20)) {
+  if (Array.isArray(v.leads)) for (const l of v.leads.slice(0, MAX_LEADS)) {
     if (!isLeadId(l?.id)) throw new Invalid('This prior has no valid id.')
     const unit: Lead['unit'] = l.unit === 'hours' || l.unit === 'none' ? l.unit : 'days'
     if (unit !== 'none' && !date) throw new Invalid('This prior counts back from a date. Pick a date, or set the prior to any time.')

@@ -1,8 +1,11 @@
 import { signedIn } from '../../../lib/auth.ts'
 import { isDate } from '../../../lib/dates.ts'
-import { q } from '../../../lib/db.ts'
+import { q, together } from '../../../lib/db.ts'
+import { nest } from '../../../lib/nest.ts'
+import type { Item } from '../../../lib/types.ts'
 import { cleanEntry, cleanItem, cleanList, cleanTag, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
 
+const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips from items`
 const no = (error: string, status: number) => Response.json({ error }, { status })
 
 /** Closed lists last until the end of the day at home; see List in lib/types.ts for what happens then. */
@@ -26,7 +29,7 @@ async function all() {
   await endOfDay()
   await wipe()
   const [items, categories, people, done, lists] = await Promise.all([
-    q(`select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips from items order by created_at, id`),
+    q(`${ITEMS} order by created_at, id`),
     q('select id, name, color from categories order by created_at, id'),
     q('select id, name, color from people order by created_at, id'),
     q('select item_id "itemId", key, at from done order by at desc'),
@@ -69,6 +72,24 @@ export const POST = (req: Request) => guarded(async () => {
             insert into done (item_id, key, at) select $1, $3 || substr(key, length($2::text) + 1), at from moved on conflict do nothing`, [i.id, old.date ?? '', i.date ?? ''])
         }
       }
+      break
+    }
+    case 'nest': {
+      if (!isId(b.id) || !isId(b.parentId) || !(b.start === '' || isDate(b.start))) throw new Invalid('Unknown item.')
+      const found = await together(async c => {
+        const { rows } = await c.query<Item>(`${ITEMS} where id = any($1::uuid[]) order by id for update`, [[b.id, b.parentId]])
+        const todo = rows.find(i => i.id === b.id), into = rows.find(i => i.id === b.parentId)
+        if (!todo || !into) return false
+        const ticks = await c.query<{ key: string }>('select key from done where item_id = $1', [b.id])
+        const r = nest(todo, into, into.date ? b.start : '', new Set(ticks.rows.map(d => `${b.id}#${d.key}`)), () => crypto.randomUUID().slice(0, 8))
+        const parent = cleanItem(r.parent)
+        await c.query('update items set leads = $2, notes = $3 where id = $1', [parent.id, JSON.stringify(parent.leads), parent.notes])
+        for (const [from, to] of Object.entries(r.ids))
+          await c.query(`update lists set item_id = $2, lead_id = $3 where item_id = $1 and coalesce(lead_id, '') = $4 and closed_at is null`, [b.id, parent.id, to, from])
+        await c.query('delete from items where id = $1', [b.id])
+        return true
+      })
+      if (!found) return no('Someone just removed that. The list is now up to date.', 409)
       break
     }
     case 'delete':

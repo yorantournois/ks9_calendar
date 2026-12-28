@@ -55,12 +55,25 @@ async function setup(pool: pg.Pool) {
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }
-export async function q<T extends pg.QueryResultRow = pg.QueryResultRow>(sql: string, args: unknown[] = []) {
+async function ready() {
   if (!g.ks9Pool) {
     g.ks9Pool = new pg.Pool({ connectionString: url(), max: 3, idleTimeoutMillis: 10_000 })
     g.ks9Pool.on('error', e => console.error('database connection lost', e.message))
   }
   g.ks9Ready ??= setup(g.ks9Pool).catch(e => { g.ks9Ready = undefined; throw e })
   await g.ks9Ready
-  return g.ks9Pool.query<T>(sql, args)
+  return g.ks9Pool
+}
+export async function q<T extends pg.QueryResultRow = pg.QueryResultRow>(sql: string, args: unknown[] = []) {
+  return (await ready()).query<T>(sql, args)
+}
+/** Runs several steps that must all happen, or none of them. */
+export async function together<T>(run: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+  const c = await (await ready()).connect()
+  try {
+    await c.query('begin')
+    const r = await run(c)
+    await c.query('commit')
+    return r
+  } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }

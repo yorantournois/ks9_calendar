@@ -12,7 +12,7 @@ export async function POST(req: Request) {
     await q('insert into login_attempts (ip) values ($1)', [ip])
     const { rows } = await q<{ n: number }>('select count(*)::int n from login_attempts where ip = $1', [ip])
     if (rows[0].n > 10) return Response.json({ error: 'Too many tries. Wait 15 minutes, then try again.' }, { status: 429 })
-    if (typeof body?.password !== 'string' || !same(body.password.trim(), password()))
+    if (typeof body?.password !== 'string' || !same(body.password, password()))
       return Response.json({ error: 'That password is not right.' }, { status: 401 })
     await q('delete from login_attempts where ip = $1', [ip])
   } catch (e) {

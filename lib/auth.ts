@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { cookies } from 'next/headers'
 
 export const COOKIE = 'ks9_home'
-export const password = () => (process.env.HOUSE_PASSWORD ?? '').trim()
+export const password = () => process.env.HOUSE_PASSWORD ?? ''
 /** Tied to the password, so changing the password signs every phone out. */
 export const token = () => createHmac('sha256', password()).update('ks9-home-v1').digest('hex')
 export function same(a: string, b: string) {

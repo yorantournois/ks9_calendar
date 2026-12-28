@@ -21,6 +21,8 @@ export function newId() {
 export const blank = (kind: Item['kind'], date: string | null): Item => ({
   id: newId(), kind, title: '', notes: '', categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [],
 })
+/** Priors that events often need, one tap away. */
+const SUGGESTED: Pick<Lead, 'text' | 'amount' | 'unit'>[] = [{ text: 'Find a dogsitter', amount: 14, unit: 'days' }]
 const REPEATS: [Repeat, string][] = [['none', 'Never'], ['daily', 'Every day'], ['weekly', 'Every week'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Every month'], ['yearly', 'Every year']]
 
 export type ListTools = { data: Data; done: Set<string>; now: string; send: Send; openList: (id: string) => void }
@@ -121,7 +123,11 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
               <button type="button" className="link red" onClick={() => set({ leads: it.leads.filter(x => x.id !== l.id) })}>Remove</button>
             </PriorFields>
           </div>)}
-          <button type="button" className="chip new" onClick={addLead}>+ Add a prior</button>
+          <div className="chips">
+            <button type="button" className="chip new" onClick={addLead}>+ Add a prior</button>
+            {event && SUGGESTED.filter(s => !it.leads.some(l => l.text.trim().toLowerCase() === s.text.toLowerCase())).map(s =>
+              <button type="button" key={s.text} className="chip new" onClick={() => set({ leads: [...it.leads, { ...s, id: newId().slice(0, 8), personId: null }] })}>+ {s.text}</button>)}
+          </div>
         </fieldset>
         {!draft.isNew && <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>

@@ -12,7 +12,7 @@ export default function Settings({ data, send, close }: { data: Data; send: Send
   const [sure, setSure] = useState('')
   const save = (tag: Tag, isNew = false) => send({ action: 'saveCategory', tag, isNew })
   return (
-    <Sheet title="Categories" close={close}>
+    <Sheet title="To-do categories" close={close}>
       <section className="tags">
         <ul>{tags.map(t => (
           <li key={t.id}>
@@ -24,7 +24,7 @@ export default function Settings({ data, send, close }: { data: Data; send: Send
           <input value={name} onChange={e => setName(e.target.value)} maxLength={40} placeholder="Add a category" aria-label="Add a category" />
           {name.trim() && <button>Add</button>}
         </form>
-        <p className="empty">Tap a colour to change it. Removing a category keeps its items; they move to Other.</p>
+        <p className="empty">Tap a colour to change it. Removing a category keeps its to-dos; they just have no category.</p>
       </section>
     </Sheet>
   )

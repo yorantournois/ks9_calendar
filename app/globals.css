@@ -5,7 +5,8 @@
   color-scheme: dark; font-family: 'Overpass Variable', system-ui, sans-serif; color: var(--ink); background: var(--sky);
 }
 .c-blue { --c: #6ea3ff } .c-red { --c: #ff7a6e } .c-green { --c: #5fcf8e } .c-purple { --c: #b893f5 }
-.c-orange { --c: #ffa552 } .c-teal { --c: #4fd0d3 } .c-pink { --c: #ff86bb } .c-grey { --c: #a3afc8 }
+.c-lime { --c: #c3d95c } .c-sand { --c: #d9b48a }
+.c-orange { --c: #ffa552 } .c-teal { --c: #4fd0d3 } .c-pink { --c: #ee8df0 } .c-grey { --c: #a3afc8 }
 * { box-sizing: border-box; margin: 0 }
 html { -webkit-text-size-adjust: 100% }
 body { min-height: 100dvh; font-size: 1rem; line-height: 1.4; -webkit-tap-highlight-color: transparent }
@@ -102,7 +103,6 @@ dialog::backdrop { background: rgb(4 8 20 / .7) }
 .show { justify-self: start; margin: -10px 0 }
 .switch.three { grid-template-columns: repeat(3, 1fr); background: var(--white); margin-top: 12px }
 .switch button { color: var(--soft) } .switch.three + .chips { margin-top: 12px }
-.filters { flex-wrap: nowrap; overflow-x: auto; margin: 12px -16px 0; padding: 4px 16px; scrollbar-width: none } .filters .chip { flex: none }
 .chip.new { border-style: dashed; color: var(--link) }
 .newcat { display: flex; flex: 1 1 100%; gap: 8px; align-items: center } .newcat input { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px 5px; background: var(--sky); border: 1.5px solid var(--edge); border-radius: 8px }
 .tags .empty { margin-top: 12px; font-size: .9375rem }
@@ -112,3 +112,12 @@ dialog::backdrop { background: rgb(4 8 20 / .7) }
 .prior .link { margin-left: auto }
 .row[data-nested=true] { border-top: 0; margin-left: 33px; min-height: 46px } .row[data-nested=true] .check { height: 46px } .row[data-nested=true] .check span { width: 19px; height: 19px } .row[data-nested=true] .title { font-weight: 500; font-size: .9375rem }
 .row[data-nested=true]::before { content: ''; align-self: stretch; width: 2px; margin: 4px -4px 4px 0; background: var(--line); flex: none }
+.filterbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 2px 4px 0; color: var(--link); font-weight: 650 } .filterbtn svg { width: 20px; height: 20px; margin-top: -3px }
+.filterbtn b { min-width: 20px; height: 20px; padding: 2px 5px 0; border-radius: 10px; background: var(--enamel); color: #fff; font-size: .8125rem; line-height: 18px; text-align: center; margin-top: -2px }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px }
+.filters { flex: 1 1 100%; background: var(--white); border-radius: 8px; padding: 12px; margin-top: 8px } .filters .switch.three { background: var(--sky); margin: 0 0 12px } .filters .switch button { font-size: .9375rem }
+.filterend { display: flex; justify-content: flex-end; gap: 16px; margin: 6px 0 -8px } .filterend .link:first-child:not(:last-child) { margin-right: auto }
+.chips.active { margin: 0 } .switch + .chips.active { margin-top: 12px } .chips.active .chip { min-height: 36px; padding: 2px 8px 0 12px; gap: 4px } .chips.active svg { width: 16px; height: 16px; margin-top: -2px }
+.prior.plain { padding: 0; background: none } .prior.plain input, .prior.plain .when select { background-color: var(--sky) }
+.parentlink { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px 8px; text-align: left; background: var(--sky); border-radius: 8px } .parentlink i { width: 5px; align-self: stretch; border-radius: 3px; background: var(--c); flex: none } .parentlink span { flex: 1; min-width: 0; overflow-wrap: anywhere } .parentlink small { display: block; font-size: .875rem; color: var(--soft) } .parentlink em { font-style: normal; font-weight: 650; color: var(--link) }
+.group > ul:last-child:not(:empty) { border-radius: 8px }

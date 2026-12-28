@@ -1,7 +1,8 @@
 import { isDate } from './dates.ts'
 import type { Item, Lead, Repeat, Tag } from './types.ts'
 
-export const COLORS = ['blue', 'red', 'green', 'purple', 'orange', 'teal', 'pink', 'grey']
+/** Colours for to-do categories. Red is left out: it always means an event. Teal and orange are Su and Yoran. */
+export const COLORS = ['blue', 'green', 'purple', 'lime', 'pink', 'sand']
 const REPEATS = ['none', 'daily', 'weekly', 'biweekly', 'monthly', 'yearly']
 export const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)
 export const isLeadId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v)
@@ -34,7 +35,7 @@ export function cleanItem(v: any): Item {
   if (leads.size && !date) throw new Invalid('Priors need a date to count back from. Pick a date or remove the priors.')
   return {
     id: v.id, kind, title, notes: text(v.notes, 4000),
-    categoryId: isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,
+    categoryId: !event && isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,
     date, endDate, time, endTime,
     repeat: date && REPEATS.includes(v.repeat) ? (v.repeat as Repeat) : 'none',
     leads: [...leads.values()],

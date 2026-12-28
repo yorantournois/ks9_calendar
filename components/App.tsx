@@ -3,8 +3,9 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { addDays, addMonths, fmt, monthStart, relative, today, weekStart } from '../lib/dates.ts'
 import { doneSet, entriesBetween, line, overdue, priors, type Entry } from '../lib/occurrences.ts'
 import type { Data, Item, Tag } from '../lib/types.ts'
-import Filters, { passes } from './Filters.tsx'
+import useFilters, { chosen, EVENTS, groupOf, noFilter, passes, Switch, type Filter } from './Filters.tsx'
 import ItemSheet, { blank, type Draft } from './ItemSheet.tsx'
+import PriorSheet from './PriorSheet.tsx'
 import Settings from './Settings.tsx'
 
 export type Send = (body: Record<string, unknown>, optimistic?: (d: Data) => Data) => Promise<string | null>
@@ -18,9 +19,8 @@ export default function App() {
   const [toast, setToast] = useState('')
   const [now, setNow] = useState(today)
   const [day, setDay] = useState(now)
-  const [who, setWho] = useState('')
-  const [todoCats, setTodoCats] = useState<string[]>([])
-  const [calCats, setCalCats] = useState<string[]>([])
+  const [todoFilter, setTodoFilter] = useState(noFilter)
+  const [calFilter, setCalFilter] = useState(noFilter)
   // Every change gets a number; an answer older than the newest change is ignored.
   const version = useRef(0)
   const pending = useRef(0)
@@ -78,23 +78,26 @@ export default function App() {
   const ctx: Ctx = { data, done, now, tick, open: setDraft }
   // A new item starts with what is being looked at: the day, the person, or the one chosen category.
   const add = () => {
-    const cats = tab === 'todo' ? todoCats : tab === 'calendar' ? calCats : []
-    const item = blank(tab === 'todo' ? 'todo' : 'event', tab === 'todo' ? null : tab === 'calendar' ? day : now)
-    setDraft({ item: { ...item, categoryId: cats.length === 1 ? cats[0] || null : null, personId: (tab === 'todo' && who) || null }, isNew: true })
+    const f = tab === 'todo' ? todoFilter : tab === 'calendar' ? calFilter : noFilter
+    const [only, more] = chosen(f, data)
+    const categoryId = !more && only && only !== EVENTS ? only : null
+    const item = blank(tab === 'todo' || categoryId ? 'todo' : 'event', tab === 'todo' ? null : tab === 'calendar' ? day : now)
+    setDraft({ item: { ...item, categoryId, personId: f.who || null }, isNew: true, fixed: tab === 'todo' })
   }
 
   return (
     <div className="app">
-      {tab === 'home' && <Home {...ctx} goTodo={() => setTab('todo')} onSettings={() => setSettings(true)} />}
-      {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} cats={calCats} setCats={setCalCats} />}
-      {tab === 'todo' && <Todo {...ctx} send={send} who={who} setWho={setWho} cats={todoCats} setCats={setTodoCats} />}
+      {tab === 'home' && <Home {...ctx} goTodo={() => setTab('todo')} />}
+      {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} filter={calFilter} setFilter={setCalFilter} />}
+      {tab === 'todo' && <Todo {...ctx} send={send} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
       <nav aria-label="Main">
         <NavButton on={tab === 'home'} label="Home" onClick={() => setTab('home')} d="M4 11 12 4l8 7v9h-5.5v-5.5h-5V20H4z" />
         <NavButton on={tab === 'calendar'} label="Calendar" onClick={() => setTab('calendar')} d="M4 6h16v14H4zM4 10.5h16M8.5 3.5V7M15.5 3.5V7" />
         <NavButton on={tab === 'todo'} label="To-do" onClick={() => setTab('todo')} d="m4 7 2 2 3.5-4M13 7h7M4 16l2 2 3.5-4M13 16h7" />
         <button className="add" onClick={add}><svg viewBox="0 0 24 24" aria-hidden><path d="M12 5v14M5 12h14" /></svg>Add</button>
       </nav>
-      {draft && <ItemSheet key={draft.item.id} draft={draft} data={data} send={send} close={() => setDraft(null)} />}
+      {draft?.priorId && <PriorSheet key={draft.item.id + draft.priorId} draft={draft} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, priorId: undefined })} />}
+      {draft && !draft.priorId && <ItemSheet key={draft.item.id} draft={draft} data={data} send={send} close={() => setDraft(null)} />}
       {settings && <Settings data={data} send={send} close={() => setSettings(false)} />}
       <div className="toast" role="status" data-on={!!toast}>{toast}</div>
     </div>
@@ -110,6 +113,9 @@ const find = (tags: Tag[], id: string | null) => tags.find(t => t.id === id)
 /** A prior belongs to its own person, or else to the person of its parent. */
 const personOf = (e: Pick<Entry, 'item' | 'lead'>) => e.lead?.personId ?? e.item.personId
 
+/** Red is only for events themselves. To-dos have the colour of their category; a prior of an event is a plain to-do. */
+const colorOf = (e: Entry, data: Data) => (e.item.kind === 'event' && !e.lead ? 'red' : find(data.categories, e.item.categoryId)?.color ?? 'grey')
+
 function Who({ data, id }: { data: Data; id: string | null }) {
   const p = find(data.people, id)
   return p ? <span className={`who c-${p.color}`}>{p.name}</span> : null
@@ -120,16 +126,15 @@ function Check({ on, label, onChange }: { on: boolean; label: string; onChange: 
 
 function Row({ e, data, now, tick, open, showDay, nested }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean }) {
   const { item, lead } = e
-  const cat = find(data.categories, item.categoryId)
   const title = lead ? lead.text || `Get ready for ${item.title}` : item.title
   const bits: string[] = []
   if (showDay) bits.push(relative(e.day, now) + (nested && e.time ? ` ${e.time}` : ''))
   if (lead && !nested) bits.push(`For ${item.title}, ${relative(e.start, now).toLowerCase() === 'today' ? 'today' : fmt(e.start, { weekday: 'short', day: 'numeric', month: 'short' })}`)
   else if (!lead && item.endDate) bits.push(`${bits.length ? 'until' : 'Until'} ${fmt(addDays(e.start, (Date.parse(item.endDate) - Date.parse(item.date!)) / 864e5), { weekday: 'short', day: 'numeric', month: 'short' })}`)
   return (
-    <li className={`row c-${cat?.color ?? 'grey'}`} data-done={e.done} data-lead={!!lead} data-nested={!!nested}>
+    <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-lead={!!lead} data-nested={!!nested}>
       {e.tickable ? <Check on={e.done} label={`Done: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}
-      <button className="body" onClick={() => open({ item, isNew: false, start: e.start })}>
+      <button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
         <span className="title">{title}</span>
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
       </button>
@@ -139,7 +144,7 @@ function Row({ e, data, now, tick, open, showDay, nested }: Ctx & { e: Entry; sh
   )
 }
 
-function Home(p: Ctx & { goTodo: () => void; onSettings: () => void }) {
+function Home(p: Ctx & { goTodo: () => void }) {
   const { data, done, now } = p
   const late = useMemo(() => overdue(data.items, done, now), [data, done, now])
   const week = useMemo(() => entriesBetween(data.items, done, now, addDays(now, 6)), [data, done, now])
@@ -150,7 +155,6 @@ function Home(p: Ctx & { goTodo: () => void; onSettings: () => void }) {
     <main>
       <header className="today">
         <div><h1>{fmt(now, { weekday: 'long' })}</h1><p>{fmt(now, { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
-        <button className="icon" onClick={p.onSettings} aria-label="Categories"><svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg></button>
       </header>
       {late.length > 0 && <section><h2 className="late">Still open</h2><ul>{late.map(e => <Row key={e.id} {...p} e={e} showDay />)}</ul></section>}
       <section><h2>Today</h2>
@@ -175,13 +179,14 @@ function Home(p: Ctx & { goTodo: () => void; onSettings: () => void }) {
 const parent = (item: Item, start: string, done: boolean): Entry =>
   ({ id: item.id, item, day: start, start, lead: null, time: start ? item.time : null, key: start, tickable: item.kind === 'todo', done })
 
-type Cats = { cats: string[]; setCats: (c: string[]) => void }
+type Filtered = { filter: Filter; setFilter: (f: Filter) => void }
 
-function Calendar({ day, setDay, cats, setCats, ...p }: Ctx & Cats & { day: string; setDay: (d: string) => void }) {
+function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { day: string; setDay: (d: string) => void }) {
   const { data, done, now } = p
   const [month, setMonth] = useState(monthStart(day))
   const first = weekStart(month)
-  const entries = useMemo(() => entriesBetween(data.items.filter(i => passes(cats, i, data)), done, first, addDays(first, 41)), [data, done, first, cats])
+  const filters = useFilters({ data, filter, set: setFilter, on: 'calendar' })
+  const entries = useMemo(() => entriesBetween(data.items.filter(i => passes(filter, i, data)), done, first, addDays(first, 41)).filter(e => !filter.who || personOf(e) === filter.who), [data, done, first, filter])
   const weeks = weekStart(addDays(addMonths(month, 1), -1)) >= addDays(first, 35) ? 6 : 5
   const byDay = new Map<string, Entry[]>()
   for (const e of entries) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e])
@@ -195,7 +200,7 @@ function Calendar({ day, setDay, cats, setCats, ...p }: Ctx & Cats & { day: stri
         <button className="icon" onClick={() => go(-1)} aria-label="Previous month"><svg viewBox="0 0 24 24" aria-hidden><path d="m14.5 5-7 7 7 7" /></svg></button>
         <button className="icon" onClick={() => go(1)} aria-label="Next month"><svg viewBox="0 0 24 24" aria-hidden><path d="m9.5 5 7 7-7 7" /></svg></button>
       </header>
-      <Filters data={data} cats={cats} setCats={setCats} />
+      <div className="tools">{filters.button}{filters.panel}</div>
       <div className="grid">
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <span key={d} className="wd" aria-hidden>{d}</span>)}
         {Array.from({ length: weeks * 7 }, (_, i) => addDays(first, i)).map(d => {
@@ -203,55 +208,60 @@ function Calendar({ day, setDay, cats, setCats, ...p }: Ctx & Cats & { day: stri
           return (
             <button key={d} className="cell" data-out={monthStart(d) !== month} data-today={d === now} aria-pressed={d === day} aria-label={`${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}, ${es.length} planned`} onClick={() => setDay(d)}>
               <b>{Number(d.slice(8))}</b>
-              <span className="marks">{es.slice(0, 4).map(e => <i key={e.id} data-done={e.done} data-lead={!!e.lead} className={`c-${find(data.categories, e.item.categoryId)?.color ?? 'grey'}`} />)}</span>
+              <span className="marks">{es.slice(0, 4).map(e => <i key={e.id} data-done={e.done} data-lead={!!e.lead} className={`c-${colorOf(e, data)}`} />)}</span>
             </button>
           )
         })}
       </div>
       <section><h2>{fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
-        {list.length ? <ul>{list.map(e => <Row key={e.id} {...p} e={e} />)}</ul> : <p className="empty">{cats.length ? 'Nothing in these categories on this day.' : 'Nothing planned. Tap Add to put something on this day.'}</p>}
+        {list.length ? <ul>{list.map(e => <Row key={e.id} {...p} e={e} />)}</ul> : <p className="empty">{filters.active ? 'Nothing on this day with this filter.' : 'Nothing planned. Tap Add to put something on this day.'}</p>}
       </section>
     </main>
   )
 }
 
-function Todo({ send, who, setWho, cats, setCats, ...p }: Ctx & Cats & { send: Send; who: string; setWho: (w: string) => void }) {
+function Todo({ send, filter, setFilter, onCategories, ...p }: Ctx & Filtered & { send: Send; onCategories: () => void }) {
   const { data, done, now } = p
+  const { who } = filter
+  const filters = useFilters({ data, filter, set: setFilter, on: 'todo', onCategories })
   const mine = (e: Pick<Entry, 'item' | 'lead'>) => !who || personOf(e) === who
   // Someone's own item comes with all its priors. A prior for them on another's item brings only itself, under its parent.
-  const lines = data.items.filter(i => passes(cats, i, data)).map(i => line(i, done, now)).filter(l => l !== null)
+  const lines = data.items.filter(i => passes(filter, i, data)).map(i => line(i, done, now)).filter(l => l !== null)
     .map(l => (mine({ item: l.item, lead: null }) ? l : { ...l, priors: l.priors.filter(mine) }))
     .filter(l => l.priors.length || (l.item.kind === 'todo' && mine({ item: l.item, lead: null })))
     .sort((a, b) => a.sort.localeCompare(b.sort))
   const recent = data.done.flatMap(d => {
     const item = data.items.find(i => i.id === d.itemId), [start, lead] = d.key.split('|')
-    if (!item || !passes(cats, item, data)) return []
+    if (!item || !passes(filter, item, data)) return []
     const e = lead ? priors(item, start, done).find(x => x.key === d.key) : item.kind === 'todo' && parent(item, start, true)
     return e && mine(e) ? [e] : []
   }).slice(0, 15)
-  const groups = ([...data.categories, null] as (Tag | null)[]).filter(c => !cats.some(x => !x || find(data.categories, x)) || cats.includes(c?.id ?? ''))
+  const on = chosen(filter, data)
+  const groups: { id: string; name: string; color: string }[] = [
+    { id: EVENTS, name: 'For upcoming events', color: 'red' }, ...data.categories, { id: '', name: data.categories.length ? 'No category' : 'To-dos', color: 'grey' },
+  ]
   return (
     <main>
-      <header className="month"><h1>To-do</h1></header>
-      <div className="switch three" role="group" aria-label="Show to-dos of">
-        <button aria-pressed={!who} onClick={() => setWho('')}>All</button>
-        {data.people.map(x => <button key={x.id} aria-pressed={who === x.id} onClick={() => setWho(x.id)}>{x.name}</button>)}
-      </div>
-      <Filters data={data} cats={cats} setCats={setCats} />
+      <header className="month"><h1>To-do</h1>{filters.button}</header>
+      <Switch label="Show to-dos of" value={who} options={[['', 'All'], ...data.people.map(x => [x.id, x.name] as [string, string])]} onPick={w => setFilter({ ...filter, who: w })} />
+      {filters.panel}
       {groups.map(c => {
-        const list = lines.filter(l => l.item.categoryId === (c?.id ?? null))
-        if (!c && !list.length && data.categories.length && !cats.includes('')) return null
+        const list = lines.filter(l => groupOf(l.item) === c.id)
+        // An empty category stays visible to add to; the two other groups only show when they hold something.
+        if (on.length && !on.includes(c.id)) return null
+        if (!list.length && !on.includes(c.id) && (c.id === EVENTS || (!c.id && data.categories.length > 0))) return null
         return (
-          <section key={c?.id ?? 'none'} className={`group c-${c?.color ?? 'grey'}`}>
-            <h2><i aria-hidden />{c?.name ?? 'Other'}</h2>
+          <section key={c.id} className={`group c-${c.color}`}>
+            <h2><i aria-hidden />{c.name}</h2>
             <ul>{list.map(l => <Fragment key={l.item.id}>
               <Row {...p} e={parent(l.item, l.start, false)} showDay={!!l.start} />
               {l.priors.map(e => <Row key={e.id} {...p} e={e} showDay nested />)}
             </Fragment>)}</ul>
-            <QuickAdd label={c?.name ?? 'Other'} add={title => {
-              const item: Item = { ...blank('todo', null), title, categoryId: c?.id ?? null, personId: who || null }
-              return send({ action: 'save', item, isNew: true }, d => ({ ...d, items: [...d.items, item] }))
-            }} />
+            {c.id === EVENTS ? !list.length && <p className="empty">No open priors for events.</p>
+              : filter.when !== 'dated' ? <QuickAdd label={c.id ? c.name : 'to-dos'} add={title => {
+                const item: Item = { ...blank('todo', null), title, categoryId: c.id || null, personId: who || null }
+                return send({ action: 'save', item, isNew: true }, d => ({ ...d, items: [...d.items, item] }))
+              }} /> : !list.length && <p className="empty">Nothing scheduled here.</p>}
           </section>
         )
       })}

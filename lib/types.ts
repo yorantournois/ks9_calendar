@@ -9,6 +9,7 @@ export type Item = {
   kind: 'event' | 'todo'
   title: string
   notes: string
+  /** Only to-dos have a category. */
   categoryId: string | null
   personId: string | null
   date: string | null

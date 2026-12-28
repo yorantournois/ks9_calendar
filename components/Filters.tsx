@@ -1,21 +1,61 @@
 'use client'
+import { useState } from 'react'
 import type { Data, Item } from '../lib/types.ts'
 
-/** '' stands for items without a category. Choosing nothing shows everything; a removed category stops counting. */
-const live = (cats: string[], data: Data) => cats.filter(c => !c || data.categories.some(x => x.id === c))
-export function passes(cats: string[], item: Item, data: Data) {
-  const on = live(cats, data)
-  return !on.length || on.includes(item.categoryId ?? '')
+/** cats holds category ids, EVENTS, or '' for to-dos without a category. Choosing nothing shows everything. */
+export type Filter = { cats: string[]; who: string; when: '' | 'dated' | 'loose' }
+export const EVENTS = 'events'
+export const noFilter: Filter = { cats: [], who: '', when: '' }
+export const groupOf = (i: Item) => (i.kind === 'event' ? EVENTS : i.categoryId ?? '')
+/** A category that was removed stops counting. */
+export const chosen = (f: Filter, data: Data) => f.cats.filter(c => !c || c === EVENTS || data.categories.some(x => x.id === c))
+export function passes(f: Filter, item: Item, data: Data) {
+  const on = chosen(f, data)
+  return (!on.length || on.includes(groupOf(item))) && (!f.when || (f.when === 'dated') === !!item.date)
 }
-export default function Filters({ data, cats, setCats }: { data: Data; cats: string[]; setCats: (c: string[]) => void }) {
-  const on = live(cats, data)
-  const other = on.includes('') || data.items.some(i => !i.categoryId)
-  const list = [...data.categories, ...(other ? [{ id: '', name: 'Other', color: 'grey' }] : [])]
-  if (list.length < 2) return null
-  return (
-    <div className="chips filters" role="group" aria-label="Filter by category">
-      <button className="chip" aria-pressed={!on.length} onClick={() => setCats([])}>All</button>
-      {list.map(c => <button key={c.id} className={`chip c-${c.color}`} aria-pressed={on.includes(c.id)} onClick={() => setCats(on.includes(c.id) ? on.filter(x => x !== c.id) : [...on, c.id])}><i aria-hidden />{c.name}</button>)}
-    </div>
+
+type Props = { data: Data; filter: Filter; set: (f: Filter) => void; on: 'calendar' | 'todo'; onCategories?: () => void }
+
+/** The Filter button with its panel. While closed, it still shows what is being filtered. */
+export default function useFilters({ data, filter, set, on, onCategories }: Props) {
+  const [open, setOpen] = useState(false)
+  const cats = chosen(filter, data)
+  const calendar = on === 'calendar'
+  const options = [
+    { id: EVENTS, name: calendar ? 'Events' : 'For events', color: 'red' }, ...data.categories,
+    ...(!calendar && data.items.some(i => i.kind === 'todo' && !i.categoryId) ? [{ id: '', name: 'No category', color: 'grey' }] : []),
+  ]
+  const flip = (id: string) => set({ ...filter, cats: cats.includes(id) ? cats.filter(x => x !== id) : [...cats, id] })
+  const active = [
+    ...(calendar && filter.who ? [{ key: 'who', label: data.people.find(p => p.id === filter.who)?.name, off: () => set({ ...filter, who: '' }) }] : []),
+    ...(filter.when ? [{ key: 'when', label: filter.when === 'dated' ? 'Scheduled' : 'Not scheduled', off: () => set({ ...filter, when: '' }) }] : []),
+    ...options.filter(o => cats.includes(o.id)).map(o => ({ key: 'c' + o.id, label: o.name, off: () => flip(o.id) })),
+  ]
+  const button = (
+    <button className="filterbtn" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h16M7 12h10M10 17h4" /></svg>Filter{active.length > 0 && <b>{active.length}</b>}
+    </button>
   )
+  const panel = open ? (
+    <div className="filters">
+      {calendar && <Switch label="Person" value={filter.who} options={[['', 'All'], ...data.people.map(p => [p.id, p.name] as [string, string])]} onPick={who => set({ ...filter, who })} />}
+      {!calendar && <Switch label="Planning" value={filter.when} options={[['', 'All'], ['dated', 'Scheduled'], ['loose', 'Not scheduled']]} onPick={when => set({ ...filter, when: when as Filter['when'] })} />}
+      <div className="chips" role="group" aria-label={calendar ? 'Events and to-do categories' : 'Categories'}>
+        {options.map(o => <button key={o.id} className={`chip c-${o.color}`} aria-pressed={cats.includes(o.id)} onClick={() => flip(o.id)}><i aria-hidden />{o.name}</button>)}
+      </div>
+      <div className="filterend">
+        {onCategories && <button className="link" onClick={onCategories}>Edit categories</button>}
+        {active.length > 0 && <button className="link" onClick={() => set({ ...noFilter, who: calendar ? '' : filter.who })}>Clear</button>}
+        <button className="link" onClick={() => setOpen(false)}>Done</button>
+      </div>
+    </div>
+  ) : active.length > 0 ? (
+    <div className="chips active" role="group" aria-label="Active filters">
+      {active.map(a => <button key={a.key} className="chip" onClick={a.off} aria-label={`Stop filtering on ${a.label}`}>{a.label}<svg viewBox="0 0 24 24" aria-hidden><path d="M7 7l10 10M17 7 7 17" /></svg></button>)}
+    </div>
+  ) : null
+  return { button, panel, active: active.length > 0 }
+}
+export function Switch({ label, value, options, onPick }: { label: string; value: string; options: [string, string][]; onPick: (v: string) => void }) {
+  return <div className="switch three" role="group" aria-label={label}>{options.map(([v, l]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onPick(v)}>{l}</button>)}</div>
 }

@@ -85,3 +85,16 @@ test('priors need a date and a sensible amount', () => {
   assert.throws(() => cleanItem({ id, title: 'x', date: '2027-01-02', leads: [prior({ amount: 0 })] }), /1 to 365/)
   assert.equal(cleanItem({ id, title: 'x', date: '2027-01-02', leads: [prior()] }).leads.length, 1)
 })
+
+test('priors follow every change of their parent', () => {
+  const g = item({ date: '2027-01-02', time: '11:00', leads: [prior({ unit: 'hours', amount: 48 })] })
+  const at = (i: Item) => { const [e] = priors(i, i.date!, none); return `${e.day} ${e.time}` }
+  assert.equal(at(g), '2026-12-31 11:00')
+  assert.equal(at({ ...g, date: '2027-01-04' }), '2027-01-02 11:00')
+  assert.equal(at({ ...g, time: '09:15' }), '2026-12-31 09:15')
+})
+test('events never get a category', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  assert.equal(cleanItem({ id, kind: 'event', title: 'x', date: '2027-01-02', categoryId: id }).categoryId, null)
+  assert.equal(cleanItem({ id, kind: 'todo', title: 'x', categoryId: id }).categoryId, id)
+})

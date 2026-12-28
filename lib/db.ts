@@ -25,8 +25,7 @@ async function setup(pool: pg.Pool) {
     await c.query('select pg_advisory_xact_lock(909)')
     await c.query(schema)
     const first = await c.query(`insert into meta values ('seeded') on conflict do nothing`)
-    if (first.rowCount) for (const [n, col] of [['House', 'blue'], ['Events', 'red']])
-      await c.query('insert into categories (name, color) values ($1, $2)', [n, col])
+    if (first.rowCount) await c.query(`insert into categories (name, color) values ('House', 'blue')`)
     // Once: go to the two fixed people (keeping what was already theirs) and drop two starter categories.
     const v2 = await c.query(`insert into meta values ('fixed-people') on conflict do nothing`)
     if (v2.rowCount) {
@@ -42,6 +41,13 @@ async function setup(pool: pg.Pool) {
     if (v3.rowCount) await c.query(`update items set leads = (select jsonb_agg(jsonb_build_object(
       'id', l->>'days', 'text', l->>'text', 'amount', (l->>'days')::int, 'unit', 'days', 'personId', null)) from jsonb_array_elements(leads) l)
       where jsonb_array_length(leads) > 0 and leads->0->'days' is not null`)
+    // Once: events stop having categories, and the colours of events and people are no longer used for categories.
+    const v4 = await c.query(`insert into meta values ('events-apart') on conflict do nothing`)
+    if (v4.rowCount) {
+      await c.query(`update items set category_id = null where kind = 'event'`)
+      await c.query(`delete from categories where name = 'Events'`)
+      await c.query(`update categories set color = case color when 'red' then 'purple' when 'orange' then 'sand' when 'teal' then 'lime' else 'green' end where color in ('red', 'orange', 'teal', 'grey')`)
+    }
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }

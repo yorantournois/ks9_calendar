@@ -7,7 +7,8 @@ import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import Sheet from './Sheet.tsx'
 
-export type Draft = { item: Item; isNew: boolean; start?: string }
+/** start: the turn that was tapped. priorId: open that prior instead of the whole item. fixed: no choice between event and to-do. */
+export type Draft = { item: Item; isNew: boolean; start?: string; priorId?: string; fixed?: boolean }
 
 // crypto.randomUUID needs https, so this also works on a phone testing over local wifi.
 export function newId() {
@@ -65,12 +66,12 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
   const addLead = () => set({ leads: [...it.leads, { id: newId().slice(0, 8), text: '', personId: null, ...(it.time ? { amount: 24, unit: 'hours' } : { amount: 1, unit: 'days' }) } as Lead] })
 
   return (
-    <Sheet title={draft.isNew ? 'Add' : 'Edit'} close={close}>
+    <Sheet title={`${draft.isNew ? 'New' : 'Edit'} ${event ? 'event' : 'to-do'}`} close={close}>
       <form onSubmit={save} noValidate>
-        <div className="switch" role="group" aria-label="What is it?">
-          <button type="button" aria-pressed={event} onClick={() => set({ kind: 'event', date: it.date ?? now })}>Event</button>
-          <button type="button" aria-pressed={!event} onClick={() => set({ kind: 'todo' })}>To-do</button>
-        </div>
+        {draft.isNew && !draft.fixed && <div className="switch" role="group" aria-label="What do you want to add?">
+          <button type="button" aria-pressed={event} onClick={() => { set({ kind: 'event', date: it.date ?? now, categoryId: null }); setNewCat(null) }}>Event</button>
+          <button type="button" aria-pressed={!event} onClick={() => set({ kind: 'todo', endDate: null, endTime: null })}>To-do</button>
+        </div>}
         <input className="name" autoFocus={draft.isNew} value={it.title} maxLength={200} onChange={e => set({ title: e.target.value })} placeholder={event ? 'What is happening?' : 'What needs doing?'} aria-label="Name" />
         <div className="chips" role="group" aria-label="Date">
           {!event && <Chip on={!it.date} onClick={() => set({ date: null, time: null, repeat: 'none' })}>Any time</Chip>}
@@ -85,38 +86,22 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
           <label>Last day<input type="date" min={it.date} value={it.endDate ?? it.date} onChange={e => set({ endDate: e.target.value > it.date! ? e.target.value : null })} /></label>
           {it.time && <label>Ends at<input type="time" value={it.endTime ?? ''} onChange={e => set({ endTime: e.target.value || null })} /></label>}
         </div>}
-        <Pick label="Category" tags={data.categories} value={it.categoryId} none="None" onPick={categoryId => { set({ categoryId }); setNewCat(null) }}>
+        {!event && <Pick label="Category" tags={data.categories} value={it.categoryId} none="None" onPick={categoryId => { set({ categoryId }); setNewCat(null) }}>
           {newCat === null ? <button type="button" className="chip new" onClick={() => setNewCat('')}>+ New category</button> : <div className="newcat">
             <input autoFocus data-own-enter value={newCat} maxLength={40} placeholder="Name of the category" aria-label="Name of the new category" onChange={e => setNewCat(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (newCat.trim() && !busy) addCategory() } }} />
             <button type="button" className="link" disabled={busy} onClick={() => newCat.trim() ? addCategory() : setNewCat(null)}>{newCat.trim() ? 'Create' : 'Cancel'}</button>
           </div>}
-        </Pick>
+        </Pick>}
         <Pick label="For" tags={data.people} value={it.personId} none="Unassigned" onPick={personId => set({ personId })} />
         {it.date && <label>Repeat<select value={it.repeat} onChange={e => set({ repeat: e.target.value as Repeat })}>{REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
         <fieldset><legend>Priors</legend>
           {!it.leads.length && <p className="explain">{it.date ? 'Something that has to happen first, like charging the car the day before.' : 'Pick a date first. Then you can add things that have to happen before it.'}</p>}
-          {it.leads.map((l, n) => {
-            const at = it.date && l.amount > 0 ? leadMoment(it.date, it.time, l) : null
-            return (
-              <div className="prior" key={l.id} role="group" aria-label={`Prior ${n + 1}`}>
-                <input autoFocus={!l.text && !draft.item.leads.some(x => x.id === l.id)} value={l.text} maxLength={200} placeholder="What has to happen first?" aria-label="What has to happen first?" onChange={e => setLead(l.id, { text: e.target.value })} />
-                <div className="when">
-                  <input type="number" inputMode="numeric" min={1} max={l.unit === 'hours' ? 720 : 365} value={l.amount || ''} aria-label="How long before" onChange={e => setLead(l.id, { amount: Math.trunc(Number(e.target.value)) || 0 })} />
-                  <select value={l.unit} aria-label="Hours or days" onChange={e => setLead(l.id, { unit: e.target.value as Lead['unit'] })}>
-                    {(it.time || l.unit === 'hours') && <option value="hours">{l.amount === 1 ? 'hour' : 'hours'}</option>}
-                    <option value="days">{l.amount === 1 ? 'day' : 'days'}</option>
-                  </select>
-                  <span>before{at && <b>{fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })}{at.time && ` ${at.time}`}</b>}</span>
-                </div>
-                <div className="chips">
-                  <Chip on={!l.personId} onClick={() => setLead(l.id, { personId: null })}>Same person</Chip>
-                  {data.people.map(p => <Chip key={p.id} on={l.personId === p.id} onClick={() => setLead(l.id, { personId: p.id })}><i className={`c-${p.color}`} aria-hidden />{p.name}</Chip>)}
-                  <button type="button" className="link red" onClick={() => set({ leads: it.leads.filter(x => x.id !== l.id) })}>Remove</button>
-                </div>
-              </div>
-            )
-          })}
+          {it.leads.map((l, n) => <div className="prior" key={l.id} role="group" aria-label={`Prior ${n + 1}`}>
+            <PriorFields lead={l} date={it.date} time={it.time} people={data.people} focus={!l.text && !draft.item.leads.some(x => x.id === l.id)} set={p => setLead(l.id, p)}>
+              <button type="button" className="link red" onClick={() => set({ leads: it.leads.filter(x => x.id !== l.id) })}>Remove</button>
+            </PriorFields>
+          </div>)}
           {it.date && <button type="button" className="chip new" onClick={addLead}>+ Add a prior</button>}
         </fieldset>
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
@@ -129,6 +114,25 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
       </form>
     </Sheet>
   )
+}
+export function PriorFields({ lead: l, date, time, people, focus, set, children }: { lead: Lead; date: string | null; time: string | null; people: Tag[]; focus?: boolean; set: (p: Partial<Lead>) => void; children?: React.ReactNode }) {
+  const at = date && l.amount > 0 ? leadMoment(date, time, l) : null
+  return <>
+    <input autoFocus={focus} value={l.text} maxLength={200} placeholder="What has to happen first?" aria-label="What has to happen first?" onChange={e => set({ text: e.target.value })} />
+    <div className="when">
+      <input type="number" inputMode="numeric" min={1} max={l.unit === 'hours' ? 720 : 365} value={l.amount || ''} aria-label="How long before" onChange={e => set({ amount: Math.trunc(Number(e.target.value)) || 0 })} />
+      <select value={l.unit} aria-label="Hours or days" onChange={e => set({ unit: e.target.value as Lead['unit'] })}>
+        {(time || l.unit === 'hours') && <option value="hours">{l.amount === 1 ? 'hour' : 'hours'}</option>}
+        <option value="days">{l.amount === 1 ? 'day' : 'days'}</option>
+      </select>
+      <span>before{at && <b>{fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })}{at.time && ` ${at.time}`}</b>}</span>
+    </div>
+    <div className="chips">
+      <Chip on={!l.personId} onClick={() => set({ personId: null })}>Same person</Chip>
+      {people.map(p => <Chip key={p.id} on={l.personId === p.id} onClick={() => set({ personId: p.id })}><i className={`c-${p.color}`} aria-hidden />{p.name}</Chip>)}
+      {children}
+    </div>
+  </>
 }
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return <button type="button" className="chip" aria-pressed={on} onClick={onClick}>{children}</button>

@@ -4,6 +4,7 @@ import type { Item, Lead, Repeat, Tag } from './types.ts'
 export const COLORS = ['blue', 'red', 'green', 'purple', 'orange', 'teal', 'pink', 'grey']
 const REPEATS = ['none', 'daily', 'weekly', 'biweekly', 'monthly', 'yearly']
 export const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)
+export const isLeadId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v)
 const isTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
@@ -22,15 +23,21 @@ export function cleanItem(v: any): Item {
   const time = date && isTime(v.time) ? v.time : null
   const endTime = event && time && isTime(v.endTime) ? v.endTime : null
   if (endTime && !endDate && endTime <= time!) throw new Invalid('The end time must be after the start time.')
-  const days = new Map<number, Lead>()
-  if (event && Array.isArray(v.leads)) for (const l of v.leads.slice(0, 10))
-    if (Number.isInteger(l?.days) && l.days >= 1 && l.days <= 365) days.set(l.days, { days: l.days, text: text(l.text, 200) })
+  const leads = new Map<string, Lead>()
+  if (Array.isArray(v.leads)) for (const l of v.leads.slice(0, 20)) {
+    if (!isLeadId(l?.id)) throw new Invalid('This prior has no valid id.')
+    const unit = l.unit === 'hours' ? 'hours' : 'days'
+    if (!Number.isInteger(l.amount) || l.amount < 1 || l.amount > (unit === 'hours' ? 720 : 365))
+      throw new Invalid(unit === 'hours' ? 'A prior can be 1 to 720 hours before.' : 'A prior can be 1 to 365 days before.')
+    leads.set(l.id, { id: l.id, text: text(l.text, 200), amount: l.amount, unit, personId: isId(l.personId) ? l.personId : null })
+  }
+  if (leads.size && !date) throw new Invalid('Priors need a date to count back from. Pick a date or remove the priors.')
   return {
     id: v.id, kind, title, notes: text(v.notes, 4000),
     categoryId: isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,
     date, endDate, time, endTime,
     repeat: date && REPEATS.includes(v.repeat) ? (v.repeat as Repeat) : 'none',
-    leads: [...days.values()].sort((a, b) => b.days - a.days),
+    leads: [...leads.values()],
     skips: Array.isArray(v.skips) ? v.skips.filter(isDate).slice(-500) : [],
   }
 }

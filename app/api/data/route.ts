@@ -1,7 +1,7 @@
 import { signedIn } from '../../../lib/auth.ts'
 import { isDate } from '../../../lib/dates.ts'
 import { q } from '../../../lib/db.ts'
-import { cleanItem, cleanTag, Invalid, isId } from '../../../lib/validate.ts'
+import { cleanItem, cleanTag, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
 
 const no = (error: string, status: number) => Response.json({ error }, { status })
 
@@ -35,8 +35,13 @@ export const POST = (req: Request) => guarded(async () => {
       if (b.isNew) await q(`insert into items (id, kind, title, notes, category_id, person_id, date, end_date, time, end_time, repeat, leads, skips)
         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) on conflict (id) do nothing`, vals)
       else {
+        const old = (await q('select date, repeat from items where id = $1', [i.id])).rows[0]
         const r = await q(`update items set kind=$2, title=$3, notes=$4, category_id=$5, person_id=$6, date=$7, end_date=$8, time=$9, end_time=$10, repeat=$11, leads=$12, skips=$13 where id=$1`, vals)
         if (!r.rowCount) return no('Someone just removed that. The list is now up to date.', 409)
+        // Moving a one-time item to another day keeps the priors that were already ticked.
+        if (old?.date && i.date && old.date !== i.date && old.repeat === 'none' && i.repeat === 'none')
+          await q(`with moved as (delete from done where item_id = $1 and key like $2 || '|%' returning key, at)
+            insert into done (item_id, key, at) select $1, $3 || substr(key, 11), at from moved on conflict do nothing`, [i.id, old.date, i.date])
       }
       break
     }
@@ -46,7 +51,7 @@ export const POST = (req: Request) => guarded(async () => {
       break
     case 'tick': {
       const [d, lead] = String(b.key).split('|')
-      if (!isId(b.id) || !(b.key === '' || (isDate(d) && (lead === undefined || /^\d{1,3}$/.test(lead))))) throw new Invalid('Unknown item.')
+      if (!isId(b.id) || !(b.key === '' || (isDate(d) && (lead === undefined || isLeadId(lead))))) throw new Invalid('Unknown item.')
       if (b.done) await q('insert into done (item_id, key) values ($1, $2) on conflict do nothing', [b.id, b.key])
       else await q('delete from done where item_id = $1 and key = $2', [b.id, b.key])
       break

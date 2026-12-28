@@ -1,7 +1,8 @@
 'use client'
 import { useState } from 'react'
 import { addDays, fmt, today } from '../lib/dates.ts'
-import type { Data, Item, Repeat, Tag } from '../lib/types.ts'
+import { leadMoment } from '../lib/occurrences.ts'
+import type { Data, Item, Lead, Repeat, Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import Sheet from './Sheet.tsx'
@@ -17,7 +18,6 @@ export function newId() {
 export const blank = (kind: Item['kind'], date: string | null): Item => ({
   id: newId(), kind, title: '', notes: '', categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [],
 })
-const LEADS: [number, string][] = [[1, '1 day'], [3, '3 days'], [7, '1 week'], [14, '2 weeks'], [30, '30 days']]
 const REPEATS: [Repeat, string][] = [['none', 'Never'], ['daily', 'Every day'], ['weekly', 'Every week'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Every month'], ['yearly', 'Every year']]
 
 export default function ItemSheet({ draft, data, send, close }: { draft: Draft; data: Data; send: Send; close: () => void }) {
@@ -61,8 +61,8 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
     if (newCat?.trim() && !categoryId) return
     run({ action: 'save', item: { ...it, categoryId }, isNew: draft.isNew })
   }
-  const toggleLead = (days: number) => set({ leads: it.leads.some(l => l.days === days) ? it.leads.filter(l => l.days !== days) : [...it.leads, { days, text: '' }].sort((a, b) => b.days - a.days) })
-  const extra = it.leads.filter(l => !LEADS.some(([d]) => d === l.days)).map(l => [l.days, `${l.days} days`] as [number, string])
+  const setLead = (id: string, p: Partial<Lead>) => set({ leads: it.leads.map(l => (l.id === id ? { ...l, ...p } : l)) })
+  const addLead = () => set({ leads: [...it.leads, { id: newId().slice(0, 8), text: '', personId: null, ...(it.time ? { amount: 24, unit: 'hours' } : { amount: 1, unit: 'days' }) } as Lead] })
 
   return (
     <Sheet title={draft.isNew ? 'Add' : 'Edit'} close={close}>
@@ -94,11 +94,31 @@ export default function ItemSheet({ draft, data, send, close }: { draft: Draft; 
         </Pick>
         <Pick label="For" tags={data.people} value={it.personId} none="Unassigned" onPick={personId => set({ personId })} />
         {it.date && <label>Repeat<select value={it.repeat} onChange={e => set({ repeat: e.target.value as Repeat })}>{REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
-        {event && it.date && <fieldset><legend>Remind us before</legend>
-          <div className="chips">{[...LEADS, ...extra].map(([d, l]) => <Chip key={d} on={it.leads.some(x => x.days === d)} onClick={() => toggleLead(d)}>{l}</Chip>)}</div>
-          {it.leads.map(l => <label key={l.days}>{l.days === 1 ? '1 day before' : `${l.days} days before`}, on {fmt(addDays(it.date!, -l.days), { weekday: 'short', day: 'numeric', month: 'short' })}
-            <input value={l.text} maxLength={200} placeholder="What to do, like buy a present" onChange={e => set({ leads: it.leads.map(x => x.days === l.days ? { ...x, text: e.target.value } : x) })} /></label>)}
-        </fieldset>}
+        <fieldset><legend>Priors</legend>
+          {!it.leads.length && <p className="explain">{it.date ? 'Something that has to happen first, like charging the car the day before.' : 'Pick a date first. Then you can add things that have to happen before it.'}</p>}
+          {it.leads.map((l, n) => {
+            const at = it.date && l.amount > 0 ? leadMoment(it.date, it.time, l) : null
+            return (
+              <div className="prior" key={l.id} role="group" aria-label={`Prior ${n + 1}`}>
+                <input autoFocus={!l.text && !draft.item.leads.some(x => x.id === l.id)} value={l.text} maxLength={200} placeholder="What has to happen first?" aria-label="What has to happen first?" onChange={e => setLead(l.id, { text: e.target.value })} />
+                <div className="when">
+                  <input type="number" inputMode="numeric" min={1} max={l.unit === 'hours' ? 720 : 365} value={l.amount || ''} aria-label="How long before" onChange={e => setLead(l.id, { amount: Math.trunc(Number(e.target.value)) || 0 })} />
+                  <select value={l.unit} aria-label="Hours or days" onChange={e => setLead(l.id, { unit: e.target.value as Lead['unit'] })}>
+                    {(it.time || l.unit === 'hours') && <option value="hours">{l.amount === 1 ? 'hour' : 'hours'}</option>}
+                    <option value="days">{l.amount === 1 ? 'day' : 'days'}</option>
+                  </select>
+                  <span>before{at && <b>{fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })}{at.time && ` ${at.time}`}</b>}</span>
+                </div>
+                <div className="chips">
+                  <Chip on={!l.personId} onClick={() => setLead(l.id, { personId: null })}>Same person</Chip>
+                  {data.people.map(p => <Chip key={p.id} on={l.personId === p.id} onClick={() => setLead(l.id, { personId: p.id })}><i className={`c-${p.color}`} aria-hidden />{p.name}</Chip>)}
+                  <button type="button" className="link red" onClick={() => set({ leads: it.leads.filter(x => x.id !== l.id) })}>Remove</button>
+                </div>
+              </div>
+            )
+          })}
+          {it.date && <button type="button" className="chip new" onClick={addLead}>+ Add a prior</button>}
+        </fieldset>
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{draft.isNew ? 'Add' : 'Save'}</button>

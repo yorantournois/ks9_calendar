@@ -1,13 +1,21 @@
 import { addDays, addMonths, diffDays } from './dates.ts'
 import type { Done, Item, Lead } from './types.ts'
 
-/** One line on one day: an event, a to-do, or a lead-up step for an event. */
+/** One line on one day: an event, a to-do, or a prior of either. */
 export type Entry = {
   id: string; item: Item; day: string
   /** Start date of the occurrence this belongs to. */
   start: string
   lead: Lead | null
+  time: string | null
   key: string; tickable: boolean; done: boolean
+}
+/** The day, and for hours also the time, on which a prior is due. Clock time is kept across summer time changes. */
+export function leadMoment(start: string, time: string | null, l: Pick<Lead, 'amount' | 'unit'>): { day: string; time: string | null } {
+  if (l.unit === 'days' || !time) return { day: addDays(start, -(l.unit === 'days' ? l.amount : Math.floor(l.amount / 24))), time: null }
+  const [h, m] = time.split(':')
+  const hours = Number(h) - l.amount, shift = Math.floor(hours / 24)
+  return { day: addDays(start, shift), time: `${String(hours - shift * 24).padStart(2, '0')}:${m}` }
 }
 const nth = (it: Item, n: number): string => {
   const d = it.date!
@@ -37,32 +45,39 @@ export function starts(it: Item, from: string, to: string): string[] {
 }
 export const doneSet = (done: Done[]) => new Set(done.map(d => d.itemId + '#' + d.key))
 
+const rank = (e: Entry) => (e.time ?? (e.lead ? '99:98' : e.item.kind === 'event' ? '' : '99:99'))
+const byMoment = (a: Entry, b: Entry) => a.day.localeCompare(b.day) || rank(a).localeCompare(rank(b)) || a.item.title.localeCompare(b.item.title)
+
+/** The priors of one occurrence, first one first. Ticking the parent to-do makes them all go away. */
+export function priors(item: Item, start: string, done: Set<string>): Entry[] {
+  if (item.kind === 'todo' && done.has(`${item.id}#${start}`)) return []
+  return item.leads.map((lead): Entry => {
+    const key = `${start}|${lead.id}`
+    return { id: `${item.id}#${key}`, item, ...leadMoment(start, item.time, lead), start, lead, key, tickable: true, done: done.has(`${item.id}#${key}`) }
+  }).sort(byMoment)
+}
+
 export function entriesBetween(items: Item[], done: Set<string>, from: string, to: string): Entry[] {
   const out: Entry[] = []
   for (const item of items) {
     if (!item.date) continue
     const span = item.endDate ? Math.max(0, diffDays(item.date, item.endDate)) : 0
-    const ahead = Math.max(0, ...item.leads.map(l => l.days))
+    const ahead = Math.max(0, ...item.leads.map(l => (l.unit === 'days' ? l.amount : Math.ceil(l.amount / 24))))
     for (const start of starts(item, addDays(from, -span), addDays(to, ahead))) {
       for (let i = 0; i <= span; i++) {
         const day = addDays(start, i)
         if (day < from || day > to) continue
-        out.push({ id: `${item.id}#${start}#${i}`, item, day, start, lead: null, key: start, tickable: item.kind === 'todo', done: done.has(`${item.id}#${start}`) })
+        out.push({ id: `${item.id}#${start}#${i}`, item, day, start, lead: null, time: i ? null : item.time, key: start, tickable: item.kind === 'todo', done: done.has(`${item.id}#${start}`) })
       }
-      for (const lead of item.leads) {
-        const day = addDays(start, -lead.days), key = `${start}|${lead.days}`
-        if (day < from || day > to) continue
-        out.push({ id: `${item.id}#${key}`, item, day, start, lead, key, tickable: true, done: done.has(`${item.id}#${key}`) })
-      }
+      out.push(...priors(item, start, done).filter(e => e.day >= from && e.day <= to))
     }
   }
-  const rank = (e: Entry) => (e.lead ? '99:98' : e.item.time ?? (e.item.kind === 'event' ? '' : '99:99'))
-  return out.sort((a, b) => a.day.localeCompare(b.day) || rank(a).localeCompare(rank(b)) || a.item.title.localeCompare(b.item.title))
+  return out.sort(byMoment)
 }
 
 /**
  * Unticked things from before today. A repeating to-do shows only its latest missed turn,
- * a daily one never piles up, and a lead-up step disappears once its event has started.
+ * a daily one never piles up, and a prior disappears once its parent's day has passed.
  */
 export function overdue(items: Item[], done: Set<string>, now: string): Entry[] {
   const latest = new Map<string, Entry>()
@@ -73,7 +88,7 @@ export function overdue(items: Item[], done: Set<string>, now: string): Entry[] 
     if (from > yesterday) continue
     for (const e of entriesBetween([item], done, from, yesterday)) {
       if (!e.tickable || (e.lead && e.start < now)) continue
-      latest.set(item.id + (e.lead ? '|' + e.lead.days : ''), e)
+      latest.set(item.id + (e.lead ? '|' + e.lead.id : ''), e)
     }
   }
   return [...latest.values()].filter(e => !e.done).sort((a, b) => a.day.localeCompare(b.day))
@@ -85,4 +100,26 @@ export function currentTurn(item: Item, done: Set<string>, now: string): string 
   if (missed) return missed.start
   const to = item.repeat === 'none' ? '9999-12-31' : addDays(now, 800)
   return starts(item, now, to).find(d => !done.has(`${item.id}#${d}`)) ?? null
+}
+
+/** What the to-do tab shows for one item: the parent's turn with its open priors, or null when there is nothing to do. */
+export type Line = { item: Item; start: string; priors: Entry[]; sort: string }
+export function line(item: Item, done: Set<string>, now: string): Line | null {
+  const make = (start: string): Line => {
+    const open = start ? priors(item, start, done).filter(e => !e.done) : []
+    return { item, start, priors: open, sort: [start || '9999', ...open.map(e => e.day)].sort()[0] }
+  }
+  if (item.kind === 'todo') {
+    if (!item.date) return done.has(item.id + '#') ? null : make('')
+    const turn = currentTurn(item, done, now)
+    return turn ? make(turn) : null
+  }
+  // Events only show up for their open priors, and repeating ones not until two weeks before a prior is due.
+  if (!item.date || !item.leads.length) return null
+  const soon = item.repeat === 'none' ? '9999-12-31' : addDays(now, 14)
+  for (const start of starts(item, now, item.repeat === 'none' ? '9999-12-31' : addDays(now, 400))) {
+    const l = make(start)
+    if (l.priors.length) return l.priors[0].day <= soon ? l : null
+  }
+  return null
 }

@@ -37,6 +37,11 @@ async function setup(pool: pg.Pool) {
       await c.query('delete from people where id <> all($1::uuid[])', [PEOPLE.map(p => p.id)])
       await c.query(`delete from categories where name in ('Groceries', 'Birthdays')`)
     }
+    // Once: event reminders ({ days, text }) become priors. Their id is the number of days, so ticks stay valid.
+    const v3 = await c.query(`insert into meta values ('priors') on conflict do nothing`)
+    if (v3.rowCount) await c.query(`update items set leads = (select jsonb_agg(jsonb_build_object(
+      'id', l->>'days', 'text', l->>'text', 'amount', (l->>'days')::int, 'unit', 'days', 'personId', null)) from jsonb_array_elements(leads) l)
+      where jsonb_array_length(leads) > 0 and leads->0->'days' is not null`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }

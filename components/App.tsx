@@ -1,7 +1,7 @@
 'use client'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, addMonths, fmt, monthStart, relative, today, weekStart } from '../lib/dates.ts'
-import { currentTurn, doneSet, entriesBetween, overdue, type Entry } from '../lib/occurrences.ts'
+import { doneSet, entriesBetween, line, overdue, priors, type Entry } from '../lib/occurrences.ts'
 import type { Data, Item, Tag } from '../lib/types.ts'
 import Filters, { passes } from './Filters.tsx'
 import ItemSheet, { blank, type Draft } from './ItemSheet.tsx'
@@ -73,7 +73,7 @@ export default function App() {
       ...d, done: on ? [{ itemId: item.id, key, at: new Date().toISOString() }, ...d.done] : d.done.filter(x => !(x.itemId === item.id && x.key === key)),
     }))
 
-  if (!data) return <main className="loading"><div className="plate big" aria-hidden>9</div><p role="status">{toast || 'Opening…'}</p>{toast && <button className="primary" onClick={() => { setToast(''); load() }}>Try again</button>}</main>
+  if (!data) return <main className="loading"><p role="status">{toast || 'Opening…'}</p>{toast && <button className="primary" onClick={() => { setToast(''); load() }}>Try again</button>}</main>
 
   const ctx: Ctx = { data, done, now, tick, open: setDraft }
   // A new item starts with what is being looked at: the day, the person, or the one chosen category.
@@ -107,32 +107,34 @@ function NavButton({ on, label, onClick, d }: { on: boolean; label: string; onCl
 }
 const find = (tags: Tag[], id: string | null) => tags.find(t => t.id === id)
 
-function Who({ data, item }: { data: Data; item: Item }) {
-  const p = find(data.people, item.personId)
+/** A prior belongs to its own person, or else to the person of its parent. */
+const personOf = (e: Pick<Entry, 'item' | 'lead'>) => e.lead?.personId ?? e.item.personId
+
+function Who({ data, id }: { data: Data; id: string | null }) {
+  const p = find(data.people, id)
   return p ? <span className={`who c-${p.color}`}>{p.name}</span> : null
 }
 function Check({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) {
   return <label className="check"><input type="checkbox" checked={on} onChange={e => onChange(e.target.checked)} aria-label={label} /><span aria-hidden /></label>
 }
 
-function Row({ e, data, now, tick, open, showDay }: Ctx & { e: Entry; showDay?: boolean }) {
+function Row({ e, data, now, tick, open, showDay, nested }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean }) {
   const { item, lead } = e
   const cat = find(data.categories, item.categoryId)
-  const title = lead ? lead.text || `Coming up: ${item.title}` : item.title
+  const title = lead ? lead.text || `Get ready for ${item.title}` : item.title
   const bits: string[] = []
-  if (showDay) bits.push(relative(e.day, now))
-  if (lead) bits.push(`For ${item.title}, ${relative(e.start, now).toLowerCase() === 'today' ? 'today' : fmt(e.start, { weekday: 'short', day: 'numeric', month: 'short' })}`)
-  else if (item.endDate) bits.push(`Until ${fmt(addDays(e.start, (Date.parse(item.endDate) - Date.parse(item.date!)) / 864e5), { weekday: 'short', day: 'numeric', month: 'short' })}`)
-  const time = !lead && e.day === e.start && item.time
+  if (showDay) bits.push(relative(e.day, now) + (nested && e.time ? ` ${e.time}` : ''))
+  if (lead && !nested) bits.push(`For ${item.title}, ${relative(e.start, now).toLowerCase() === 'today' ? 'today' : fmt(e.start, { weekday: 'short', day: 'numeric', month: 'short' })}`)
+  else if (!lead && item.endDate) bits.push(`${bits.length ? 'until' : 'Until'} ${fmt(addDays(e.start, (Date.parse(item.endDate) - Date.parse(item.date!)) / 864e5), { weekday: 'short', day: 'numeric', month: 'short' })}`)
   return (
-    <li className={`row c-${cat?.color ?? 'grey'}`} data-done={e.done} data-lead={!!lead}>
+    <li className={`row c-${cat?.color ?? 'grey'}`} data-done={e.done} data-lead={!!lead} data-nested={!!nested}>
       {e.tickable ? <Check on={e.done} label={`Done: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}
       <button className="body" onClick={() => open({ item, isNew: false, start: e.start })}>
         <span className="title">{title}</span>
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
       </button>
-      <Who data={data} item={item} />
-      {time && <span className="time">{item.time}{item.endTime && <small>{item.endTime}</small>}</span>}
+      <Who data={data} id={personOf(e)} />
+      {e.time && !nested && <span className="time">{e.time}{!lead && item.endTime && <small>{item.endTime}</small>}</span>}
     </li>
   )
 }
@@ -147,7 +149,6 @@ function Home(p: Ctx & { goTodo: () => void; onSettings: () => void }) {
   return (
     <main>
       <header className="today">
-        <div className="plate big" aria-hidden>{Number(now.slice(8))}</div>
         <div><h1>{fmt(now, { weekday: 'long' })}</h1><p>{fmt(now, { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
         <button className="icon" onClick={p.onSettings} aria-label="Categories"><svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg></button>
       </header>
@@ -158,24 +159,21 @@ function Home(p: Ctx & { goTodo: () => void; onSettings: () => void }) {
       <section><h2>Next days</h2>
         {days.length ? days.map(([d, list]) => (
           <div className="dayrow" key={d}>
-            <div className="daytag"><div className="plate" aria-hidden>{Number(d.slice(8))}</div><h3><span className="vh">{fmt(d, { day: 'numeric', month: 'long' })}, </span>{fmt(d, { weekday: 'short' })}</h3></div>
+            <div className="daytag"><b aria-hidden>{Number(d.slice(8))}</b><h3><span className="vh">{fmt(d, { day: 'numeric', month: 'long' })}, </span>{fmt(d, { weekday: 'short' })}</h3></div>
             <ul>{list.map(e => <Row key={e.id} {...p} e={e} />)}</ul>
           </div>)) : <p className="empty">The coming six days are free.</p>}
       </section>
       <section><h2>To do, any time</h2>
-        {loose.length ? <ul>{loose.slice(0, 5).map(i => <LooseRow key={i.id} {...p} item={i} />)}</ul> : <p className="empty">No open to-dos.</p>}
+        {loose.length ? <ul>{loose.slice(0, 5).map(i => <Row key={i.id} {...p} e={parent(i, '', false)} />)}</ul> : <p className="empty">No open to-dos.</p>}
         {loose.length > 5 && <button className="link" onClick={p.goTodo}>Show all {loose.length} to-dos</button>}
       </section>
     </main>
   )
 }
 
-function LooseRow({ item, ...p }: Ctx & { item: Item }) {
-  const turn = item.date ? currentTurn(item, p.done, p.now) : ''
-  if (turn === null) return null
-  const e: Entry = { id: item.id, item, day: turn, start: turn, lead: null, key: turn, tickable: true, done: p.done.has(`${item.id}#${turn}`) }
-  return <Row {...p} e={e} showDay={!!turn} />
-}
+/** The line for an item itself, on the day of one of its turns ('' for a to-do without a date). */
+const parent = (item: Item, start: string, done: boolean): Entry =>
+  ({ id: item.id, item, day: start, start, lead: null, time: start ? item.time : null, key: start, tickable: item.kind === 'todo', done })
 
 type Cats = { cats: string[]; setCats: (c: string[]) => void }
 
@@ -219,12 +217,18 @@ function Calendar({ day, setDay, cats, setCats, ...p }: Ctx & Cats & { day: stri
 
 function Todo({ send, who, setWho, cats, setCats, ...p }: Ctx & Cats & { send: Send; who: string; setWho: (w: string) => void }) {
   const { data, done, now } = p
-  const mine = (i: Item) => (!who || i.personId === who) && passes(cats, i, data)
-  const todos = data.items.filter(i => i.kind === 'todo' && mine(i))
-  const open = todos.filter(i => (i.date ? currentTurn(i, done, now) !== null : !done.has(i.id + '#')))
-    .sort((a, b) => (a.date ? currentTurn(a, done, now)! : '9').localeCompare(b.date ? currentTurn(b, done, now)! : '9'))
-  const byId = new Map(data.items.map(i => [i.id, i]))
-  const recent = data.done.filter(d => { const i = byId.get(d.itemId); return i && i.kind === 'todo' && mine(i) }).slice(0, 15)
+  const mine = (e: Pick<Entry, 'item' | 'lead'>) => !who || personOf(e) === who
+  // Someone's own item comes with all its priors. A prior for them on another's item brings only itself, under its parent.
+  const lines = data.items.filter(i => passes(cats, i, data)).map(i => line(i, done, now)).filter(l => l !== null)
+    .map(l => (mine({ item: l.item, lead: null }) ? l : { ...l, priors: l.priors.filter(mine) }))
+    .filter(l => l.priors.length || (l.item.kind === 'todo' && mine({ item: l.item, lead: null })))
+    .sort((a, b) => a.sort.localeCompare(b.sort))
+  const recent = data.done.flatMap(d => {
+    const item = data.items.find(i => i.id === d.itemId), [start, lead] = d.key.split('|')
+    if (!item || !passes(cats, item, data)) return []
+    const e = lead ? priors(item, start, done).find(x => x.key === d.key) : item.kind === 'todo' && parent(item, start, true)
+    return e && mine(e) ? [e] : []
+  }).slice(0, 15)
   const groups = ([...data.categories, null] as (Tag | null)[]).filter(c => !cats.some(x => !x || find(data.categories, x)) || cats.includes(c?.id ?? ''))
   return (
     <main>
@@ -235,12 +239,15 @@ function Todo({ send, who, setWho, cats, setCats, ...p }: Ctx & Cats & { send: S
       </div>
       <Filters data={data} cats={cats} setCats={setCats} />
       {groups.map(c => {
-        const list = open.filter(i => i.categoryId === (c?.id ?? null))
+        const list = lines.filter(l => l.item.categoryId === (c?.id ?? null))
         if (!c && !list.length && data.categories.length && !cats.includes('')) return null
         return (
           <section key={c?.id ?? 'none'} className={`group c-${c?.color ?? 'grey'}`}>
             <h2><i aria-hidden />{c?.name ?? 'Other'}</h2>
-            <ul>{list.map(i => <LooseRow key={i.id} {...p} item={i} />)}</ul>
+            <ul>{list.map(l => <Fragment key={l.item.id}>
+              <Row {...p} e={parent(l.item, l.start, false)} showDay={!!l.start} />
+              {l.priors.map(e => <Row key={e.id} {...p} e={e} showDay nested />)}
+            </Fragment>)}</ul>
             <QuickAdd label={c?.name ?? 'Other'} add={title => {
               const item: Item = { ...blank('todo', null), title, categoryId: c?.id ?? null, personId: who || null }
               return send({ action: 'save', item, isNew: true }, d => ({ ...d, items: [...d.items, item] }))
@@ -248,10 +255,7 @@ function Todo({ send, who, setWho, cats, setCats, ...p }: Ctx & Cats & { send: S
           </section>
         )
       })}
-      {recent.length > 0 && <details><summary>Recently done</summary><ul>{recent.map(d => {
-        const item = byId.get(d.itemId)!
-        return <Row key={d.itemId + d.key} {...p} showDay={!!d.key} e={{ id: '', item, day: d.key, start: d.key, lead: null, key: d.key, tickable: true, done: true }} />
-      })}</ul></details>}
+      {recent.length > 0 && <details><summary>Recently done</summary><ul>{recent.map(e => <Row key={e.id + e.key} {...p} e={e} showDay={!!e.day} />)}</ul></details>}
     </main>
   )
 }

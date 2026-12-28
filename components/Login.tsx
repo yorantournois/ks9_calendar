@@ -18,7 +18,6 @@ export default function Login() {
   }
   return (
     <main className="login">
-      <div className="plate big" aria-hidden>9</div>
       <h1>Come on in</h1>
       <form onSubmit={submit}>
         <label htmlFor="pw">Home password</label>

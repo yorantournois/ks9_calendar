@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { addMonths, weekStart } from '../lib/dates.ts'
-import { currentTurn, entriesBetween, overdue, starts } from '../lib/occurrences.ts'
-import type { Item } from '../lib/types.ts'
+import { currentTurn, entriesBetween, leadMoment, line, overdue, priors, starts } from '../lib/occurrences.ts'
+import type { Item, Lead } from '../lib/types.ts'
 import { cleanItem } from '../lib/validate.ts'
 
 const item = (p: Partial<Item>): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], ...p })
 const none = new Set<string>()
+const prior = (p: Partial<Lead> = {}): Lead => ({ id: 'p', text: 'x', amount: 7, unit: 'days', personId: null, ...p })
 
 test('month ends stay inside the month', () => {
   assert.equal(addMonths('2027-01-31', 1), '2027-02-28')
@@ -19,7 +20,7 @@ test('repeats match a day-by-day walk, far from the start too', () => {
   assert.deepEqual(starts(item({ date: '1960-12-31', repeat: 'yearly' }), '2099-12-31', '2099-12-31'), ['2099-12-31'])
 })
 test('lead-up steps cross the year and skipped dates vanish with them', () => {
-  const b = item({ kind: 'event', date: '2020-01-03', repeat: 'yearly', leads: [{ days: 7, text: 'Present' }] })
+  const b = item({ kind: 'event', date: '2020-01-03', repeat: 'yearly', leads: [prior({ text: 'Present' })] })
   assert.deepEqual(entriesBetween([b], none, '2026-12-27', '2026-12-27').map(e => [e.lead?.text, e.start]), [['Present', '2027-01-03']])
   assert.equal(entriesBetween([{ ...b, skips: ['2027-01-03'] }], none, '2026-12-01', '2027-01-31').length, 0)
 })
@@ -36,7 +37,7 @@ test('only the latest missed turn is overdue', () => {
   assert.equal(overdue([item({ date: '2020-01-01' })], none, '2026-12-28').length, 1)
 })
 test('a missed lead-up stays until its event starts', () => {
-  const e = item({ kind: 'event', date: '2026-12-30', leads: [{ days: 7, text: 'x' }] })
+  const e = item({ kind: 'event', date: '2026-12-30', leads: [prior()] })
   assert.equal(overdue([e], none, '2026-12-30').length, 1)
   assert.equal(overdue([e], none, '2026-12-31').length, 0)
 })
@@ -46,4 +47,41 @@ test('bad input is refused or cleaned', () => {
   assert.throws(() => cleanItem({ id, title: ' ' }), /name/)
   assert.throws(() => cleanItem({ id, title: 'x', kind: 'event', date: '2026-02-30' }), /date/)
   assert.equal(cleanItem({ id, title: 'x', repeat: 'weekly' }).repeat, 'none')
+})
+
+test('a prior in hours lands on the right day and time', () => {
+  const h = (time: string | null, amount: number) => Object.values(leadMoment('2027-01-02', time, { amount, unit: 'hours' })).join(' ')
+  assert.equal(h('11:00', 48), '2026-12-31 11:00')
+  assert.equal(h('11:30', 12), '2027-01-01 23:30')
+  assert.equal(h('11:00', 11), '2027-01-02 00:00')
+  assert.equal(h('11:00', 1), '2027-01-02 10:00')
+  assert.deepEqual(leadMoment('2027-01-02', null, { amount: 48, unit: 'hours' }), { day: '2026-12-31', time: null })
+  const g = item({ date: '2027-01-02', time: '01:00', leads: [prior({ unit: 'hours', amount: 48 })] })
+  assert.equal(entriesBetween([g], none, '2026-12-31', '2026-12-31').length, 1)
+})
+test('ticking a parent clears its priors, ticking a prior leaves the parent', () => {
+  const g = item({ date: '2027-01-02', leads: [prior({ id: 'p' }), prior({ id: 'q', amount: 1 })] })
+  assert.deepEqual(line(g, none, '2026-12-28')!.priors.map(e => e.lead!.id), ['p', 'q'])
+  assert.deepEqual(line(g, new Set(['a#2027-01-02|p']), '2026-12-28')!.priors.map(e => e.lead!.id), ['q'])
+  assert.equal(line(g, new Set(['a#2027-01-02']), '2026-12-28'), null)
+  assert.equal(entriesBetween([g], new Set(['a#2027-01-02']), '2026-12-01', '2027-01-31').length, 1)
+})
+test('a repeating to-do brings its priors back for the next turn', () => {
+  const g = item({ date: '2026-12-26', repeat: 'weekly', leads: [prior({ amount: 2 })] })
+  const l = line(g, new Set(['a#2026-12-26', 'a#2026-12-26|p']), '2026-12-28')!
+  assert.deepEqual([l.start, l.priors[0].day], ['2027-01-02', '2026-12-31'])
+})
+test('events show in the to-do list only for open priors, and yearly ones only when near', () => {
+  const e = item({ kind: 'event', date: '2027-06-01', leads: [prior()] })
+  assert.equal(line(e, none, '2026-12-28')!.priors.length, 1)
+  assert.equal(line(e, new Set(['a#2027-06-01|p']), '2026-12-28'), null)
+  assert.equal(line({ ...e, repeat: 'yearly' }, none, '2026-12-28'), null)
+  assert.equal(line({ ...e, repeat: 'yearly' }, none, '2027-05-20')!.priors.length, 1)
+  assert.equal(priors(e, '2027-06-01', none)[0].day, '2027-05-25')
+})
+test('priors need a date and a sensible amount', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  assert.throws(() => cleanItem({ id, title: 'x', leads: [prior()] }), /date/)
+  assert.throws(() => cleanItem({ id, title: 'x', date: '2027-01-02', leads: [prior({ amount: 0 })] }), /1 to 365/)
+  assert.equal(cleanItem({ id, title: 'x', date: '2027-01-02', leads: [prior()] }).leads.length, 1)
 })

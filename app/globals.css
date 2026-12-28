@@ -137,4 +137,4 @@ section > h2 + .quick { margin-top: 8px }
 .weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px } .weekdays button { min-height: 42px; padding-top: 3px; border: 1.5px solid var(--edge); border-radius: 8px; font-size: .875rem; font-weight: 600 } .weekdays [aria-pressed=true] { background: var(--enamel); border-color: var(--enamel); color: #fff }
 .listcard :focus-visible, .group .quick :focus-visible { outline-offset: -3px; box-shadow: none }
 details .empty { margin: -6px 0 8px; font-size: .9375rem }
-.nest { display: grid; gap: 8px }
+.prior > label select { background-color: var(--white) }

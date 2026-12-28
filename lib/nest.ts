@@ -38,3 +38,17 @@ export function nest(todo: Item, parent: Item, start: string, done: Set<string>,
   if (notes.length > 4000) throw new Invalid('The notes of the two together are too long.')
   return { parent: { ...parent, leads, notes }, ids }
 }
+
+/** The way back: turns a prior into a to-do of its own, on the day it was due. The parent loses it, for every repeat. */
+export function unnest(parent: Item, leadId: string, start: string, id: string): { parent: Item; todo: Item } {
+  const lead = parent.leads.find(l => l.id === leadId)
+  if (!lead) throw new Invalid('This prior is already gone.')
+  const { day, time } = start ? leadMoment(start, parent.time, lead) : { day: '', time: null }
+  return {
+    parent: { ...parent, leads: parent.leads.filter(l => l.id !== leadId) },
+    todo: {
+      id, kind: 'todo', title: lead.text || `Get ready for ${parent.title}`.slice(0, 200), notes: '', categoryId: parent.categoryId, personId: lead.personId ?? parent.personId,
+      date: day || null, endDate: null, time, endTime: null, repeat: 'none', leads: [], skips: [],
+    },
+  }
+}

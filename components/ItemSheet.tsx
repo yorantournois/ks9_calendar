@@ -37,8 +37,8 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
   const set = (p: Partial<Item>) => { setIt(x => ({ ...x, ...p })); setError('') }
   /** The name being typed for a new category, or null when that box is closed. */
   const [newCat, setNewCat] = useState<string | null>(null)
-  /** The id of the item this to-do moves under when saved, or ''. */
-  const [into, setInto] = useState('')
+  /** The id of the item this to-do moves under when saved, '' while choosing, or null when not asked for. */
+  const [into, setInto] = useState<string | null>(null)
   const event = it.kind === 'event'
   const now = today()
   const repeating = !draft.isNew && draft.item.repeat !== 'none'
@@ -141,22 +141,24 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
             <button type="button" className="chip new" onClick={addLead}>+ Add a prior</button>
             {event && SUGGESTED.filter(s => !it.leads.some(l => l.text.trim().toLowerCase() === s.text.toLowerCase())).map(s =>
               <button type="button" key={s.text} className="chip new" onClick={() => set({ leads: [...it.leads, { ...s, id: newId().slice(0, 8), personId: null }] })}>+ {s.text}</button>)}
+            {parents.length > 0 && into === null && <button type="button" className="chip new" onClick={() => setInto('')}>+ Add as prior</button>}
           </div>
+          {parents.length > 0 && into !== null && <div className="prior">
+            <label>Add as prior to
+              <select autoFocus value={target ? into : ''} onChange={e => { setInto(e.target.value); setError('') }}>
+                <option value="">Choose a to-do or event</option>
+                {([['Events', parents.filter(x => x.i.kind === 'event')], ['To-dos with a date', parents.filter(x => x.i.kind === 'todo' && x.start)], ['To-dos without a date', parents.filter(x => x.i.kind === 'todo' && !x.start)]] as const).map(([label, list]) =>
+                  list.length > 0 && <optgroup key={label} label={label}>{list.map(({ i, start }) => <option key={i.id} value={i.id}>{i.title}{start && ` (${fmt(start, { weekday: 'short', day: 'numeric', month: 'short' })})`}</option>)}</optgroup>)}
+              </select>
+            </label>
+            {target && <p className="explain">{nestHint(it, target.i, target.start, lists.done)}</p>}
+            <button type="button" className="link" onClick={() => setInto(null)}>Cancel</button>
+          </div>}
         </fieldset>
-        {parents.length > 0 && <div className="nest">
-          <label>Make this a prior of
-            <select value={target ? into : ''} onChange={e => { setInto(e.target.value); setError('') }}>
-              <option value="">Nothing, keep it as its own to-do</option>
-              {([['Events', parents.filter(x => x.i.kind === 'event')], ['To-dos with a date', parents.filter(x => x.i.kind === 'todo' && x.start)], ['To-dos without a date', parents.filter(x => x.i.kind === 'todo' && !x.start)]] as const).map(([label, list]) =>
-                list.length > 0 && <optgroup key={label} label={label}>{list.map(({ i, start }) => <option key={i.id} value={i.id}>{i.title}{start && ` (${fmt(start, { weekday: 'short', day: 'numeric', month: 'short' })})`}</option>)}</optgroup>)}
-            </select>
-          </label>
-          {target && <p className="explain">{nestHint(it, target.i, target.start, lists.done)}</p>}
-        </div>}
         {!draft.isNew && <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>{target ? 'Save as prior' : draft.isNew ? 'Add' : 'Save'}</button>
+        <button className="primary" disabled={busy}>{target ? 'Add as prior' : draft.isNew ? 'Add' : 'Save'}</button>
         {!draft.isNew && <div className="danger">
           <button type="button" className="link red" disabled={busy} onClick={() => sure ? run({ action: 'delete', id: it.id }) : setSure(true)}>{sure ? (repeating ? 'Yes, delete every repeat' : 'Yes, delete it') : 'Delete'}</button>
         </div>}

@@ -4,7 +4,7 @@ import App from '../components/App.tsx'
 import { addDays, today, weekStart } from '../lib/dates.ts'
 import { PEOPLE, type Data, type Item, type List } from '../lib/types.ts'
 import { endOfDay, tickLists } from '../lib/lists.ts'
-import { nest } from '../lib/nest.ts'
+import { nest, unnest } from '../lib/nest.ts'
 import { doneSet } from '../lib/occurrences.ts'
 import { finished } from '../lib/wipe.ts'
 import { cleanEntry, cleanItem, cleanList, cleanTag, COLORS, Invalid } from '../lib/validate.ts'
@@ -75,6 +75,11 @@ function apply(b: any) {
     data.items = data.items.filter(i => i.id !== b.id).map(i => (i.id === parent.id ? cleanItem(parent) : i))
     data.done = data.done.filter(d => d.itemId !== b.id)
     data.lists = data.lists.map(l => (l.itemId !== b.id ? l : { ...l, itemId: ids[l.leadId ?? ''] ? parent.id : null, leadId: ids[l.leadId ?? ''] ?? null }))
+  } else if (b.action === 'unnest') {
+    const from = data.items.find(i => i.id === b.parentId)!
+    const { parent, todo } = unnest(from, b.leadId, from.date ? b.start : '', id(Date.now() % 1e12))
+    data.items = [...data.items.map(i => (i.id === parent.id ? parent : i)), todo]
+    data.lists = data.lists.map(l => (l.itemId === parent.id && l.leadId === b.leadId ? { ...l, itemId: todo.id, leadId: null, closedKey: null } : l))
   } else if (b.action === 'delete') {
     data.items = data.items.filter(i => i.id !== b.id)
     data.done = data.done.filter(d => d.itemId !== b.id)

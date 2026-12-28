@@ -1,7 +1,7 @@
 import { signedIn } from '../../../lib/auth.ts'
 import { isDate } from '../../../lib/dates.ts'
 import { q, together } from '../../../lib/db.ts'
-import { nest } from '../../../lib/nest.ts'
+import { nest, unnest } from '../../../lib/nest.ts'
 import type { Item } from '../../../lib/types.ts'
 import { cleanEntry, cleanItem, cleanList, cleanTag, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
 
@@ -87,6 +87,20 @@ export const POST = (req: Request) => guarded(async () => {
         for (const [from, to] of Object.entries(r.ids))
           await c.query(`update lists set item_id = $2, lead_id = $3 where item_id = $1 and coalesce(lead_id, '') = $4 and closed_at is null`, [b.id, parent.id, to, from])
         await c.query('delete from items where id = $1', [b.id])
+        return true
+      })
+      if (!found) return no('Someone just removed that. The list is now up to date.', 409)
+      break
+    }
+    case 'unnest': {
+      if (!isId(b.parentId) || !isLeadId(b.leadId) || !(b.start === '' || isDate(b.start))) throw new Invalid('Unknown prior.')
+      const found = await together(async c => {
+        const { rows } = await c.query<Item>(`${ITEMS} where id = $1 for update`, [b.parentId])
+        if (!rows[0]) return false
+        const r = unnest(rows[0], b.leadId, rows[0].date ? b.start : '', crypto.randomUUID()), t = cleanItem(r.todo)
+        await c.query('insert into items (id, kind, title, category_id, person_id, date, time) values ($1, $2, $3, $4, $5, $6, $7)', [t.id, t.kind, t.title, t.categoryId, t.personId, t.date, t.time])
+        await c.query('update items set leads = $2 where id = $1', [b.parentId, JSON.stringify(r.parent.leads)])
+        await c.query('update lists set item_id = $3, lead_id = null, closed_key = null, closed_at = null where item_id = $1 and lead_id = $2', [b.parentId, b.leadId, t.id])
         return true
       })
       if (!found) return no('Someone just removed that. The list is now up to date.', 409)

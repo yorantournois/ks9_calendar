@@ -13,23 +13,25 @@ export default function PriorSheet({ draft, lists, data, send, close, openParent
   const [lead, setLead] = useState<Lead>(() => draft.item.leads.find(l => l.id === draft.priorId)!)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  async function store(leads: Lead[]) {
+  async function store(leads: Lead[], loose = false) {
     setBusy(true)
     const e = await send({ action: 'save', item: { ...parent, leads }, isNew: false })
+      ?? (loose ? await send({ action: 'unnest', parentId: parent.id, leadId: lead.id, start: draft.start ?? parent.date ?? '' }) : null)
     if (e) { setError(e); setBusy(false) } else close()
   }
+  const edited = parent.leads.map(l => (l.id === lead.id ? lead : l))
   return (
     <Sheet title="Edit prior" close={close}>
-      <form noValidate onSubmit={e => { e.preventDefault(); if (!busy) store(parent.leads.map(l => (l.id === lead.id ? lead : l))) }}>
+      <form noValidate onSubmit={e => { e.preventDefault(); if (!busy) store(edited) }}>
         <button type="button" className={`parentlink c-${parent.kind === 'event' ? 'red' : data.categories.find(c => c.id === parent.categoryId)?.color ?? 'grey'}`} onClick={openParent}>
           <i aria-hidden /><span>Before <b>{parent.title}</b><small>{draft.start && fmt(draft.start, { weekday: 'short', day: 'numeric', month: 'short' })}{parent.time && ` ${parent.time}`}</small></span><em>Edit</em>
         </button>
         <LinkedLists {...lists} item={parent} leadId={lead.id} start={draft.start ?? ''} />
         <div className="prior plain"><PriorFields lead={lead} date={draft.start ?? parent.date} time={parent.time} people={data.people} set={p => { setLead(l => ({ ...l, ...p })); setError('') }} /></div>
-        {parent.repeat !== 'none' && <p className="explain">{parent.title} repeats, so this change counts every time.</p>}
+        {parent.repeat !== 'none' && <p className="explain">{parent.title} repeats, so this counts every time.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>Save</button>
-        <div className="danger"><button type="button" className="link red" disabled={busy} onClick={() => store(parent.leads.filter(l => l.id !== lead.id))}>Remove this prior</button></div>
+        <div className="danger"><button type="button" className="link" disabled={busy} onClick={() => store(edited, true)}>Make it its own to-do</button><button type="button" className="link red" disabled={busy} onClick={() => store(parent.leads.filter(l => l.id !== lead.id))}>Remove</button></div>
       </form>
     </Sheet>
   )

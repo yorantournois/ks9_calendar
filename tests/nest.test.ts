@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { nest } from '../lib/nest.ts'
+import { nest, unnest } from '../lib/nest.ts'
 import type { Item, Lead } from '../lib/types.ts'
 
 const item = (id: string, p: Partial<Item> = {}): Item => ({ id, kind: 'todo', title: id, notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], ...p })
@@ -32,4 +32,12 @@ test('impossible moves are refused', () => {
   assert.throws(() => go(item('t', { date: '2027-01-01', repeat: 'weekly' }), p), /repeating/)
   assert.throws(() => go(item('t'), p, ['t#']), /already done/)
   assert.throws(() => go(item('t'), item('p', { leads: Array.from({ length: 20 }, (_, i) => lead('l' + i)) })), /more than 20/)
+})
+test('a prior becomes its own to-do on the day it was due', () => {
+  const p = item('p', { date: '2027-01-02', time: '11:00', repeat: 'weekly', personId: 'su', categoryId: 'house', leads: [lead('a', { amount: 48, unit: 'hours' }), lead('b', { personId: 'yoran', text: '' })] })
+  const a = unnest(p, 'a', '2027-01-09', 'x')
+  assert.deepEqual([a.todo.title, a.todo.date, a.todo.time, a.todo.personId, a.todo.categoryId, a.todo.repeat, a.parent.leads.map(l => l.id).join()], ['a', '2027-01-07', '11:00', 'su', 'house', 'none', 'b'])
+  const b = unnest(p, 'b', '2027-01-09', 'y').todo
+  assert.deepEqual([b.title, b.date, b.time, b.personId], ['Get ready for p', null, null, 'yoran'])
+  assert.throws(() => unnest(p, 'q', '', 'z'), /already gone/)
 })

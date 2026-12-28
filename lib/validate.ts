@@ -27,12 +27,12 @@ export function cleanItem(v: any): Item {
   const leads = new Map<string, Lead>()
   if (Array.isArray(v.leads)) for (const l of v.leads.slice(0, 20)) {
     if (!isLeadId(l?.id)) throw new Invalid('This prior has no valid id.')
-    const unit = l.unit === 'hours' ? 'hours' : 'days'
-    if (!Number.isInteger(l.amount) || l.amount < 1 || l.amount > (unit === 'hours' ? 720 : 365))
+    const unit: Lead['unit'] = l.unit === 'hours' || l.unit === 'none' ? l.unit : 'days'
+    if (unit !== 'none' && !date) throw new Invalid('This prior counts back from a date. Pick a date, or set the prior to any time.')
+    if (unit !== 'none' && (!Number.isInteger(l.amount) || l.amount < 1 || l.amount > (unit === 'hours' ? 720 : 365)))
       throw new Invalid(unit === 'hours' ? 'A prior can be 1 to 720 hours before.' : 'A prior can be 1 to 365 days before.')
-    leads.set(l.id, { id: l.id, text: text(l.text, 200), amount: l.amount, unit, personId: isId(l.personId) ? l.personId : null })
+    leads.set(l.id, { id: l.id, text: text(l.text, 200), amount: unit === 'none' ? 0 : l.amount, unit, personId: isId(l.personId) ? l.personId : null })
   }
-  if (leads.size && !date) throw new Invalid('Priors need a date to count back from. Pick a date or remove the priors.')
   return {
     id: v.id, kind, title, notes: text(v.notes, 4000),
     categoryId: !event && isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,

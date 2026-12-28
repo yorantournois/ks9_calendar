@@ -145,8 +145,8 @@ function Row({ e, data, done, now, tick, open, openList, showDay, nested }: Ctx 
   const { item, lead } = e
   const title = lead ? lead.text || `Get ready for ${item.title}` : item.title
   const bits: string[] = []
-  if (showDay) bits.push(relative(e.day, now) + (nested && e.time ? ` ${e.time}` : ''))
-  if (lead && !nested) bits.push(`For ${item.title}, ${relative(e.start, now).toLowerCase() === 'today' ? 'today' : fmt(e.start, { weekday: 'short', day: 'numeric', month: 'short' })}`)
+  if (showDay && e.day) bits.push(relative(e.day, now) + (nested && e.time ? ` ${e.time}` : ''))
+  if (lead && !nested) bits.push(`For ${item.title}${!e.start ? '' : e.start === now ? ', today' : `, ${fmt(e.start, { weekday: 'short', day: 'numeric', month: 'short' })}`}`)
   else if (!lead && item.endDate) bits.push(`${bits.length ? 'until' : 'Until'} ${fmt(addDays(e.start, (Date.parse(item.endDate) - Date.parse(item.date!)) / 864e5), { weekday: 'short', day: 'numeric', month: 'short' })}`)
   return (
     <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-lead={!!lead} data-nested={!!nested}>
@@ -162,6 +162,12 @@ function Row({ e, data, done, now, tick, open, openList, showDay, nested }: Ctx 
   )
 }
 
+/** A line with its open priors that have no date. Those have no day of their own, so they show wherever the parent does. */
+function RowWithPriors({ e, showDay, ...p }: Ctx & { e: Entry; showDay?: boolean }) {
+  const open = e.lead || e.day !== e.start ? [] : priors(e.item, e.start, p.done).filter(x => !x.day && !x.done)
+  return <><Row {...p} e={e} showDay={showDay} />{open.map(x => <Row key={x.id} {...p} e={x} nested />)}</>
+}
+
 function Home(p: Ctx & { goTodo: () => void }) {
   const { data, done, now } = p
   const late = useMemo(() => overdue(data.items, done, now), [data, done, now])
@@ -174,19 +180,19 @@ function Home(p: Ctx & { goTodo: () => void }) {
       <header className="today">
         <div><h1>{fmt(now, { weekday: 'long' })}</h1><p>{fmt(now, { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
       </header>
-      {late.length > 0 && <section><h2 className="late">Still open</h2><ul>{late.map(e => <Row key={e.id} {...p} e={e} showDay />)}</ul></section>}
+      {late.length > 0 && <section><h2 className="late">Still open</h2><ul>{late.map(e => <RowWithPriors key={e.id} {...p} e={e} showDay />)}</ul></section>}
       <section><h2>Today</h2>
-        {todays.length ? <ul>{todays.map(e => <Row key={e.id} {...p} e={e} />)}</ul> : <p className="empty">Nothing planned today.</p>}
+        {todays.length ? <ul>{todays.map(e => <RowWithPriors key={e.id} {...p} e={e} />)}</ul> : <p className="empty">Nothing planned today.</p>}
       </section>
       <section><h2>Next days</h2>
         {days.length ? days.map(([d, list]) => (
           <div className="dayrow" key={d}>
             <div className="daytag"><b aria-hidden>{Number(d.slice(8))}</b><h3><span className="vh">{fmt(d, { day: 'numeric', month: 'long' })}, </span>{fmt(d, { weekday: 'short' })}</h3></div>
-            <ul>{list.map(e => <Row key={e.id} {...p} e={e} />)}</ul>
+            <ul>{list.map(e => <RowWithPriors key={e.id} {...p} e={e} />)}</ul>
           </div>)) : <p className="empty">The coming six days are free.</p>}
       </section>
       <section><h2>To do, any time</h2>
-        {loose.length ? <ul>{loose.slice(0, 5).map(i => <Row key={i.id} {...p} e={parent(i, '', false)} />)}</ul> : <p className="empty">No open to-dos.</p>}
+        {loose.length ? <ul>{loose.slice(0, 5).map(i => <RowWithPriors key={i.id} {...p} e={parent(i, '', false)} />)}</ul> : <p className="empty">No open to-dos.</p>}
         {loose.length > 5 && <button className="link" onClick={p.goTodo}>Show all {loose.length} to-dos</button>}
       </section>
     </main>
@@ -232,7 +238,7 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
         })}
       </div>
       <section><h2>{fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
-        {list.length ? <ul>{list.map(e => <Row key={e.id} {...p} e={e} />)}</ul> : <p className="empty">{filters.active ? 'Nothing on this day with this filter.' : 'Nothing planned. Tap Add to put something on this day.'}</p>}
+        {list.length ? <ul>{list.map(e => <RowWithPriors key={e.id} {...p} e={e} />)}</ul> : <p className="empty">{filters.active ? 'Nothing on this day with this filter.' : 'Nothing planned. Tap Add to put something on this day.'}</p>}
       </section>
     </main>
   )

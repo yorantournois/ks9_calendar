@@ -131,3 +131,4 @@ section > h2 + .quick { margin-top: 8px }
 .listlink { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 3px 14px 0; background: var(--enamel); color: #fff; border-radius: 8px; text-align: left; font-weight: 650 } .listlink span { flex: 1; min-width: 0; overflow-wrap: anywhere } .listlink svg { width: 20px; height: 20px; margin-top: -3px } .listlink small { font-size: .875rem; font-weight: 500 }
 .newlink { display: flex; flex-wrap: wrap; gap: 8px } .chip.skip[aria-pressed=true] { background: none; border-style: dashed; border-color: var(--edge); color: var(--soft); text-decoration: line-through }
 .sheet select { padding-right: 40px; text-overflow: ellipsis } .prior .when select { padding-right: 28px }
+.prior .when[data-loose=true] { grid-template-columns: 140px 1fr }

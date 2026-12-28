@@ -34,6 +34,7 @@ function sample(): Data {
       it({ title: 'Pay the plumber', date: D(-2), categoryId: house }),
       it({ kind: 'event', title: 'Dinner with the neighbours', date: D(2), time: '19:00' }),
       it({ kind: 'event', title: 'Weekend in Ghent', date: D(4), endDate: D(6), time: '10:00', personId: yoran, leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', personId: su }] }),
+      it({ title: 'Cavity wall insulation', categoryId: house, leads: [{ id: 'a', text: 'Prune the branches', amount: 0, unit: 'none', personId: yoran }] }),
       it({ title: 'Fix the bathroom tap', categoryId: house }),
       it({ title: 'Hang the hallway mirror', categoryId: house, personId: yoran }),
       it({ title: 'Prune the roses', date: D(5), categoryId: id(3) }), it({ title: 'Ask for a new library card', personId: su }), it({ title: 'Order dishwasher tablets', categoryId: house }),
@@ -55,8 +56,8 @@ try { const day = localStorage.getItem(KEY + '-day'); if (day && day < today()) 
 function apply(b: any) {
   if (b.action === 'save') {
     const item = cleanItem(b.item), old = data.items.find(i => i.id === item.id)
-    if (old?.date && item.date && old.repeat === 'none' && item.repeat === 'none')
-      data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith(old.date + '|') ? { ...d, key: item.date + d.key.slice(10) } : d))
+    if (old && old.date !== item.date && old.repeat === 'none' && item.repeat === 'none')
+      data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith((old.date ?? '') + '|') ? { ...d, key: (item.date ?? '') + d.key.slice((old.date ?? '').length) } : d))
     data.lists = data.lists.map(l => (l.itemId === item.id && l.leadId && !item.leads.some(x => x.id === l.leadId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l))
     data.items = data.items.some(i => i.id === item.id) ? data.items.map(i => (i.id === item.id ? item : i)) : [...data.items, item]
   } else if (b.action === 'delete') {

@@ -54,11 +54,11 @@ export const POST = (req: Request) => guarded(async () => {
         if (!r.rowCount) return no('Someone just removed that. The list is now up to date.', 409)
         // A list whose prior was removed stays, without a link.
         await q('update lists set item_id = null, lead_id = null, closed_key = null, closed_at = null where item_id = $1 and lead_id is not null and lead_id <> all($2::text[])', [i.id, i.leads.map(l => l.id)])
-        // Moving a one-time item to another day keeps the priors that were already ticked.
-        if (old?.date && i.date && old.date !== i.date && old.repeat === 'none' && i.repeat === 'none') {
-          await q(`update lists set closed_key = $3 || substr(closed_key, 11) where item_id = $1 and closed_key like $2 || '|%'`, [i.id, old.date, i.date])
+        // Giving a one-time item another date, or none, keeps the priors that were already ticked.
+        if (old && old.date !== i.date && old.repeat === 'none' && i.repeat === 'none') {
+          await q(`update lists set closed_key = $3 || substr(closed_key, length($2::text) + 1) where item_id = $1 and closed_key like $2 || '|%'`, [i.id, old.date ?? '', i.date ?? ''])
           await q(`with moved as (delete from done where item_id = $1 and key like $2 || '|%' returning key, at)
-            insert into done (item_id, key, at) select $1, $3 || substr(key, 11), at from moved on conflict do nothing`, [i.id, old.date, i.date])
+            insert into done (item_id, key, at) select $1, $3 || substr(key, length($2::text) + 1), at from moved on conflict do nothing`, [i.id, old.date ?? '', i.date ?? ''])
         }
       }
       break
@@ -69,7 +69,7 @@ export const POST = (req: Request) => guarded(async () => {
       break
     case 'tick': {
       const [d, lead] = String(b.key).split('|')
-      if (!isId(b.id) || !(b.key === '' || (isDate(d) && (lead === undefined || isLeadId(lead))))) throw new Invalid('Unknown item.')
+      if (!isId(b.id) || !(b.key === '' || (isDate(d) && lead === undefined) || ((d === '' || isDate(d)) && isLeadId(lead)))) throw new Invalid('Unknown item.')
       if (b.done) {
         const r = await q('insert into done (item_id, key) values ($1, $2) on conflict do nothing', [b.id, b.key])
         if (r.rowCount) await q('update lists set closed_key = $2, closed_at = clock_timestamp() where item_id = $1 and closed_at is null and ($3::text is null or lead_id = $3)', [b.id, b.key, lead ?? null])

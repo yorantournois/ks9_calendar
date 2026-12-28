@@ -10,8 +10,9 @@ export type Entry = {
   time: string | null
   key: string; tickable: boolean; done: boolean
 }
-/** The day, and for hours also the time, on which a prior is due. Clock time is kept across summer time changes. */
+/** The day, and for hours also the time, on which a prior is due. The day is '' for a prior without a date. Clock time is kept across summer time changes. */
 export function leadMoment(start: string, time: string | null, l: Pick<Lead, 'amount' | 'unit'>): { day: string; time: string | null } {
+  if (l.unit === 'none') return { day: '', time: null }
   if (l.unit === 'days' || !time) return { day: addDays(start, -(l.unit === 'days' ? l.amount : Math.floor(l.amount / 24))), time: null }
   const [h, m] = time.split(':')
   const hours = Number(h) - l.amount, shift = Math.floor(hours / 24)
@@ -46,9 +47,9 @@ export function starts(it: Item, from: string, to: string): string[] {
 export const doneSet = (done: Done[]) => new Set(done.map(d => d.itemId + '#' + d.key))
 
 const rank = (e: Entry) => (e.time ?? (e.lead ? '99:98' : e.item.kind === 'event' ? '' : '99:99'))
-const byMoment = (a: Entry, b: Entry) => a.day.localeCompare(b.day) || rank(a).localeCompare(rank(b)) || a.item.title.localeCompare(b.item.title)
+const byMoment = (a: Entry, b: Entry) => (a.day || '9999').localeCompare(b.day || '9999') || rank(a).localeCompare(rank(b)) || a.item.title.localeCompare(b.item.title)
 
-/** The priors of one occurrence, first one first. Ticking the parent to-do makes them all go away. */
+/** The priors of one occurrence, first one first and those without a date last. Ticking the parent to-do makes them all go away. */
 export function priors(item: Item, start: string, done: Set<string>): Entry[] {
   if (item.kind === 'todo' && done.has(`${item.id}#${start}`)) return []
   return item.leads.map((lead): Entry => {
@@ -106,8 +107,8 @@ export function currentTurn(item: Item, done: Set<string>, now: string): string 
 export type Line = { item: Item; start: string; priors: Entry[]; sort: string }
 export function line(item: Item, done: Set<string>, now: string): Line | null {
   const make = (start: string): Line => {
-    const open = start ? priors(item, start, done).filter(e => !e.done) : []
-    return { item, start, priors: open, sort: [start || '9999', ...open.map(e => e.day)].sort()[0] }
+    const open = priors(item, start, done).filter(e => !e.done)
+    return { item, start, priors: open, sort: [start || '9999', ...open.map(e => e.day || '9999')].sort()[0] }
   }
   if (item.kind === 'todo') {
     if (!item.date) return done.has(item.id + '#') ? null : make('')
@@ -119,7 +120,7 @@ export function line(item: Item, done: Set<string>, now: string): Line | null {
   const soon = item.repeat === 'none' ? '9999-12-31' : addDays(now, 14)
   for (const start of starts(item, now, item.repeat === 'none' ? '9999-12-31' : addDays(now, 400))) {
     const l = make(start)
-    if (l.priors.length) return l.priors[0].day <= soon ? l : null
+    if (l.priors.length) return (l.priors[0].day || start) <= soon ? l : null
   }
   return null
 }

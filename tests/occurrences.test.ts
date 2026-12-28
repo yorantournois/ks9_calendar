@@ -82,6 +82,7 @@ test('events show in the to-do list only for open priors, and yearly ones only w
 test('priors need a date and a sensible amount', () => {
   const id = '11111111-1111-4111-8111-111111111111'
   assert.throws(() => cleanItem({ id, title: 'x', leads: [prior()] }), /date/)
+  assert.equal(cleanItem({ id, title: 'x', leads: [prior({ unit: 'none', amount: 5 })] }).leads[0].amount, 0)
   assert.throws(() => cleanItem({ id, title: 'x', date: '2027-01-02', leads: [prior({ amount: 0 })] }), /1 to 365/)
   assert.equal(cleanItem({ id, title: 'x', date: '2027-01-02', leads: [prior()] }).leads.length, 1)
 })
@@ -97,4 +98,18 @@ test('events never get a category', () => {
   const id = '11111111-1111-4111-8111-111111111111'
   assert.equal(cleanItem({ id, kind: 'event', title: 'x', date: '2027-01-02', categoryId: id }).categoryId, null)
   assert.equal(cleanItem({ id, kind: 'todo', title: 'x', categoryId: id }).categoryId, id)
+})
+
+test('priors without a date stay with their parent and off the calendar', () => {
+  const loose = item({ leads: [prior({ unit: 'none', amount: 0 })] })
+  assert.deepEqual(line(loose, none, '2026-12-28')!.priors.map(e => [e.key, e.day]), [['|p', '']])
+  assert.equal(line(loose, new Set(['a#|p']), '2026-12-28')!.priors.length, 0)
+  assert.equal(line(loose, new Set(['a#']), '2026-12-28'), null)
+  const dated = item({ date: '2027-01-02', leads: [prior({ id: 'n', unit: 'none', amount: 0 }), prior({ id: 'q', amount: 1 })] })
+  assert.deepEqual(line(dated, none, '2026-12-28')!.priors.map(e => e.lead!.id), ['q', 'n'])
+  assert.equal(entriesBetween([dated], none, '2026-01-01', '2027-12-31').length, 2)
+  assert.equal(overdue([dated], none, '2027-01-02').length, 1)
+  const event = item({ kind: 'event', date: '2027-06-01', repeat: 'yearly', leads: [prior({ unit: 'none', amount: 0 })] })
+  assert.equal(line(event, none, '2026-12-28'), null)
+  assert.equal(line(event, none, '2027-05-25')!.priors.length, 1)
 })

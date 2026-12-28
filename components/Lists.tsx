@@ -31,7 +31,7 @@ function target(l: List, { data, done, now }: Pick<Base, 'data' | 'done' | 'now'
   const lead = item.leads.find(x => x.id === l.leadId)
   const start = l.closedKey !== null ? l.closedKey.split('|')[0] : listTurn(item, l.leadId, done, now)
   const at = start ? (lead ? leadMoment(start, item.time, lead) : { day: start, time: item.time }) : null
-  return { item, title: lead ? lead.text || `Get ready for ${item.title}` : item.title, at: at ? when(at.day, at.time) : '' }
+  return { item, title: lead ? lead.text || `Get ready for ${item.title}` : item.title, at: at?.day ? when(at.day, at.time) : '' }
 }
 
 export default function Lists(p: Base) {
@@ -106,7 +106,7 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
             <option value="">Nothing, just a list</option>
             {options.map(({ i, start }) => [
               <option key={i.id} value={`${i.id}|`}>{i.title}{start && ` (${when(start)})`}</option>,
-              ...i.leads.map(x => <option key={i.id + x.id} value={`${i.id}|${x.id}`}>{'\u00a0\u00a0\u00a0Prior: '}{x.text || 'Get ready'}{start && ` (${when(leadMoment(start, i.time, x).day)})`}</option>),
+              ...i.leads.map(x => <option key={i.id + x.id} value={`${i.id}|${x.id}`}>{'\u00a0\u00a0\u00a0Prior: '}{x.text || 'Get ready'}{start && x.unit !== 'none' && ` (${when(leadMoment(start, i.time, x).day)})`}</option>),
             ])}
           </select>
         </label>

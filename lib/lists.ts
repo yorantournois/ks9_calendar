@@ -24,7 +24,7 @@ export const openEntries = (l: List) => l.entries.filter(e => !e.checked && (l.c
 
 /** The turn a linked list is for: the first one that is still to be done. null when there is none, '' without a date. */
 export function listTurn(item: Item, leadId: string | null, done: Set<string>, now: string): string | null {
-  if (!item.date) return done.has(item.id + '#') ? null : ''
+  if (!item.date) return done.has(item.id + '#') || (leadId && done.has(`${item.id}#|${leadId}`)) ? null : ''
   const from = item.kind === 'todo' ? currentTurn(item, done, now) : now
   if (!from) return null
   const key = (s: string) => `${item.id}#${s}${leadId ? '|' + leadId : ''}`

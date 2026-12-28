@@ -1,9 +1,9 @@
 export type Repeat = 'none' | 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'yearly'
 /**
  * A "prior": a linked to-do that must happen some time before its parent, such as "Charge the car" 24 hours ahead.
- * Counted in hours it has a clock time; counted in days it is for the whole day. No personId means: same as the parent.
+ * 'none' has no date and only comes first. Counted in hours it has a clock time; counted in days it is for the whole day. No personId means: same as the parent.
  */
-export type Lead = { id: string; text: string; amount: number; unit: 'hours' | 'days'; personId: string | null }
+export type Lead = { id: string; text: string; amount: number; unit: 'hours' | 'days' | 'none'; personId: string | null }
 export type Item = {
   id: string
   kind: 'event' | 'todo'
@@ -21,7 +21,7 @@ export type Item = {
   skips: string[]
 }
 export type Tag = { id: string; name: string; color: string }
-/** key identifies what was ticked: '' (undated), 'DATE' or 'DATE|PRIOR' for a prior. */
+/** key identifies what was ticked: '' (undated), 'DATE' or 'DATE|PRIOR' for a prior ('|PRIOR' when the parent has no date). */
 /** The two people who live here. Fixed on purpose: there is no way to add others. */
 export const PEOPLE: Tag[] = [
   { id: '5e000000-0000-4000-8000-000000000001', name: 'Su', color: 'teal' },

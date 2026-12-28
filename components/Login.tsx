@@ -4,6 +4,7 @@ import { useState } from 'react'
 export default function Login() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [show, setShow] = useState(false)
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const password = new FormData(e.currentTarget).get('password')
@@ -21,7 +22,8 @@ export default function Login() {
       <h1>Come on in</h1>
       <form onSubmit={submit}>
         <label htmlFor="pw">Home password</label>
-        <input id="pw" name="password" type="password" autoComplete="current-password" required />
+        <input id="pw" name="password" type={show ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />
+        <button type="button" className="link show" aria-pressed={show} onClick={() => setShow(!show)}>{show ? 'Hide password' : 'Show password'}</button>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Opening…' : 'Open'}</button>
       </form>

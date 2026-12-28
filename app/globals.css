@@ -102,3 +102,4 @@ dialog::backdrop { background: rgb(20 33 61 / .55) }
 .login, .loading { min-height: 100dvh; max-width: 340px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 20px } .login form { width: 100%; display: grid; gap: 14px } .login label { font-weight: 600; margin-bottom: -10px }
 .toast { position: fixed; z-index: 3; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 80px); max-width: 420px; margin: 0 auto; padding: 12px 14px 10px; background: var(--ink); color: #fff; border-radius: 8px; font-weight: 600 } .toast[data-on=false] { visibility: hidden }
 @media (min-width: 700px) { dialog { margin: auto; border-radius: 16px } }
+.show { justify-self: start; margin: -10px 0 }

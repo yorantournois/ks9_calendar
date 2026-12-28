@@ -6,6 +6,8 @@ A shared calendar and to-do list for our home, made for phones. Next.js on Verce
 - **Calendar**: month view with the plan for each day
 - **To-do**: lists per category, with quick add and linked priors
 - **Completed** (from To-do): what was ticked in the past 7 days; after that, one-time to-dos are deleted. Past one-time events are deleted after a day
+- **Board**: to-dos in columns by status (open, in progress, blocked, scheduled, closed); drag to change
+- To-dos can have a deadline, with or without a start day
 - **Lists**: groceries and other lists, loose or linked to a to-do, event or prior; a linked list clears at the end of the day it is ticked
 - Events and to-dos can have priors: linked to-dos that must happen some hours or days before ("Charge the car", 24 hours before)
 
@@ -21,3 +23,7 @@ Changing `HOUSE_PASSWORD` and redeploying signs every phone out.
 ## Work on it
 
 Copy `.env.example` to `.env.local`, fill it in, then run `npm install` and `npm run dev`. Tests: `npm test`.
+
+## Versions
+
+The `v0` branch is the version of 28 December 2026. To go back to it, deploy that branch to production. The database of v1 only has extra columns, so v0 keeps working on it and nothing gets lost when returning to v1.

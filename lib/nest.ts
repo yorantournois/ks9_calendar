@@ -48,7 +48,7 @@ export function unnest(parent: Item, leadId: string, start: string, id: string):
     parent: { ...parent, leads: parent.leads.filter(l => l.id !== leadId) },
     todo: {
       id, kind: 'todo', title: lead.text || `Get ready for ${parent.title}`.slice(0, 200), notes: '', categoryId: parent.categoryId, personId: lead.personId ?? parent.personId,
-      date: day || null, endDate: null, time, endTime: null, repeat: 'none', leads: [], skips: [],
+      date: day || null, endDate: null, time, endTime: null, repeat: 'none', leads: [], skips: [], deadline: false, startDate: null, status: 'open',
     },
   }
 }

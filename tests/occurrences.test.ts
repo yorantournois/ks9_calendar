@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { addMonths, weekStart } from '../lib/dates.ts'
-import { currentTurn, entriesBetween, leadMoment, line, overdue, priors, starts, upcomingEvents } from '../lib/occurrences.ts'
+import { currentTurn, entriesBetween, leadMoment, line, overdue, priors, starts, upcomingDeadlines, upcomingEvents } from '../lib/occurrences.ts'
 import type { Item, Lead } from '../lib/types.ts'
 import { cleanItem } from '../lib/validate.ts'
 
-const item = (p: Partial<Item>): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], ...p })
+const item = (p: Partial<Item>): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], deadline: false, startDate: null, status: 'open', ...p })
 const none = new Set<string>()
 const prior = (p: Partial<Lead> = {}): Lead => ({ id: 'p', text: 'x', amount: 7, unit: 'days', personId: null, ...p })
 
@@ -118,4 +118,30 @@ test('upcoming events show each event once, with the one going on now', () => {
   const e = (id: string, p: Partial<Item>) => item({ id, title: id, kind: 'event', ...p })
   const list = upcomingEvents([e('past', { date: '2026-12-27' }), e('now', { date: '2026-12-26', endDate: '2026-12-29' }), e('weekly', { date: '2026-01-01', repeat: 'weekly' }), e('late', { date: '2027-06-01' }), item({ date: '2026-12-29' })], '2026-12-28')
   assert.deepEqual(list.map(x => [x.item.id, x.start]), [['now', '2026-12-26'], ['weekly', '2026-12-31'], ['late', '2027-06-01']])
+})
+
+test('a to-do with a deadline shows on its first and last day only', () => {
+  const t = item({ date: '2027-01-08', startDate: '2027-01-04', deadline: true })
+  const on = (i: Item, d = none) => entriesBetween([i], d, '2027-01-01', '2027-01-31').map(e => [e.day, e.role, e.done])
+  assert.deepEqual(on(t), [['2027-01-04', 'start', false], ['2027-01-08', 'deadline', false]])
+  assert.deepEqual(on(t, new Set(['a#2027-01-08'])).map(x => x[2]), [true, true])
+  assert.deepEqual(on(item({ date: '2027-01-08', deadline: true })), [['2027-01-08', 'deadline', false]])
+  assert.deepEqual(entriesBetween([t], none, '2027-01-04', '2027-01-04').length, 1)
+  assert.equal(overdue([t], none, '2027-01-06').length, 0, 'started is not late')
+  assert.equal(overdue([t], none, '2027-01-09').length, 1)
+})
+test('repeating deadlines keep their run-up, and only the next one is upcoming', () => {
+  const t = item({ date: '2027-01-08', startDate: '2027-01-04', deadline: true, repeat: 'monthly' })
+  assert.deepEqual(entriesBetween([t], none, '2027-02-01', '2027-02-28').map(e => e.day), ['2027-02-04', '2027-02-08'])
+  assert.deepEqual(upcomingDeadlines([t, item({ date: '2027-01-02' })], none, '2026-12-28').map(e => e.day), ['2027-01-08'])
+  assert.deepEqual(upcomingDeadlines([t], new Set(['a#2027-01-08']), '2026-12-28').map(e => e.day), ['2027-02-08'])
+})
+test('start, deadline and status are checked, and never apply to events', () => {
+  const id = '11111111-1111-4111-8111-111111111111', c = (p: object) => cleanItem({ id, title: 'x', ...p })
+  assert.throws(() => c({ date: '2027-01-08', startDate: '2027-01-09', deadline: true }), /before the deadline/)
+  assert.throws(() => c({ deadline: true }), /Pick a deadline/)
+  assert.deepEqual([c({ date: '2027-01-08', startDate: '2027-01-08', deadline: true }).startDate, c({ date: '2027-01-08', startDate: '2027-01-01' }).startDate], [null, null])
+  const e = c({ kind: 'event', date: '2027-01-08', startDate: '2027-01-01', deadline: true, status: 'blocked' })
+  assert.deepEqual([e.deadline, e.startDate, e.status], [false, null, 'open'])
+  assert.deepEqual([c({ status: 'blocked' }).status, c({ status: 'closed' }).status, c({}).status], ['blocked', 'open', 'open'])
 })

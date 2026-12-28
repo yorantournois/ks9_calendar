@@ -51,7 +51,7 @@ export default function Picker({ data, done, now, title, withPriors, without, cl
             <section key={g.id} className={`group c-${g.color}`}>
               <h3><i aria-hidden />{g.name}</h3>
               <ul>{list.map(({ item, start, open }) => <Fragment key={item.id}>
-                {row(item.id, item.title, start && relative(start, now) + (item.time ? ` ${item.time}` : ''), item.personId, g.color, false, { itemId: item.id, leadId: null, start })}
+                {row(item.id, item.title, start && (item.deadline ? 'Deadline ' : '') + relative(start, now) + (item.time ? ` ${item.time}` : ''), item.personId, g.color, false, { itemId: item.id, leadId: null, start })}
                 {open.map(e => row(e.id, nameOf(e), e.day && relative(e.day, now) + (e.time ? ` ${e.time}` : ''), e.lead!.personId ?? item.personId, g.id === EVENTS ? 'grey' : g.color, true, { itemId: item.id, leadId: e.lead!.id, start }))}
               </Fragment>)}</ul>
             </section>

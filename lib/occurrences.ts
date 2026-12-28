@@ -9,6 +9,8 @@ export type Entry = {
   start: string
   lead: Lead | null
   time: string | null
+  /** For a to-do with a deadline: whether this is its first or its last day. */
+  role?: 'start' | 'deadline'
   key: string; tickable: boolean; done: boolean
 }
 /** The day, and for hours also the time, on which a prior is due. The day is '' for a prior without a date. Clock time is kept across summer time changes. */
@@ -19,6 +21,9 @@ export function leadMoment(start: string, time: string | null, l: Pick<Lead, 'am
   const hours = Number(h) - l.amount, shift = Math.floor(hours / 24)
   return { day: addDays(start, shift), time: `${String(hours - shift * 24).padStart(2, '0')}:${m}` }
 }
+/** How many days before its deadline a to-do starts; 0 without a start. */
+export const runUp = (it: Item) => (it.deadline && it.date && it.startDate && it.startDate < it.date ? diffDays(it.startDate, it.date) : 0)
+
 /** How many days ahead to look to be sure of finding the next turn, also when some are skipped. */
 export function horizon(it: Item) { const r = parse(it.repeat); return 800 + (r ? 3 * period(r) : 0) }
 
@@ -47,14 +52,17 @@ export function entriesBetween(items: Item[], done: Set<string>, from: string, t
   const out: Entry[] = []
   for (const item of items) {
     if (!item.date) continue
+    const run = runUp(item)
     const span = item.endDate ? Math.max(0, diffDays(item.date, item.endDate)) : 0
-    const ahead = Math.max(0, ...item.leads.map(l => (l.unit === 'days' ? l.amount : Math.ceil(l.amount / 24))))
+    const ahead = Math.max(run, ...item.leads.map(l => (l.unit === 'days' ? l.amount : Math.ceil(l.amount / 24))))
     for (const start of starts(item, addDays(from, -span), addDays(to, ahead))) {
       for (let i = 0; i <= span; i++) {
         const day = addDays(start, i)
         if (day < from || day > to) continue
-        out.push({ id: `${item.id}#${start}#${i}`, item, day, start, lead: null, time: i ? null : item.time, key: start, tickable: item.kind === 'todo', done: done.has(`${item.id}#${start}`) })
+        out.push({ id: `${item.id}#${start}#${i}`, item, day, start, lead: null, time: i ? null : item.time, key: start, tickable: item.kind === 'todo', done: done.has(`${item.id}#${start}`), ...(item.deadline && { role: 'deadline' as const }) })
       }
+      const first = addDays(start, -run)
+      if (run && first >= from && first <= to) out.push({ id: `${item.id}#${start}#start`, item, day: first, start, lead: null, time: null, key: start, tickable: true, done: done.has(`${item.id}#${start}`), role: 'start' })
       out.push(...priors(item, start, done).filter(e => e.day >= from && e.day <= to))
     }
   }
@@ -73,7 +81,7 @@ export function overdue(items: Item[], done: Set<string>, now: string): Entry[] 
     const from = item.repeat === 'none' ? addDays(item.date, -366) : addDays(now, -horizon(item))
     if (from > yesterday) continue
     for (const e of entriesBetween([item], done, from, yesterday)) {
-      if (!e.tickable || (e.lead && e.start < now)) continue
+      if (!e.tickable || e.role === 'start' || (e.lead && e.start < now)) continue
       latest.set(item.id + (e.lead ? '|' + e.lead.id : ''), e)
     }
   }
@@ -118,4 +126,13 @@ export function upcomingEvents(items: Item[], now: string): { item: Item; start:
     const [start] = starts(item, addDays(now, -span), item.repeat === 'none' ? '9999-12-31' : addDays(now, horizon(item)))
     return start ? [{ item, start }] : []
   }).sort((a, b) => a.start.localeCompare(b.start) || (a.item.time ?? '').localeCompare(b.item.time ?? '') || a.item.title.localeCompare(b.item.title))
+}
+
+/** To-dos with a deadline after today, each once with its next open turn, soonest first. */
+export function upcomingDeadlines(items: Item[], done: Set<string>, now: string): Entry[] {
+  return items.flatMap(item => {
+    if (item.kind !== 'todo' || !item.deadline || !item.date) return []
+    const start = currentTurn(item, done, now)
+    return start && start > now ? [{ id: item.id, item, day: start, start, lead: null, time: item.time, key: start, tickable: true, done: false, role: 'deadline' as const }] : []
+  }).sort(byMoment)
 }

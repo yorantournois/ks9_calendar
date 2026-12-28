@@ -55,6 +55,10 @@ async function setup(pool: pg.Pool) {
     // Once: lists can be checklists.
     const v5 = await c.query(`insert into meta values ('checklists') on conflict do nothing`)
     if (v5.rowCount) await c.query(`alter table lists add column if not exists kind text not null default 'list'`)
+    // Once: start, deadline and status for to-dos. Only added columns, so the previous version (v0) keeps working on this database.
+    const v6 = await c.query(`insert into meta values ('v1') on conflict do nothing`)
+    if (v6.rowCount) await c.query(`alter table items add column if not exists start_date text,
+      add column if not exists deadline boolean not null default false, add column if not exists status text not null default 'open'`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }

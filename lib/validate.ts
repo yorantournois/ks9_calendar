@@ -1,6 +1,6 @@
 import { addDays, diffDays, isDate } from './dates.ts'
 import { tidy } from './repeat.ts'
-import type { Item, Lead, ListKind, Tag } from './types.ts'
+import { STATUSES, type Item, type Lead, type ListKind, type Tag } from './types.ts'
 
 /** Colours for to-do categories. Red is left out: it always means an event. Teal and orange are Su and Yoran. */
 export const COLORS = ['blue', 'green', 'purple', 'lime', 'pink', 'sand']
@@ -37,12 +37,17 @@ export function cleanItem(v: any): Item {
       throw new Invalid(unit === 'hours' ? 'A prior can be 1 to 720 hours before.' : 'A prior can be 1 to 365 days before.')
     leads.set(l.id, { id: l.id, text: text(l.text, 200), amount: unit === 'none' ? 0 : l.amount, unit, personId: isId(l.personId) ? l.personId : null })
   }
+  const deadline = !event && !!date && v.deadline === true
+  const shifted = deadline && isDate(v.startDate) ? addDays(v.startDate, diffDays(picked!, date!)) : null
+  if (shifted && shifted > date!) throw new Invalid('The start must be before the deadline.')
+  if (!event && v.deadline === true && !date) throw new Invalid('Pick a deadline first.')
   return {
     id: v.id, kind, title, notes: text(v.notes, 4000),
     categoryId: !event && isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,
     date, endDate, time, endTime,
     repeat: pattern?.repeat ?? 'none',
     leads: [...leads.values()],
+    deadline, startDate: shifted === date ? null : shifted, status: event ? 'open' : STATUSES.find(s => s.id === v.status)?.id ?? 'open',
     skips: Array.isArray(v.skips) ? v.skips.filter(isDate).slice(-500) : [],
   }
 }

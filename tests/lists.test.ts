@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { endOfDay, listTurn, tickLists } from '../lib/lists.ts'
 import type { Item, List } from '../lib/types.ts'
 
-const item = (p: Partial<Item> = {}): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', categoryId: null, personId: null, date: '2027-01-02', endDate: null, time: null, endTime: null, repeat: 'weekly', leads: [{ id: 'p', text: '', amount: 2, unit: 'days', personId: null }], skips: [], ...p })
+const item = (p: Partial<Item> = {}): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', categoryId: null, personId: null, date: '2027-01-02', endDate: null, time: null, endTime: null, repeat: 'weekly', leads: [{ id: 'p', text: '', amount: 2, unit: 'days', personId: null }], skips: [], deadline: false, startDate: null, status: 'open', ...p })
 const list = (p: Partial<List> = {}): List => ({ id: 'l', name: 'Groceries', kind: 'list', itemId: 'a', leadId: 'p', closedKey: null, entries: [{ id: 'e', text: 'Eggs', checked: false, late: false }], ...p })
 
 test('ticking closes the right lists and unticking opens them', () => {

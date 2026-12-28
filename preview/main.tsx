@@ -23,7 +23,7 @@ function sample(): Data {
   const house = id(1), [su, yoran] = PEOPLE.map(p => p.id)
   let n = 100
   const thisWeek = addDays(weekStart(today()), 5), saturday = thisWeek > D(2) ? thisWeek : addDays(thisWeek, 7)
-  const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], ...p })
+  const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], deadline: false, startDate: null, status: 'open', ...p })
   return {
     categories: [{ id: house, name: 'House', color: 'blue' }, { id: id(3), name: 'Garden', color: 'green' }],
     people: PEOPLE,
@@ -39,6 +39,9 @@ function sample(): Data {
       it({ kind: 'event', title: 'Weekend in Ghent', date: D(4), endDate: D(6), time: '10:00', personId: yoran, leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', personId: su }] }),
       it({ title: 'Change the water filter', date: D(1), repeat: 'every:6:weeks', categoryId: house }),
       it({ title: 'Cavity wall insulation', categoryId: house, leads: [{ id: 'a', text: 'Prune the branches', amount: 0, unit: 'none', personId: yoran }] }),
+      it({ title: 'Do the tax return', startDate: D(2), date: D(12), deadline: true, personId: yoran, categoryId: house }),
+      it({ title: 'Pay the gym invoice', date: D(5), deadline: true, personId: su, status: 'progress' }),
+      it({ title: 'Paint the guest room', categoryId: house, status: 'blocked', leads: [{ id: 'a', text: 'Choose a colour', amount: 0, unit: 'none', personId: su }] }),
       it({ title: 'Fix the bathroom tap', categoryId: house }),
       it({ title: 'Hang the hallway mirror', categoryId: house, personId: yoran }),
       it({ title: 'Prune the roses', date: D(5), categoryId: id(3) }), it({ title: 'Ask for a new library card', personId: su }), it({ title: 'Order dishwasher tablets', categoryId: house }),
@@ -49,7 +52,7 @@ function sample(): Data {
 function upgrade(d: Data): Data {
   const categories = d.categories.filter(c => c.id !== id(2)).map(c => (COLORS.includes(c.color) ? c : { ...c, color: 'purple' }))
   const lists = d.lists ?? sampleLists(d.items.some(i => i.id === GROCERIES && i.leads.some(l => l.id === 'a')))
-  return { ...d, lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
+  return { ...d, lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open' })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
 }
 let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }
@@ -84,7 +87,10 @@ function apply(b: any) {
     data.items = data.items.filter(i => i.id !== b.id)
     data.done = data.done.filter(d => d.itemId !== b.id)
     data.lists = data.lists.map(l => (l.itemId === b.id ? { ...l, itemId: null, leadId: null } : l))
+  } else if (b.action === 'status') {
+    data.items = data.items.map(i => (i.id === b.id ? { ...i, status: b.status } : i))
   } else if (b.action === 'tick') {
+    if (b.done && !String(b.key).includes('|')) data.items = data.items.map(i => (i.id === b.id && i.repeat !== 'none' ? { ...i, status: 'open' } : i))
     data.done = data.done.filter(d => !(d.itemId === b.id && d.key === b.key))
     data.lists = tickLists(data.lists, b.id, b.key, b.done)
     if (b.done) data.done.unshift({ itemId: b.id, key: b.key, at: new Date().toISOString() })

@@ -1,22 +1,24 @@
 'use client'
 import { useState } from 'react'
-import type { Data, Item } from '../lib/types.ts'
+import { STATUSES, type Data, type Item } from '../lib/types.ts'
 
 /** cats holds category ids, EVENTS, or '' for to-dos without a category. Choosing nothing shows everything. */
 export type Filter = {
   cats: string[]; who: string; when: '' | 'dated' | 'loose'
-  /** Home only: whose items to leave out ('' for unassigned), and whether repeating to-dos show only on their day. */
+  /** Statuses of to-dos to show; none means all. Events have no status and are not affected. */
+  statuses: string[]
+  /** Home (and for repeats the board) only: whose items to leave out ('' for unassigned), and whether repeating to-dos show only on their day. */
   hide: string[]; repeatToday: boolean
 }
 export const EVENTS = 'events'
-export const noFilter: Filter = { cats: [], who: '', when: '', hide: [], repeatToday: false }
+export const noFilter: Filter = { cats: [], who: '', when: '', statuses: [], hide: [], repeatToday: false }
 
 /** The Home filter is kept on the phone itself, so Su and Yoran can each have their own. */
 const KEY = 'ks9-home-filter'
 export function loadHomeFilter(): Filter {
   try {
     const f = JSON.parse(localStorage.getItem(KEY)!), strings = (v: unknown) => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : [])
-    return { ...noFilter, cats: strings(f.cats), hide: strings(f.hide), when: ['dated', 'loose'].includes(f.when) ? f.when : '', repeatToday: f.repeatToday === true }
+    return { ...noFilter, cats: strings(f.cats), statuses: strings(f.statuses).filter(x => STATUSES.some(s => s.id === x)), hide: strings(f.hide), when: ['dated', 'loose'].includes(f.when) ? f.when : '', repeatToday: f.repeatToday === true }
   } catch { return noFilter }
 }
 export function saveHomeFilter(f: Filter) { try { localStorage.setItem(KEY, JSON.stringify(f)) } catch {} }
@@ -25,28 +27,31 @@ export const groupOf = (i: Item) => (i.kind === 'event' ? EVENTS : i.categoryId 
 export const chosen = (f: Filter, data: Data) => f.cats.filter(c => !c || c === EVENTS || data.categories.some(x => x.id === c))
 export function passes(f: Filter, item: Item, data: Data) {
   const on = chosen(f, data)
-  return (!on.length || on.includes(groupOf(item))) && (!f.when || (f.when === 'dated') === !!item.date)
+  return (!on.length || on.includes(groupOf(item))) && (!f.when || (f.when === 'dated') === !!item.date) && (!f.statuses.length || item.kind === 'event' || f.statuses.includes(item.status))
 }
 
-type Props = { data: Data; filter: Filter; set: (f: Filter) => void; on: 'home' | 'calendar' | 'todo' | 'pick'; onCategories?: () => void }
+type Props = { data: Data; filter: Filter; set: (f: Filter) => void; on: 'home' | 'calendar' | 'todo' | 'pick' | 'board' | 'done'; onCategories?: () => void }
 
 /** The Filter button with its panel. While closed, it still shows what is being filtered. */
 export default function useFilters({ data, filter, set, on, onCategories }: Props) {
   const [open, setOpen] = useState(false)
   const cats = chosen(filter, data)
-  const calendar = on === 'calendar', home = on === 'home'
+  const calendar = on === 'calendar', home = on === 'home', board = on === 'board'
+  const withStatus = home || calendar || on === 'todo', withRepeat = home || board
   const options = [
-    { id: EVENTS, name: on === 'todo' ? 'For events' : 'Events', color: 'red' }, ...data.categories,
+    ...(board ? [] : [{ id: EVENTS, name: on === 'todo' || on === 'done' ? 'For events' : 'Events', color: 'red' }]), ...data.categories,
     ...(!calendar && data.items.some(i => i.kind === 'todo' && !i.categoryId) ? [{ id: '', name: 'No category', color: 'grey' }] : []),
   ]
   const flip = (id: string) => set({ ...filter, cats: cats.includes(id) ? cats.filter(x => x !== id) : [...cats, id] })
+  const flipStatus = (id: string) => set({ ...filter, statuses: filter.statuses.includes(id) ? filter.statuses.filter(x => x !== id) : [...filter.statuses, id] })
   const hide = (id: string) => set({ ...filter, hide: filter.hide.includes(id) ? filter.hide.filter(x => x !== id) : [...filter.hide, id] })
   const people = [...data.people, { id: '', name: 'Unassigned', color: 'grey' }]
   const active = [
     ...(home ? people.filter(p => filter.hide.includes(p.id)).map(p => ({ key: 'h' + p.id, label: `Without ${p.name}`, off: () => hide(p.id) })) : []),
-    ...(home && filter.repeatToday ? [{ key: 'repeat', label: 'Repeats today only', off: () => set({ ...filter, repeatToday: false }) }] : []),
+    ...(withRepeat && filter.repeatToday ? [{ key: 'repeat', label: 'Repeats today only', off: () => set({ ...filter, repeatToday: false }) }] : []),
     ...(calendar && filter.who ? [{ key: 'who', label: data.people.find(p => p.id === filter.who)?.name, off: () => set({ ...filter, who: '' }) }] : []),
-    ...(filter.when ? [{ key: 'when', label: filter.when === 'dated' ? 'Scheduled' : 'Not scheduled', off: () => set({ ...filter, when: '' }) }] : []),
+    ...(filter.when ? [{ key: 'when', label: filter.when === 'dated' ? 'With a date' : 'No date', off: () => set({ ...filter, when: '' }) }] : []),
+    ...(withStatus ? STATUSES.filter(s => filter.statuses.includes(s.id)).map(s => ({ key: 's' + s.id, label: s.name, off: () => flipStatus(s.id) })) : []),
     ...options.filter(o => cats.includes(o.id)).map(o => ({ key: 'c' + o.id, label: o.name, off: () => flip(o.id) })),
   ]
   const button = (
@@ -57,15 +62,20 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
   const panel = open ? (
     <div className="filters">
       {calendar && <Switch label="Person" value={filter.who} options={[['', 'All'], ...data.people.map(p => [p.id, p.name] as [string, string])]} onPick={who => set({ ...filter, who })} />}
-      {!calendar && <Switch label="Planning" value={filter.when} options={[['', 'All'], ['dated', 'Scheduled'], ['loose', 'Not scheduled']]} onPick={when => set({ ...filter, when: when as Filter['when'] })} />}
+      {!calendar && <Switch label="Planning" value={filter.when} options={[['', 'All'], ['dated', 'With a date'], ['loose', 'No date']]} onPick={when => set({ ...filter, when: when as Filter['when'] })} />}
       {home && <>
         <h3>Hide</h3>
         <div className="chips" role="group" aria-label="Hide items of">
           {people.map(p => <button key={p.id} className={`chip c-${p.color}`} aria-pressed={filter.hide.includes(p.id)} onClick={() => hide(p.id)}><i aria-hidden />{p.id ? `${p.name}'s` : p.name}</button>)}
           <button className="chip" aria-pressed={filter.repeatToday} onClick={() => set({ ...filter, repeatToday: !filter.repeatToday })}>Repeating to-dos after today</button>
         </div>
-        <h3>Show only</h3>
       </>}
+      {board && <div className="chips"><button className="chip" aria-pressed={filter.repeatToday} onClick={() => set({ ...filter, repeatToday: !filter.repeatToday })}>Hide repeating to-dos after today</button></div>}
+      {withStatus && <>
+        <h3>{home ? 'Show only to-dos that are' : 'Status'}</h3>
+        <div className="chips" role="group" aria-label="Status">{STATUSES.map(s => <button key={s.id} className="chip" aria-pressed={filter.statuses.includes(s.id)} onClick={() => flipStatus(s.id)}>{s.name}</button>)}</div>
+      </>}
+      {(withStatus || board) && <h3>{home ? 'Show only' : calendar ? 'Events and categories' : 'Categories'}</h3>}
       <div className="chips" role="group" aria-label={calendar ? 'Events and to-do categories' : 'Categories'}>
         {options.map(o => <button key={o.id} className={`chip c-${o.color}`} aria-pressed={cats.includes(o.id)} onClick={() => flip(o.id)}><i aria-hidden />{o.name}</button>)}
       </div>

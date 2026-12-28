@@ -5,6 +5,11 @@ export type Repeat = string
  * 'none' has no date and only comes first. Counted in hours it has a clock time; counted in days it is for the whole day. No personId means: same as the parent.
  */
 export type Lead = { id: string; text: string; amount: number; unit: 'hours' | 'days' | 'none'; personId: string | null }
+/** Where an open to-do stands. Closed is not one of these: that is simply being ticked. Events do not use it. */
+export type Status = 'open' | 'progress' | 'blocked' | 'scheduled'
+export const STATUSES: { id: Status; name: string }[] = [
+  { id: 'open', name: 'Open' }, { id: 'progress', name: 'In progress' }, { id: 'blocked', name: 'Blocked' }, { id: 'scheduled', name: 'Scheduled' },
+]
 export type Item = {
   id: string
   kind: 'event' | 'todo'
@@ -13,6 +18,7 @@ export type Item = {
   /** Only to-dos have a category. */
   categoryId: string | null
   personId: string | null
+  /** The day of an event or to-do. When `deadline` is set, the day it must be finished. */
   date: string | null
   endDate: string | null
   time: string | null
@@ -20,6 +26,10 @@ export type Item = {
   repeat: Repeat
   leads: Lead[]
   skips: string[]
+  /** To-dos only: the date is a deadline, with possibly a day to start before it. */
+  deadline: boolean
+  startDate: string | null
+  status: Status
 }
 export type Tag = { id: string; name: string; color: string }
 /** key identifies what was ticked: '' (undated), 'DATE' or 'DATE|PRIOR' for a prior ('|PRIOR' when the parent has no date). */

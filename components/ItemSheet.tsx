@@ -4,9 +4,10 @@ import { addDays, fmt, today, weekday } from '../lib/dates.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
-import type { Data, Item, Lead, Repeat, Tag } from '../lib/types.ts'
+import { STATUSES, type Data, type Item, type Lead, type Repeat, type Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
+import { Switch } from './Filters.tsx'
 import { LinkedLists } from './Lists.tsx'
 import Picker from './Picker.tsx'
 import Sheet from './Sheet.tsx'
@@ -21,7 +22,7 @@ export function newId() {
   return [...b].map(x => x.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
 }
 export const blank = (kind: Item['kind'], date: string | null): Item => ({
-  id: newId(), kind, title: '', notes: '', categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [],
+  id: newId(), kind, title: '', notes: '', categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], deadline: false, startDate: null, status: 'open',
 })
 /** Priors that events often need, one tap away. */
 const SUGGESTED: Pick<Lead, 'text' | 'amount' | 'unit'>[] = [{ text: 'Plan dogsitter', amount: 14, unit: 'days' }]
@@ -39,6 +40,10 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
   const [newCat, setNewCat] = useState<string | null>(null)
   /** What this to-do moves under when saved: the item and which turn of it. */
   const [into, setInto] = useState<{ id: string; start: string } | null>(null)
+  // Closed is the tick of this turn. It is set apart from the status, so that reopening gives the old status back.
+  const turn = (i: Item) => (i.repeat === 'none' || !i.date ? i.date ?? '' : draft.start ?? i.date)
+  const [closed, setClosed] = useState(!draft.isNew && lists.done.has(`${draft.item.id}#${turn(draft.item)}`))
+  const mode = it.deadline ? 'range' : it.date ? 'day' : 'any'
   const [picking, setPicking] = useState(false)
   const event = it.kind === 'event'
   const now = today()
@@ -76,16 +81,20 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
     if (busy) return
     if (!it.title.trim()) return setError('Give it a name first.')
     if (event && !it.date) return setError('Pick a date for this event.')
+    if (it.deadline && !it.date) return setError('Pick a deadline first.')
+    if (it.deadline && it.startDate && it.startDate > it.date!) return setError('The start must be before the deadline.')
     // Someone who types a new category and goes straight to Save means to use it.
     const categoryId = newCat?.trim() ? await addCategory() : it.categoryId
     if (newCat?.trim() && !categoryId) return
     // Without a date there is nothing to count back from, as the form already shows.
     const leads = it.date ? it.leads : it.leads.map(l => ({ ...l, amount: 0, unit: 'none' as const }))
     const body = { action: 'save', item: { ...it, categoryId, leads }, isNew: draft.isNew }
-    if (!target) return run(body)
+    const key = turn(body.item), tick = !event && !draft.isNew && closed !== lists.done.has(`${it.id}#${key}`)
+    if (!target && !tick) return run(body)
     setBusy(true)
     const failed = await send(body)
-    if (failed) { setError(failed); setBusy(false) } else run({ action: 'nest', id: it.id, parentId: target.i.id, start: target.start })
+    if (failed) { setError(failed); setBusy(false) } else if (tick) run({ action: 'tick', id: it.id, key, done: closed })
+    else if (target) run({ action: 'nest', id: it.id, parentId: target.i.id, start: target.start })
   }
   const setLead = (id: string, p: Partial<Lead>) => set({ leads: it.leads.map(l => (l.id === id ? { ...l, ...p } : l)) })
   const addLead = () => set({ leads: [...it.leads, { id: newId().slice(0, 8), text: '', personId: null, ...(!it.date ? { amount: 0, unit: 'none' } : it.time ? { amount: 24, unit: 'hours' } : { amount: 1, unit: 'days' }) } as Lead] })
@@ -94,19 +103,25 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
     <Sheet title={`${draft.isNew ? 'New' : 'Edit'} ${event ? 'event' : 'to-do'}`} close={close}>
       <form onSubmit={save} noValidate>
         {draft.isNew && !draft.fixed && <div className="switch" role="group" aria-label="What do you want to add?">
-          <button type="button" aria-pressed={event} onClick={() => { set({ kind: 'event', date: it.date ?? now, categoryId: null }); setNewCat(null) }}>Event</button>
+          <button type="button" aria-pressed={event} onClick={() => { set({ kind: 'event', date: it.date ?? now, categoryId: null, deadline: false, startDate: null, status: 'open' }); setNewCat(null) }}>Event</button>
           <button type="button" aria-pressed={!event} onClick={() => set({ kind: 'todo', endDate: null, endTime: null })}>To-do</button>
         </div>}
         <input className="name" data-focus={draft.isNew || undefined} value={it.title} maxLength={200} onChange={e => set({ title: e.target.value })} placeholder={event ? 'What is happening?' : 'What needs doing?'} aria-label="Name" />
-        <div className="chips" role="group" aria-label="Date">
-          {!event && <Chip on={!it.date} onClick={() => set({ date: null, time: null, repeat: 'none' })}>Any time</Chip>}
+        {!event && <Switch label="When" value={mode} options={[['any', 'Any time'], ['day', 'One day'], ['range', 'Deadline']]} onPick={m => set(
+          m === 'any' ? { date: null, time: null, repeat: 'none', deadline: false, startDate: null } : m === 'day' ? { date: it.date ?? now, deadline: false, startDate: null } : { deadline: true })} />}
+        {mode === 'range' && <div className="pair">
+          <label>Start, if you like<input type="date" max={it.date ?? undefined} value={it.startDate ?? ''} onChange={e => set({ startDate: e.target.value || null })} /></label>
+          <label>Deadline<input type="date" min={it.startDate ?? undefined} value={it.date ?? ''} onChange={e => set({ date: e.target.value || null })} /></label>
+        </div>}
+        {mode === 'range' && it.date && <div className="pair"><label>Deadline time<input type="time" value={it.time ?? ''} onChange={e => set({ time: e.target.value || null })} /></label></div>}
+        {(event || mode === 'day') && <><div className="chips" role="group" aria-label="Date">
           <Chip on={it.date === now} onClick={() => set({ date: now, endDate: null })}>Today</Chip>
           <Chip on={it.date === addDays(now, 1)} onClick={() => set({ date: addDays(now, 1), endDate: null })}>Tomorrow</Chip>
         </div>
         <div className="pair">
           <label>Date<input type="date" value={it.date ?? ''} onChange={e => { const d = e.target.value || null; set({ date: d, endDate: d && it.endDate && it.endDate > d ? it.endDate : null }) }} /></label>
           {it.date && <label>Time<input type="time" value={it.time ?? ''} onChange={e => set({ time: e.target.value || null, endTime: e.target.value ? it.endTime : null })} /></label>}
-        </div>
+        </div></>}
         {event && it.date && <div className="pair">
           <label>Last day<input type="date" min={it.date} value={it.endDate ?? it.date} onChange={e => set({ endDate: e.target.value > it.date! ? e.target.value : null })} /></label>
           {it.time && <label>Ends at<input type="time" value={it.endTime ?? ''} onChange={e => set({ endTime: e.target.value || null })} /></label>}
@@ -119,6 +134,10 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
           </div>}
         </Pick>}
         <Pick label="For" tags={data.people} value={it.personId} none="Unassigned" onPick={personId => set({ personId })} />
+        {!event && <fieldset><legend>Status</legend><div className="chips">
+          {STATUSES.map(s => <Chip key={s.id} on={!closed && it.status === s.id} onClick={() => { set({ status: s.id }); setClosed(false) }}>{s.name}</Chip>)}
+          {!draft.isNew && <Chip on={closed} onClick={() => setClosed(true)}>Closed</Chip>}
+        </div></fieldset>}
         {it.date && <div className="repeat">
           <label>Repeat<select value={it.repeat.startsWith('every:') ? 'custom' : it.repeat} onChange={e => set({ repeat: e.target.value === 'custom' ? 'every:6:weeks' : e.target.value })}>
             {REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}<option value="custom">Custom…</option>

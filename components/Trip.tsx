@@ -88,12 +88,18 @@ const Who = ({ trip, data, plan }: Pick<RowProps, 'trip' | 'data' | 'plan'>) => 
   const p = plan.personId && planFor(trip, plan) !== trip.personId ? data.people.find(x => x.id === plan.personId) : null
   return p ? <span className={`who c-${p.color}`}>{p.name}</span> : null
 }
-/** Where you sleep that night; the first one has the location too. */
+/** Says what is behind a line in the timeline, so it is clear that there is more. */
+function Inside({ plan: p }: { plan: Plan }) {
+  const names = p.extras.map(x => x.label || (x.file ? 'Ticket' : 'Note')), l = p.leg
+  const more = [...names, ...(l && (l.spot || l.seat || l.terminal) ? [l.by === 'flight' ? 'gate and seat' : 'seat'] : [])]
+  return <span className="inside">{more.length ? `Show ${more.slice(0, 3).join(', ').replace(/^./, c => c.toLowerCase())}` : 'Show details'}<svg viewBox="0 0 24 24" aria-hidden><path d="m9.500 5 7 7-7 7" /></svg></span>
+}
+/** Where you sleep that night. */
 function Night({ plan: p, day, open, trip, data }: RowProps & { day: string }) {
   const n = diffDays(p.date, day) + 1, first = n === 1, where = place(p.place)
   return <div className="night"><Icon kind="stay" />
-    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span><span className="sub">Night {n} of {nightsOf(p)}{first && p.time && `, check in from ${p.time}`}</span></button>
-      {first && where && <a className="where" href={where.url} target="_blank" rel="noreferrer"><Pin /><span>{where.label || 'Open in Google Maps'}</span></a>}</div>
+    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span><span className="sub">Night {n} of {nightsOf(p)}{first && p.time && `, check in from ${p.time}`}</span><Inside plan={p} /></button>
+      {where && <a className="where" href={where.url} target="_blank" rel="noreferrer"><Pin /><span>{where.label || 'Open in Google Maps'}</span></a>}</div>
     <Who trip={trip} data={data} plan={p} /></div>
 }
 const cityAt = (leg: Leg, end: 'from' | 'to') => (leg.by === 'flight' ? AIRPORTS[leg[end]]?.city ?? '' : '')
@@ -121,7 +127,7 @@ function PlanRow({ trip, data, at, plans, plan: p, open, dated }: RowProps & { d
   const bits = p.kind === 'stay' ? [`${short(p.date)} to ${p.endDate ? short(p.endDate) : ''}, ${nights} night${nights > 1 ? 's' : ''}`, [p.time && `in from ${p.time}`, p.endTime && `out by ${p.endTime}`].filter(Boolean).join(', ')] : leg ? [[dated && short(p.date), leg.number].filter(Boolean).join(', ')] : [dated && short(p.date), route(p)]
   return <><li className="row plan" data-past={endsAt(p) < at}>
     <Icon kind={p.kind} by={p.leg?.by} />
-    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span>{bits.filter(Boolean).map(b => <span key={String(b)} className="sub">{b}</span>)}{leg && <LegLine plan={p} />}{leg && dated && <Facts plan={p} />}</button>
+    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span>{bits.filter(Boolean).map(b => <span key={String(b)} className="sub">{b}</span>)}{leg && <LegLine plan={p} />}{leg && dated && <Facts plan={p} />}<Inside plan={p} /></button>
       {dated && [where, to].map((w, i) => w && <a key={i} className="where" href={w.url} target="_blank" rel="noreferrer"><Pin /><span>{w.label || 'Open in Google Maps'}</span></a>)}
       {dated && p.extras.length > 0 && <DetailsButton item={p} show={() => open(p)} />}</div>
     <Who trip={trip} data={data} plan={p} />

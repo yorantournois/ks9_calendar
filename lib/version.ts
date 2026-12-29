@@ -4,7 +4,7 @@
  * only goes up (and the last one back to 0) when Yoran calls it a new version; that one also gets its own branch.
  */
 export const VERSIONS: { v: string; at: string; added: string[] }[] = [
-  { v: '3.0', at: '2026-12-29T20:13', added: ['Trips, with a tab of their own: a timeline, with all the tickets behind each line', 'Travel, stays and activities, each with their own time zone and person', 'Other: papers for the whole trip, like the insurance', 'Before you go: priors of a trip, on top of its timeline', 'A prior can be a deadline, so you see it coming well before', 'The bar at the bottom scrolls sideways'] },
+  { v: '3.0', at: '2026-12-29T20:14', added: ['Trips, with a tab of their own: a timeline, with all the tickets behind each line', 'Travel, stays and activities, each with their own time zone and person', 'Other: papers for the whole trip, like the insurance', 'Before you go: priors of a trip, on top of its timeline', 'A prior can be a deadline, so you see it coming well before', 'The bar at the bottom scrolls sideways'] },
   { v: '2.8', at: '2026-12-29T20:13', added: ['Holiday is now called Trip', 'The Paste link button is gone, as it did not work on phones; paste a link into the location itself'] },
   { v: '2.7', at: '2026-12-29T17:50', added: ['Skip one time of something that repeats, from that to-do or event itself', 'Repeats go on forever, or until a date you choose'] },
   { v: '2.6', at: '2026-12-29T17:06', added: ['Tap the version number to see what was added, per version'] },

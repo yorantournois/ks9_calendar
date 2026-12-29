@@ -47,7 +47,7 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
   const withStatus = home || calendar || on === 'todo', withRepeat = home || board
   const options = [
     ...(board ? [] : [{ id: EVENTS, name: on === 'todo' || on === 'done' ? 'For events' : calendar || home ? 'All events' : 'Events', color: 'red' },
-      ...(calendar || home ? [{ id: 'birthday', name: 'Birthdays', color: 'red' }, { id: 'holiday', name: 'Holidays', color: 'red' }] : []),
+      ...(calendar || home ? [{ id: 'birthday', name: 'Birthdays', color: 'red' }, { id: 'holiday', name: 'Trips', color: 'red' }] : []),
       ...(data.items.some(i => i.synced) ? [{ id: EXTERNAL, name: on === 'todo' || on === 'done' ? 'For external events' : 'External events', color: 'white' }] : [])]), ...data.categories,
     ...(!calendar && data.items.some(i => i.kind === 'todo' && !i.categoryId) ? [{ id: '', name: 'No category', color: 'grey' }] : []),
   ]

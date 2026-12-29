@@ -1,4 +1,4 @@
-import type { EventType, Status } from '../lib/types.ts'
+import { TYPE_NAMES, type EventType, type Status } from '../lib/types.ts'
 
 /** Open: empty circle. In progress: half full. Blocked: no-entry circle. Scheduled: calendar. Closed: tick. */
 const SHAPES: Record<Status | 'closed', React.ReactNode> = {
@@ -19,9 +19,9 @@ const TYPES: Record<EventType, React.ReactNode> = {
   birthday: <path d="M4 20h16v-8H4zM4 15.500c2.700 2 5.300 2 8 0s5.300-2 8 0M12 12V8.500M12 5.500V4" />,
   holiday: <path d="M4 8h16v11H4zM9 8V5h6v3M9 8v11M15 8v11" />,
 }
-/** In front of the name of a birthday (a cake) or a holiday (a suitcase). */
+/** In front of the name of a birthday (a cake) or a trip (a suitcase). */
 export function TypeIcon({ type }: { type: EventType }) {
-  return <><svg className="sicon typeicon" viewBox="0 0 24 24" aria-hidden>{TYPES[type]}</svg><span className="vh">{type}: </span></>
+  return <><svg className="sicon typeicon" viewBox="0 0 24 24" aria-hidden>{TYPES[type]}</svg><span className="vh">{TYPE_NAMES[type]}: </span></>
 }
 /** In front of the name of a bundle: a box. */
 export const BundleIcon = () => <><svg className="sicon typeicon" viewBox="0 0 24 24" aria-hidden><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8" /></svg><span className="vh">bundle: </span></>

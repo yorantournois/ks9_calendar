@@ -13,7 +13,7 @@ A shared calendar and to-do list for our home, made for phones. Next.js on Verce
 - **Details**: booking numbers, codes, photos and PDFs on a to-do or event, and favourite **places** (in the Lists tab) to pick as a location
 - **Bundles**: to-dos grouped as one task, ticked together or one by one
 - Words per category (Edit categories) that pick the category of a new to-do
-- Events can be a **birthday** (every year, with a separate event for the celebration) or a **holiday**
+- Events can be a **birthday** (every year, with a separate event for the celebration) or a **trip**
 - Events and to-dos can have priors: linked to-dos that must happen some hours or days before ("Charge the car", 24 hours before)
 
 ## Put it online

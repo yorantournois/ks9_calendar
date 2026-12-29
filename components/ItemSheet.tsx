@@ -7,7 +7,7 @@ import { firstTurn } from '../lib/kinds.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
-import { STATUSES, type Data, type EventType, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
+import { STATUSES, TYPE_NAMES, type Data, type EventType, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import { bundleOf, partsOf } from '../lib/bundle.ts'
@@ -84,7 +84,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
   const was = draft.item
   const lost = draft.isNew || was.kind === it.kind ? [] : (event
     ? [was.categoryId && 'category', was.status !== 'open' && 'status', was.deadline && 'deadline']
-    : [was.endDate && 'last day', was.endTime && 'end time', was.type === 'birthday' && 'birthday', was.type === 'holiday' && 'holiday']).filter(x => !!x) as string[]
+    : [was.endDate && 'last day', was.endTime && 'end time', was.type === 'birthday' && 'birthday', was.type === 'holiday' && 'trip']).filter(x => !!x) as string[]
   /** The celebration that is there already, and the one that is being planned in this form. */
   const has = birthday ? partyOf(data, it.id) : undefined
   const [party, setParty] = useState<{ date: string; time: string } | null>(null)
@@ -155,7 +155,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
   const addLead = () => set({ leads: [...it.leads, { id: newId().slice(0, 8), text: '', personId: null, ...(!it.date ? { amount: 0, unit: 'none' } : it.time ? { amount: 24, unit: 'hours' } : { amount: 1, unit: 'days' }) } as Lead] })
 
   return (
-    <Sheet title={`${draft.isNew || draft.intro ? 'New' : 'Edit'} ${event ? it.type ?? 'event' : 'to-do'}`} close={close}>
+    <Sheet title={`${draft.isNew || draft.intro ? 'New' : 'Edit'} ${event ? it.type ? TYPE_NAMES[it.type] : 'event' : 'to-do'}`} close={close}>
       <form onSubmit={save} noValidate>
         {draft.intro && <p className="explain">{draft.intro}</p>}
         {!draft.fixed && !draft.intro && !it.partyOf && !it.awaiting && !bundled && <div className="switch" role="group" aria-label={draft.isNew ? 'What do you want to add?' : 'What is this?'}>
@@ -165,7 +165,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
         {lost.length > 0 && <p className="explain">{event ? 'An event' : 'A to-do'} has no {new Intl.ListFormat('en', { type: 'disjunction' }).format(lost)}, so that goes when you save.</p>}
         {thisTime && <button type="button" className="chip skipone" disabled={busy} onClick={async () => { setBusy(true); const e = await skip(was, thisTime); if (e) { setError(e); setBusy(false) } else close() }}>Skip this time, {fmt(thisTime, { weekday: 'short', day: 'numeric', month: 'short' })}</button>}
         {celebrates && <button type="button" className="parentlink c-red" onClick={() => openItem(celebrates)}><i aria-hidden /><span>Celebrates <b>{celebrates.title}</b><small>{fmt(nextBirthday(celebrates, addDays(now, -60)), { weekday: 'short', day: 'numeric', month: 'short' })}</small></span><em>Edit</em></button>}
-        {event && !it.partyOf && <Switch label="Kind of event" value={it.type ?? ''} options={[['', 'Regular'], ['birthday', 'Birthday'], ['holiday', 'Holiday']]} onPick={setType} />}
+        {event && !it.partyOf && <Switch label="Kind of event" value={it.type ?? ''} options={[['', 'Regular'], ['birthday', 'Birthday'], ['holiday', 'Trip']]} onPick={setType} />}
         <input className="name" data-focus={draft.isNew || undefined} value={it.title} maxLength={200} onChange={e => setTitle(e.target.value)} placeholder={birthday ? 'Whose birthday is it?' : holiday ? 'Where are you going?' : event ? 'What is happening?' : 'What needs doing?'} aria-label="Name" />
         {!event && <Switch label="When" value={mode} options={[['any', 'Any time'], ['day', 'One day'], ['range', 'Deadline']]} onPick={m => set(
           m === 'any' ? { date: null, time: null, repeat: 'none', deadline: false, startDate: null } : m === 'day' ? { date: it.date ?? now, deadline: false, startDate: null } : { deadline: true })} />}

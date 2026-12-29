@@ -19,8 +19,8 @@ export function PlaceField({ value, set, places, send }: { value: string; set: (
   const mine = places.find(s => spotText(s) === value.trim())
   return <div className="placefield">
     <label>Location<input value={value} maxLength={1000} onChange={e => { set(e.target.value); setHint('') }} placeholder="Address, name or Google Maps link" autoComplete="off" /></label>
+    <button type="button" className="chip" onClick={() => setPicking(true)}><Star />Favourites</button>
     <div className="placelinks">
-      <button type="button" className="chip" onClick={() => setPicking(true)}><Star />Favourites</button>
       <a className="link maplink" href={found?.url ?? 'https://www.google.com/maps'} target="_blank" rel="noreferrer">{linked ? 'Open link' : 'Find in Google Maps'}</a>
       <PasteLink value={value} set={set} say={setHint} />
       {found && !mine && <button type="button" className="link" onClick={() => setSaving({ id: newId(), ...toSpot(value) })}>Add to favourites</button>}
@@ -36,7 +36,7 @@ function Favourites({ places, current, pick, add, close }: { places: Spot[]; cur
   const list = byName(places).filter(s => `${s.name} ${s.place}`.toLowerCase().includes(find.trim().toLowerCase()))
   return <Sheet title="Favourites" close={close}>
     <div className="spot">
-      {places.length > 8 && <input data-own-enter type="search" value={find} placeholder="Search" aria-label="Search your favourites" onChange={e => setFind(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (list.length === 1) pick(list[0]) } }} />}
+      {places.length > 8 && <input data-own-enter enterKeyHint="done" value={find} placeholder="Search" aria-label="Search your favourites" onChange={e => setFind(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (list.length === 1) pick(list[0]) } }} />}
       {list.length > 0 && <ul className="favs">{list.map(s => <li key={s.id} className="row place"><button type="button" className="body" aria-current={s.id === current || undefined} onClick={() => pick(s)}>
         <span className="title">{s.name}</span>{s.place && !/^https?:/i.test(s.place) && <span className="sub">{s.place}</span>}</button></li>)}</ul>}
       {!list.length && <p className="empty">{places.length ? 'No favourite with that name.' : 'No favourites yet.'}</p>}

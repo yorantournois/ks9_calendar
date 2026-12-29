@@ -6,6 +6,7 @@ import { leadMoment } from '../lib/occurrences.ts'
 import type { Data, Item, List, ListEntry, ListKind } from '../lib/types.ts'
 import type { Send } from './App.tsx'
 import { Switch } from './Filters.tsx'
+import { followName } from './Follow.tsx'
 import { newId } from './ItemSheet.tsx'
 import Picker from './Picker.tsx'
 import QuickAdd from './QuickAdd.tsx'
@@ -29,7 +30,7 @@ function addEntry(send: Send, l: List, text: string) {
   const entry: ListEntry = { id: newId(), text, checked: false, late: l.closedKey !== null }
   return send({ action: 'addEntry', listId: l.id, entry }, d => patch(d, l.id, x => ({ ...x, entries: [...x.entries, entry] })))
 }
-function createList(send: Send, name: string, itemId: string | null = null, leadId: string | null = null, kind: ListKind = 'list') {
+export function createList(send: Send, name: string, itemId: string | null = null, leadId: string | null = null, kind: ListKind = 'list') {
   const list: List = { id: newId(), name, kind, itemId, leadId, closedKey: null, entries: [] }
   return { id: list.id, saved: send({ action: 'saveList', list, isNew: true }, d => ({ ...d, lists: [...d.lists, list] })) }
 }
@@ -39,10 +40,11 @@ const when = (day: string, time?: string | null) => fmt(day, { weekday: 'short',
 function target(l: List, { data, done, now }: Pick<Base, 'data' | 'done' | 'now'>) {
   const item = data.items.find(i => i.id === l.itemId)
   if (!item) return null
-  const lead = item.leads.find(x => x.id === l.leadId)
+  const lead = item.leads.find(x => x.id === l.leadId), after = item.follows.find(x => x.id === l.leadId)
+  if (after) return { item, title: followName(after, item), at: `after ${item.title}`, after: true }
   const start = l.closedKey !== null ? l.closedKey.split('|')[0] : listTurn(item, l.leadId, done, now)
   const at = start ? (lead ? leadMoment(start, item.time, lead) : { day: start, time: item.time }) : null
-  return { item, title: lead ? lead.text || `Get ready for ${item.title}` : item.title, at: at?.day ? when(at.day, at.time) : '' }
+  return { item, title: lead ? lead.text || `Get ready for ${item.title}` : item.title, at: at?.day ? when(at.day, at.time) : '', after: false }
 }
 
 export default function Lists(p: Base) {
@@ -128,7 +130,7 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
             <button type="button" className="link red" onClick={() => save({ itemId: null, leadId: null })}>Unlink</button></div>
             : <button type="button" className="chip new" onClick={() => setPicking(true)}>+ Link to a to-do, event or prior</button>}
         </fieldset>
-        {t && !closed && <p className="explain">{check ? (t.item.kind === 'event' && !l.leadId ? 'Stays here. Untick everything yourself when you want to use it again.' : 'Stays here. Everything is unticked at the end of the day you tick that.') : t.item.kind === 'event' && !l.leadId ? 'Stays until you delete it, because an event has nothing to tick.'
+        {t && !closed && <p className="explain">{t.after ? 'Moves along when its turn comes.' : check ? (t.item.kind === 'event' && !l.leadId ? 'Stays here. Untick everything yourself when you want to use it again.' : 'Stays here. Everything is unticked at the end of the day you tick that.') : t.item.kind === 'event' && !l.leadId ? 'Stays until you delete it, because an event has nothing to tick.'
           : t.item.repeat === 'none' ? 'Goes away at the end of the day you tick that.' : 'Emptied at the end of the day you tick that, ready for next time.'}</p>}
         <fieldset><legend>Kind</legend><Switch label="Kind of list" value={l.kind} options={KINDS} onPick={k => save({ kind: k as ListKind })} /><p className="explain">{EXPLAIN[l.kind]}</p></fieldset>
         <label>Name<input key={l.name} defaultValue={l.name} maxLength={60} onBlur={e => { const n = e.target.value.trim(); if (!n) e.target.value = l.name; else if (n !== l.name) save({ name: n }) }} /></label>
@@ -152,6 +154,22 @@ export function LinkedLists({ item, leadId, start, ...p }: Base & { item: Item; 
           if (!(await p.send({ action: 'saveList', list: { ...l, itemId: item.id, leadId } }, d => patch(d, l.id, x => ({ ...x, itemId: item.id, leadId }))))) setAdding(false)
         }}>{l.name}</button>)}
         <NewList onCancel={() => setAdding(false)} create={async name => { const l = createList(p.send, name, item.id, leadId); if (!(await l.saved)) { setAdding(false); p.openList(l.id) } }} />
+      </div> : <button type="button" className="chip new" onClick={() => setAdding(true)}>+ Add a list</button>}
+    </fieldset>
+  )
+}
+export type NewLink = { id: string; name: string }
+/** Choosing lists for an item that is still being added; they are linked once it is saved. */
+export function NewLists({ data, links, setLinks }: { data: Data; links: NewLink[]; setLinks: (l: NewLink[]) => void }) {
+  const [adding, setAdding] = useState(false)
+  const loose = data.lists.filter(l => !l.itemId && !links.some(x => x.id === l.id))
+  const add = (l: NewLink) => { setLinks([...links, l]); setAdding(false) }
+  return (
+    <fieldset><legend>Lists</legend>
+      {links.map(l => <div key={l.id} className="linkedto"><span><b>{l.name}</b></span><button type="button" className="link red" onClick={() => setLinks(links.filter(x => x.id !== l.id))}>Remove</button></div>)}
+      {adding ? <div className="newlink">
+        {loose.map(l => <button type="button" key={l.id} className="chip" onClick={() => add({ id: l.id, name: l.name })}>{l.name}</button>)}
+        <NewList onCancel={() => setAdding(false)} create={name => add({ id: newId(), name })} />
       </div> : <button type="button" className="chip new" onClick={() => setAdding(true)}>+ Add a list</button>}
     </fieldset>
   )

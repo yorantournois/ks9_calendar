@@ -160,3 +160,5 @@ section > .switch { background: var(--white); margin: 8px 0 } section > .explain
 .hintline { margin-top: 10px; font-size: .9375rem }
 .goal { display: block; margin: 8px -12px -9px; padding: 7px 12px 5px; background: var(--yellow); color: var(--on-yellow); font-weight: 700; font-size: .9375rem; border-radius: 0 0 8px 8px }
 .sicon { width: 18px; height: 18px; flex: none; margin-top: -3px; stroke-width: 2.2 } .status { display: inline-flex; align-items: center; gap: 5px; padding-left: 6px } .status .sicon { width: 15px; height: 15px; margin-top: -2px } .col h2 { display: flex; align-items: center; gap: 7px } .goal { display: flex; align-items: center; gap: 7px }
+.row[data-after=true] .title { color: var(--soft) } .row[data-after=true] .sub { opacity: .85 } .arrow { width: 44px; margin-right: -8px; display: grid; place-items: center; color: var(--soft); flex: none } .arrow svg { width: 20px; height: 20px }
+.prior .switch { background: var(--white) } .prior.plain .switch { background: var(--sky) } .prior .when[data-loose=true] select:only-child { grid-column: 1 / -1 }

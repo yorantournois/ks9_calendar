@@ -1,6 +1,7 @@
 import { diffDays } from './dates.ts'
+import { picked } from './follow.ts'
 import { leadMoment } from './occurrences.ts'
-import type { Item, Lead } from './types.ts'
+import type { Follow, Item, Lead } from './types.ts'
 import { Invalid, MAX_LEADS } from './validate.ts'
 
 /** How long before the parent something is, as close as a prior can say it. Without a date, or not before it: any time. */
@@ -24,6 +25,7 @@ export function nest(todo: Item, parent: Item, start: string, done: Set<string>,
   if (todo.repeat !== 'none') throw new Invalid('A repeating to-do cannot become a prior. Set Repeat to Never first.')
   const own = `${todo.id}#${todo.date ?? ''}`
   if (done.has(own)) throw new Invalid('This to-do is already done.')
+  if (todo.follows.length) throw new Invalid('A to-do with posteriors cannot become a prior. Take its posteriors out first.')
   const ids: Record<string, string> = { '': newId() }
   const moved: Lead[] = [{ id: ids[''], text: todo.title, personId: todo.personId, ...before(todo.date ?? '', todo.time, start, parent.time) }]
   for (const l of todo.leads) {
@@ -48,7 +50,18 @@ export function unnest(parent: Item, leadId: string, start: string, id: string):
     parent: { ...parent, leads: parent.leads.filter(l => l.id !== leadId) },
     todo: {
       id, kind: 'todo', title: lead.text || `Get ready for ${parent.title}`.slice(0, 200), notes: '', categoryId: parent.categoryId, personId: lead.personId ?? parent.personId,
-      date: day || null, endDate: null, time, endTime: null, repeat: 'none', leads: [], skips: [], deadline: false, startDate: null, status: 'open',
+      date: day || null, endDate: null, time, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open',
     },
   }
+}
+
+/** Moves an item under another one as a posterior: it waits there, with everything it has but its date, until the other is done. */
+export function nestAfter(item: Item, parent: Item, since: string, done: Set<string>, id: string): { parent: Item; follow: Follow } {
+  if (item.id === parent.id) throw new Invalid('Something cannot come after itself.')
+  if (item.repeat !== 'none') throw new Invalid('Something that repeats cannot become a posterior. Set Repeat to Never first.')
+  if (done.has(`${item.id}#${item.date ?? ''}`)) throw new Invalid('This to-do is already done.')
+  if (parent.follows.length >= MAX_LEADS) throw new Invalid(`${parent.title} would get more than ${MAX_LEADS} posteriors.`)
+  const leads = item.leads.filter(l => !done.has(`${item.id}#${item.date ?? ''}|${l.id}`))
+  const follow: Follow = { id, kind: picked(item).kind, text: picked(item).title, personId: item.personId, when: 'ask', amount: 0, since, rest: { notes: item.notes, categoryId: item.categoryId, leads, follows: item.follows } }
+  return { parent: { ...parent, follows: [...parent.follows, follow] }, follow }
 }

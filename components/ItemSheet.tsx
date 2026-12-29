@@ -4,17 +4,18 @@ import { addDays, fmt, today, weekday } from '../lib/dates.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
-import { STATUSES, type Data, type Item, type Lead, type Repeat, type Tag } from '../lib/types.ts'
+import { STATUSES, type Data, type Follow, type Item, type Lead, type Repeat, type Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import { Switch } from './Filters.tsx'
-import { LinkedLists } from './Lists.tsx'
+import { FollowFields, newFollow } from './Follow.tsx'
+import { createList, LinkedLists, NewLists, type NewLink } from './Lists.tsx'
 import Picker from './Picker.tsx'
 import Sheet from './Sheet.tsx'
 import StatusIcon from './StatusIcon.tsx'
 
-/** start: the turn that was tapped. priorId: open that prior instead of the whole item. fixed: no choice between event and to-do. */
-export type Draft = { item: Item; isNew: boolean; start?: string; priorId?: string; fixed?: boolean }
+/** start: the turn that was tapped. priorId, followId: open that prior or posterior instead of the whole item. intro: why this form opened by itself. fixed: no choice between event and to-do. */
+export type Draft = { item: Item; isNew: boolean; start?: string; priorId?: string; followId?: string; fixed?: boolean; intro?: string }
 
 // crypto.randomUUID needs https, so this also works on a phone testing over local wifi.
 export function newId() {
@@ -23,13 +24,13 @@ export function newId() {
   return [...b].map(x => x.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
 }
 export const blank = (kind: Item['kind'], date: string | null): Item => ({
-  id: newId(), kind, title: '', notes: '', categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], deadline: false, startDate: null, status: 'open',
+  id: newId(), kind, title: '', notes: '', categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open',
 })
 /** Priors that events often need, one tap away. */
 const SUGGESTED: Pick<Lead, 'text' | 'amount' | 'unit'>[] = [{ text: 'Plan dogsitter', amount: 14, unit: 'days' }]
 const REPEATS: [Repeat, string][] = [['none', 'Never'], ['daily', 'Every day'], ['weekly', 'Every week'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Every month'], ['yearly', 'Every year']]
 
-export type ListTools = { data: Data; done: Set<string>; now: string; send: Send; openList: (id: string) => void }
+export type ListTools = { data: Data; done: Set<string>; now: string; send: Send; openList: (id: string) => void; tick: (i: Item, key: string, on: boolean) => Promise<string | null> }
 
 export default function ItemSheet({ draft, lists, data, send, close }: { lists: ListTools; draft: Draft; data: Data; send: Send; close: () => void }) {
   const [it, setIt] = useState(draft.item)
@@ -39,13 +40,15 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
   const set = (p: Partial<Item>) => { setIt(x => ({ ...x, ...p })); setError('') }
   /** The name being typed for a new category, or null when that box is closed. */
   const [newCat, setNewCat] = useState<string | null>(null)
-  /** What this to-do moves under when saved: the item and which turn of it. */
-  const [into, setInto] = useState<{ id: string; start: string } | null>(null)
+  /** What this moves under when saved, which turn of it, and on which side. */
+  const [into, setInto] = useState<{ id: string; start: string; as: 'prior' | 'after' } | null>(null)
+  /** Lists to link once a new item is saved, since it does not exist before that. */
+  const [links, setLinks] = useState<NewLink[]>([])
   // Closed is the tick of this turn. It is set apart from the status, so that reopening gives the old status back.
   const turn = (i: Item) => (i.repeat === 'none' || !i.date ? i.date ?? '' : draft.start ?? i.date)
   const [closed, setClosed] = useState(!draft.isNew && lists.done.has(`${draft.item.id}#${turn(draft.item)}`))
   const mode = it.deadline ? 'range' : it.date ? 'day' : 'any'
-  const [picking, setPicking] = useState(false)
+  const [picking, setPicking] = useState<'prior' | 'after' | null>(null)
   const event = it.kind === 'event'
   const now = today()
   const repeating = !draft.isNew && draft.item.repeat !== 'none'
@@ -54,9 +57,10 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
   const rule = parse(it.repeat)
   const upcoming = !rule || !it.date ? [] : starts({ ...it, skips: [] }, from, addDays(from, Math.max(60, period(rule) * 9))).slice(0, period(rule) > 300 ? 3 : 8)
 
-  const canNest = !event && it.repeat === 'none' && !lists.done.has(`${it.id}#${it.date ?? ''}`) && data.items.some(i => i.id !== it.id)
-  const under = canNest && into ? data.items.find(i => i.id === into.id) : undefined
-  const target = under && into ? { i: under, start: into.start } : null
+  const canMove = it.repeat === 'none' && !lists.done.has(`${it.id}#${it.date ?? ''}`) && data.items.some(i => i.id !== it.id)
+  const canNest = canMove && !event && !it.follows.length
+  const under = canMove && into && (into.as === 'after' || canNest) ? data.items.find(i => i.id === into.id) : undefined
+  const target = under && into ? { i: under, start: into.start, as: into.as } : null
 
   async function run(body: Record<string, unknown>) {
     setBusy(true)
@@ -91,18 +95,26 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
     const leads = it.date ? it.leads : it.leads.map(l => ({ ...l, amount: 0, unit: 'none' as const }))
     const body = { action: 'save', item: { ...it, categoryId, leads }, isNew: draft.isNew }
     const key = turn(body.item), tick = !event && !draft.isNew && closed !== lists.done.has(`${it.id}#${key}`)
-    if (!target && !tick) return run(body)
     setBusy(true)
-    const failed = await send(body)
-    if (failed) { setError(failed); setBusy(false) } else if (tick) run({ action: 'tick', id: it.id, key, done: closed })
-    else if (target) run({ action: 'nest', id: it.id, parentId: target.i.id, start: target.start })
+    let failed = await send(body)
+    if (!failed && draft.isNew) for (const l of links) {
+      const loose = data.lists.find(x => x.id === l.id)
+      failed ??= loose ? await send({ action: 'saveList', list: { ...loose, itemId: it.id, leadId: null } }) : await createList(send, l.name, it.id).saved
+    }
+    if (!failed && target) failed = await send(target.as === 'prior' ? { action: 'nest', id: it.id, parentId: target.i.id, start: target.start } : { action: 'nestAfter', id: it.id, parentId: target.i.id, since: now })
+    if (failed) { setError(failed); return setBusy(false) }
+    // Closing comes first: the tick may open the form of a posterior.
+    close()
+    if (tick) lists.tick(body.item, key, closed)
   }
+  const setFollow = (id: string, p: Partial<Follow>) => set({ follows: it.follows.map(f => (f.id === id ? { ...f, ...p } : f)) })
   const setLead = (id: string, p: Partial<Lead>) => set({ leads: it.leads.map(l => (l.id === id ? { ...l, ...p } : l)) })
   const addLead = () => set({ leads: [...it.leads, { id: newId().slice(0, 8), text: '', personId: null, ...(!it.date ? { amount: 0, unit: 'none' } : it.time ? { amount: 24, unit: 'hours' } : { amount: 1, unit: 'days' }) } as Lead] })
 
   return (
-    <Sheet title={`${draft.isNew ? 'New' : 'Edit'} ${event ? 'event' : 'to-do'}`} close={close}>
+    <Sheet title={`${draft.isNew || draft.intro ? 'New' : 'Edit'} ${event ? 'event' : 'to-do'}`} close={close}>
       <form onSubmit={save} noValidate>
+        {draft.intro && <p className="explain">{draft.intro}</p>}
         {draft.isNew && !draft.fixed && <div className="switch" role="group" aria-label="What do you want to add?">
           <button type="button" aria-pressed={event} onClick={() => { set({ kind: 'event', date: it.date ?? now, categoryId: null, deadline: false, startDate: null, status: 'open' }); setNewCat(null) }}>Event</button>
           <button type="button" aria-pressed={!event} onClick={() => set({ kind: 'todo', endDate: null, endTime: null })}>To-do</button>
@@ -160,26 +172,43 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
             <button type="button" className="chip new" onClick={addLead}>+ Add a prior</button>
             {event && SUGGESTED.filter(s => !it.leads.some(l => l.text.trim().toLowerCase() === s.text.toLowerCase())).map(s =>
               <button type="button" key={s.text} className="chip new" onClick={() => set({ leads: [...it.leads, { ...s, id: newId().slice(0, 8), personId: null }] })}>+ {s.text}</button>)}
-            {canNest && !target && <button type="button" className="chip new" onClick={() => setPicking(true)}>+ Add as prior</button>}
+            {canNest && !target && <button type="button" className="chip new" onClick={() => setPicking('prior')}>+ Add as prior</button>}
           </div>
-          {target && <div className="prior">
-            <div className="linkedto"><span>Prior to <b>{target.i.title}</b></span>
-              <button type="button" className="link" onClick={() => setPicking(true)}>Change</button>
-              <button type="button" className="link red" onClick={() => setInto(null)}>Cancel</button></div>
-            <p className="explain">{nestHint(it, target.i, target.start, lists.done)}</p>
-          </div>}
+          {target?.as === 'prior' && <Under text="Prior to" title={target.i.title} hint={nestHint(it, target.i, target.start, lists.done)} change={() => setPicking('prior')} cancel={() => setInto(null)} />}
         </fieldset>
-        {!draft.isNew && <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
+        <fieldset><legend>Posteriors</legend>
+          {!it.follows.length && <p className="explain">{event ? 'Something that comes after this event.' : 'What this turns into when it is done, like the appointment you are planning.'}</p>}
+          {it.follows.map((f, n) => <div className="prior" key={f.id} role="group" aria-label={`Posterior ${n + 1}`}>
+            <FollowFields follow={f} parentIsEvent={event} people={data.people} focus={!f.text && !draft.item.follows.some(x => x.id === f.id)} set={p => setFollow(f.id, p)}>
+              <button type="button" className="link red" onClick={() => set({ follows: it.follows.filter(x => x.id !== f.id) })}>Remove</button>
+            </FollowFields>
+          </div>)}
+          <div className="chips">
+            <button type="button" className="chip new" onClick={() => set({ follows: [...it.follows, newFollow(newId(), now)] })}>+ Add a posterior</button>
+            {canMove && !target && <button type="button" className="chip new" onClick={() => setPicking('after')}>+ Add as posterior</button>}
+          </div>
+          {target?.as === 'after' && <Under text="Comes after" title={target.i.title} change={() => setPicking('after')} cancel={() => setInto(null)}
+            hint={`It waits under ${target.i.title}${it.date ? ' and leaves the calendar' : ''}. When that is ${target.i.kind === 'event' ? 'over' : 'done'}, you ${it.date ? 'pick a new date' : 'fill in the date and details'}.${target.i.repeat !== 'none' ? ' That repeats, so this comes after it every time.' : ''}`} />}
+        </fieldset>
+        {draft.isNew ? <NewLists data={data} links={links} setLinks={setLinks} /> : <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>{target ? 'Add as prior' : draft.isNew ? 'Add' : 'Save'}</button>
+        <button className="primary" disabled={busy}>{target ? `Add as ${target.as === 'prior' ? 'prior' : 'posterior'}` : draft.isNew || draft.intro ? 'Add' : 'Save'}</button>
         {!draft.isNew && <div className="danger">
           <button type="button" className="link red" disabled={busy} onClick={() => sure ? run({ action: 'delete', id: it.id }) : setSure(true)}>{sure ? (repeating ? 'Yes, delete every repeat' : 'Yes, delete it') : 'Delete'}</button>
         </div>}
       </form>
-      {picking && <Picker data={data} done={lists.done} now={now} title="Add as prior to" without={it.id} close={() => setPicking(false)} onPick={x => { setInto({ id: x.itemId, start: x.start }); setError('') }} />}
+      {picking && <Picker data={data} done={lists.done} now={now} title={picking === 'prior' ? 'Add as prior to' : 'Add as posterior of'} without={it.id} close={() => setPicking(null)} onPick={x => { setInto({ id: x.itemId, start: x.start, as: picking }); setError('') }} />}
     </Sheet>
   )
+}
+function Under({ text, title, hint, change, cancel }: { text: string; title: string; hint: string; change: () => void; cancel: () => void }) {
+  return <div className="prior">
+    <div className="linkedto"><span>{text} <b>{title}</b></span>
+      <button type="button" className="link" onClick={change}>Change</button>
+      <button type="button" className="link red" onClick={cancel}>Cancel</button></div>
+    <p className="explain">{hint}</p>
+  </div>
 }
 /** Says beforehand what moving a to-do under another item does. */
 function nestHint(todo: Item, parent: Item, start: string, done: Set<string>) {

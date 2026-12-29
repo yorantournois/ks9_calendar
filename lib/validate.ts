@@ -1,6 +1,6 @@
 import { addDays, diffDays, isDate } from './dates.ts'
 import { tidy } from './repeat.ts'
-import { STATUSES, type Item, type Lead, type ListKind, type Tag } from './types.ts'
+import { STATUSES, type Follow, type Item, type Lead, type ListKind, type Tag } from './types.ts'
 
 /** Colours for to-do categories. Red is left out: it always means an event. Teal and orange are Su and Yoran. */
 export const COLORS = ['blue', 'green', 'purple', 'lime', 'pink', 'sand']
@@ -11,6 +11,37 @@ const isTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 export class Invalid extends Error {}
+
+function cleanLeads(v: any, date: string | null): Lead[] {
+  const leads = new Map<string, Lead>()
+  if (Array.isArray(v)) for (const l of v.slice(0, MAX_LEADS)) {
+    if (!isLeadId(l?.id)) throw new Invalid('This prior has no valid id.')
+    const unit: Lead['unit'] = l.unit === 'hours' || l.unit === 'none' ? l.unit : 'days'
+    if (unit !== 'none' && !date) throw new Invalid('This prior counts back from a date. Pick a date, or set the prior to any time.')
+    if (unit !== 'none' && (!Number.isInteger(l.amount) || l.amount < 1 || l.amount > (unit === 'hours' ? 720 : 365)))
+      throw new Invalid(unit === 'hours' ? 'A prior can be 1 to 720 hours before.' : 'A prior can be 1 to 365 days before.')
+    leads.set(l.id, { id: l.id, text: text(l.text, 200), amount: unit === 'none' ? 0 : l.amount, unit, personId: isId(l.personId) ? l.personId : null })
+  }
+  return [...leads.values()]
+}
+export function cleanFollows(v: any, depth = 0): Follow[] {
+  const follows = new Map<string, Follow>()
+  if (Array.isArray(v) && depth < 6) for (const f of v.slice(0, MAX_LEADS)) {
+    if (!isLeadId(f?.id)) throw new Invalid('This posterior has no valid id.')
+    const kind = f.kind === 'event' ? 'event' : 'todo'
+    const when: Follow['when'] = f.when === 'hours' || f.when === 'days' || (f.when === 'none' && kind === 'todo') ? f.when : 'ask'
+    const counted = when === 'hours' || when === 'days'
+    if (counted && (!Number.isInteger(f.amount) || f.amount < 1 || f.amount > (when === 'hours' ? 720 : 365)))
+      throw new Invalid(when === 'hours' ? 'A posterior can be 1 to 720 hours after.' : 'A posterior can be 1 to 365 days after.')
+    if (!isDate(f.since)) throw new Invalid('This posterior has no valid day.')
+    follows.set(f.id, {
+      id: f.id, kind, text: text(f.text, 200), personId: isId(f.personId) ? f.personId : null, when, amount: counted ? f.amount : 0, since: f.since,
+      // What it brought along still counts from the date it is going to get, so that is not checked here.
+      ...(f.rest && { rest: { notes: text(f.rest.notes, 4000), categoryId: isId(f.rest.categoryId) ? f.rest.categoryId : null, leads: cleanLeads(f.rest.leads, 'later'), follows: cleanFollows(f.rest.follows, depth + 1) } }),
+    })
+  }
+  return [...follows.values()]
+}
 
 export function cleanItem(v: any): Item {
   if (!isId(v?.id)) throw new Invalid('This item has no valid id.')
@@ -28,15 +59,6 @@ export function cleanItem(v: any): Item {
   const time = date && isTime(v.time) ? v.time : null
   const endTime = event && time && isTime(v.endTime) ? v.endTime : null
   if (endTime && !endDate && endTime <= time!) throw new Invalid('The end time must be after the start time.')
-  const leads = new Map<string, Lead>()
-  if (Array.isArray(v.leads)) for (const l of v.leads.slice(0, MAX_LEADS)) {
-    if (!isLeadId(l?.id)) throw new Invalid('This prior has no valid id.')
-    const unit: Lead['unit'] = l.unit === 'hours' || l.unit === 'none' ? l.unit : 'days'
-    if (unit !== 'none' && !date) throw new Invalid('This prior counts back from a date. Pick a date, or set the prior to any time.')
-    if (unit !== 'none' && (!Number.isInteger(l.amount) || l.amount < 1 || l.amount > (unit === 'hours' ? 720 : 365)))
-      throw new Invalid(unit === 'hours' ? 'A prior can be 1 to 720 hours before.' : 'A prior can be 1 to 365 days before.')
-    leads.set(l.id, { id: l.id, text: text(l.text, 200), amount: unit === 'none' ? 0 : l.amount, unit, personId: isId(l.personId) ? l.personId : null })
-  }
   const deadline = !event && !!date && v.deadline === true
   const shifted = deadline && isDate(v.startDate) ? addDays(v.startDate, diffDays(picked!, date!)) : null
   if (shifted && shifted > date!) throw new Invalid('The start must be before the deadline.')
@@ -46,7 +68,7 @@ export function cleanItem(v: any): Item {
     categoryId: !event && isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,
     date, endDate, time, endTime,
     repeat: pattern?.repeat ?? 'none',
-    leads: [...leads.values()],
+    leads: cleanLeads(v.leads, date), follows: cleanFollows(v.follows), awaiting: !event && (v.awaiting === 'event' || v.awaiting === 'todo') ? v.awaiting : null,
     deadline, startDate: shifted === date ? null : shifted, status: event ? 'open' : STATUSES.find(s => s.id === v.status)?.id ?? 'open',
     skips: Array.isArray(v.skips) ? v.skips.filter(isDate).slice(-500) : [],
   }

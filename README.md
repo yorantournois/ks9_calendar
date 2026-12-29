@@ -7,6 +7,7 @@ A shared calendar and to-do list for our home, made for phones. Next.js on Verce
 - **To-do**: lists per category, with quick add and linked priors
 - **Completed** (from To-do): what was ticked in the past 7 days; after that, one-time to-dos are deleted. Past one-time events are deleted after a day
 - **Board**: to-dos in columns by status (open, in progress, blocked, scheduled, closed); drag to change
+- **Posteriors**: a to-do or event that waits under its parent and starts when that is done; by default the app then asks for the date and details
 - To-dos can have a deadline, with or without a start day
 - **Lists**: groceries and other lists, loose or linked to a to-do, event or prior; a linked list clears at the end of the day it is ticked
 - Events and to-dos can have priors: linked to-dos that must happen some hours or days before ("Charge the car", 24 hours before)

@@ -4,10 +4,12 @@ import { addDays, addMonths, fmt, localDay, monthStart, relative, today, weekSta
 import { tickLists } from '../lib/lists.ts'
 import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { doneSet, entriesBetween, leadMoment, line, overdue, priors, runUp, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
-import { STATUSES, type Data, type Item, type Status, type Tag } from '../lib/types.ts'
+import { STATUSES, type Data, type Follow, type Item, type Status, type Tag } from '../lib/types.ts'
+import { picked, spawn, type Moment } from '../lib/follow.ts'
 import Board from './Board.tsx'
+import FollowSheet, { FollowRow } from './Follow.tsx'
 import useFilters, { chosen, EVENTS, groupOf, loadHomeFilter, noFilter, passes, saveHomeFilter, Switch, type Filter } from './Filters.tsx'
-import ItemSheet, { blank, type Draft } from './ItemSheet.tsx'
+import ItemSheet, { blank, newId, type Draft } from './ItemSheet.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import PriorSheet from './PriorSheet.tsx'
 import QuickAdd from './QuickAdd.tsx'
@@ -22,6 +24,9 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [settings, setSettings] = useState(false)
+  // Posteriors whose turn has come and that need details, one form after the other.
+  const [waiting, setWaiting] = useState<Draft[]>([])
+  useEffect(() => { if (!draft && waiting.length) { setDraft(waiting[0]); setWaiting(waiting.slice(1)) } }, [draft, waiting])
   const [listId, setListId] = useState<string | null>(null)
   const [toast, setToast] = useState('')
   const [now, setNow] = useState(today)
@@ -86,12 +91,32 @@ export default function App() {
   }, [load])
 
   const done = useMemo(() => doneSet(data?.done ?? []), [data])
-  const tick = (item: Item, key: string, on: boolean) =>
-    send({ action: 'tick', id: item.id, key, done: on }, d => ({
+  const clock = (): Moment => ({ day: today(), time: new Date().toTimeString().slice(0, 5) })
+  /** Opens the forms of posteriors that ask for details, and names the ones that simply started. */
+  const begin = (parent: Item, list: Follow[], at: Moment, ids: Record<string, string>) => {
+    const made = list.map(f => spawn(parent, f, at, ids[f.id]))
+    setWaiting(w => [...w, ...made.filter(i => i.awaiting).map(i => details(i, parent.title))])
+    const started = made.filter(i => !i.awaiting)
+    if (started.length) setToast(`Next up: ${started.map(i => i.title).join(', ')}.`)
+  }
+  const tick = async (item: Item, key: string, on: boolean) => {
+    const next = on && !key.includes('|') && item.kind === 'todo' ? item.follows : []
+    const at = clock(), made = Object.fromEntries(next.map(f => [f.id, newId()]))
+    const failed = await send({ action: 'tick', id: item.id, key, done: on, at, made }, d => ({
       ...d, done: on ? [{ itemId: item.id, key, at: new Date().toISOString() }, ...d.done] : d.done.filter(x => !(x.itemId === item.id && x.key === key)),
-      lists: tickLists(d.lists, item.id, key, on),
+      lists: tickLists(d.lists, item.id, key, on, item.follows.map(f => f.id)),
       items: on && !key.includes('|') && item.repeat !== 'none' ? d.items.map(i => (i.id === item.id ? { ...i, status: 'open' } : i)) : d.items,
     }))
+    if (!failed && next.length) begin(item, next, at, made)
+    return failed
+  }
+  const startNow = async (parent: Item, f: Follow) => {
+    const at = clock(), id = newId()
+    const failed = await send({ action: 'startNow', parentId: parent.id, followId: f.id, id, at })
+    if (!failed) begin(parent, [f], at, { [f.id]: id })
+    return failed
+  }
+  const openDraft = (d: Draft) => setDraft(d.item.awaiting && !d.priorId && !d.followId ? details(d.item) : d)
   const setStatus = (item: Item, status: Status) =>
     send({ action: 'status', id: item.id, status }, d => ({ ...d, items: d.items.map(i => (i.id === item.id ? { ...i, status } : i)) }))
 
@@ -99,8 +124,8 @@ export default function App() {
 
   // Completed to-dos are kept for a week, but after a day they only show under Completed.
   const shown = { ...data, items: data.items.filter(i => !finished(i, data.done, now, Date.now())) }
-  const ctx: Ctx = { data: shown, done, now, tick, open: setDraft, openList: setListId }
-  const lists = { data: shown, done, now, send, openList: setListId }
+  const ctx: Ctx = { data: shown, done, now, tick, open: openDraft, openList: setListId }
+  const lists = { data: shown, done, now, send, openList: setListId, tick }
   // A new item starts with what is being looked at: the day, the person, or the one chosen category.
   const add = () => {
     if (tab === 'lists') { const box = document.getElementById('newlist'); box?.scrollIntoView({ block: 'center' }); return box?.focus() }
@@ -118,7 +143,7 @@ export default function App() {
       {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} filter={calFilter} setFilter={setCalFilter} />}
       {tab === 'todo' && completed && <Completed {...ctx} data={data} filter={todoFilter} setFilter={setTodoFilter} back={() => setCompleted(false)} />}
       {tab === 'todo' && !completed && <Todo {...ctx} send={send} goCompleted={() => { setCompleted(true); window.scrollTo(0, 0) }} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
-      {tab === 'board' && <Board data={data} done={done} now={now} filter={boardFilter} setFilter={setBoardFilter} tick={tick} setStatus={setStatus} open={setDraft} say={setToast} />}
+      {tab === 'board' && <Board data={data} done={done} now={now} filter={boardFilter} setFilter={setBoardFilter} tick={tick} setStatus={setStatus} open={openDraft} say={setToast} />}
       {tab === 'lists' && <Lists {...lists} />}
       <nav aria-label="Main">
         <NavButton on={tab === 'home'} label="Home" onClick={() => setTab('home')} d="M4 11 12 4l8 7v9h-5.5v-5.5h-5V20H4z" />
@@ -129,14 +154,20 @@ export default function App() {
         <button className="add" onClick={add}><svg viewBox="0 0 24 24" aria-hidden><path d="M12 5v14M5 12h14" /></svg>Add</button>
       </nav>
       {draft?.priorId && <PriorSheet key={draft.item.id + draft.priorId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, priorId: undefined })} />}
-      {draft && !draft.priorId && <ItemSheet key={draft.item.id} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} />}
+      {draft?.followId && <FollowSheet key={draft.item.id + draft.followId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, followId: undefined })} startNow={startNow} />}
+      {draft && !draft.priorId && !draft.followId && <ItemSheet key={draft.item.id} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} />}
       {listId && <ListSheet key={listId} {...lists} id={listId} close={() => setListId(null)} />}
       {settings && <Settings data={data} send={send} close={() => setSettings(false)} />}
       <div className="toast" role="status" data-on={!!toast}>{toast}</div>
     </div>
   )
 }
-type Ctx = { data: Data; done: Set<string>; now: string; tick: (i: Item, key: string, on: boolean) => void; open: (d: Draft) => void; openList: (id: string) => void }
+/** The form of an item that waits for its details. Closing it leaves the to-do to pick a date. */
+const details = (item: Item, after?: string): Draft => ({
+  item: picked(item), isNew: false,
+  intro: `${after ? `${after} is done, so this is next. ` : ''}Fill in when it is. If you close this, it stays in your to-dos until you pick a date.`,
+})
+type Ctx = { data: Data; done: Set<string>; now: string; tick: (i: Item, key: string, on: boolean) => unknown; open: (d: Draft) => void; openList: (id: string) => void }
 
 function NavButton({ on, label, onClick, d }: { on: boolean; label: string; onClick: () => void; d: string }) {
   return <button aria-current={on ? 'page' : undefined} onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>{label}</button>
@@ -295,8 +326,8 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
   const mine = (e: Pick<Entry, 'item' | 'lead'>) => !who || personOf(e) === who
   // Someone's own item comes with all its priors. A prior for them on another's item brings only itself, under its parent.
   const lines = data.items.filter(i => passes(filter, i, data) && !(filter.statuses.length && i.kind === 'event')).map(i => line(i, done, now)).filter(l => l !== null)
-    .map(l => (mine({ item: l.item, lead: null }) ? l : { ...l, priors: l.priors.filter(mine) }))
-    .filter(l => l.priors.length || (l.item.kind === 'todo' && mine({ item: l.item, lead: null })))
+    .map(l => (mine({ item: l.item, lead: null }) ? { ...l, after: l.item.follows } : { ...l, priors: l.priors.filter(mine), after: l.item.follows.filter(f => (f.personId ?? l.item.personId) === who) }))
+    .filter(l => l.priors.length || l.after.length || (l.item.kind === 'todo' && mine({ item: l.item, lead: null })))
     .sort((a, b) => a.sort.localeCompare(b.sort))
   const on = chosen(filter, data)
   const groups: { id: string; name: string; color: string }[] = [
@@ -318,8 +349,9 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
             <ul>{list.map(l => <Fragment key={l.item.id}>
               <Row {...p} e={parent(l.item, l.start, false)} showDay={!!l.start} />
               {l.priors.map(e => <Row key={e.id} {...p} e={e} showDay nested />)}
+              {l.after.map(f => <FollowRow key={f.id} item={l.item} follow={f} start={l.start} data={data} open={p.open} label={<ListLabels data={data} done={done} now={now} openList={p.openList} item={l.item} leadId={f.id} start={l.start} />} />)}
             </Fragment>)}</ul>
-            {c.id === EVENTS ? !list.length && <p className="empty">No open priors for events.</p>
+            {c.id === EVENTS ? !list.length && <p className="empty">Nothing to do for events.</p>
               : filter.when !== 'dated' ? <QuickAdd label={c.id ? c.name : 'to-dos'} add={title => {
                 const item: Item = { ...blank('todo', null), title, categoryId: c.id || null, personId: who || null, status: filter.statuses.length === 1 ? filter.statuses[0] as Status : 'open' }
                 return send({ action: 'save', item, isNew: true }, d => ({ ...d, items: [...d.items, item] }))

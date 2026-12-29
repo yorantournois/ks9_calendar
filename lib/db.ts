@@ -59,6 +59,10 @@ async function setup(pool: pg.Pool) {
     const v6 = await c.query(`insert into meta values ('v1') on conflict do nothing`)
     if (v6.rowCount) await c.query(`alter table items add column if not exists start_date text,
       add column if not exists deadline boolean not null default false, add column if not exists status text not null default 'open'`)
+    // Once: posteriors. born says which tick of which parent made an item, until someone edits it. Again only added columns.
+    const v7 = await c.query(`insert into meta values ('posteriors') on conflict do nothing`)
+    if (v7.rowCount) await c.query(`alter table items add column if not exists follows jsonb not null default '[]',
+      add column if not exists awaiting text, add column if not exists born text`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }

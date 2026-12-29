@@ -4,6 +4,7 @@ import { relative } from '../lib/dates.ts'
 import { listTurn } from '../lib/lists.ts'
 import { priors, type Entry } from '../lib/occurrences.ts'
 import type { Data, Item } from '../lib/types.ts'
+import { followName } from './Follow.tsx'
 import useFilters, { EVENTS, groupOf, noFilter, passes, Switch } from './Filters.tsx'
 import Sheet from './Sheet.tsx'
 
@@ -25,7 +26,8 @@ export default function Picker({ data, done, now, title, withPriors, without, cl
     // An item that fits comes with all its priors; otherwise only the priors that fit, under their parent.
     const fits = (!who || item.personId === who) && found(item.title)
     const open = withPriors ? priors(item, start, done).filter(e => !e.done && (fits || ((!who || (e.lead!.personId ?? item.personId) === who) && found(nameOf(e))))) : []
-    return fits || open.length ? [{ item, start, open }] : []
+    const after = withPriors ? item.follows.filter(f => fits || ((!who || (f.personId ?? item.personId) === who) && found(followName(f, item)))) : []
+    return fits || open.length || after.length ? [{ item, start, open, after }] : []
   }).sort((a, b) => (a.start || '9999').localeCompare(b.start || '9999') || (a.item.time ?? '99').localeCompare(b.item.time ?? '99'))
 
   const groups = [{ id: EVENTS, name: 'Events', color: 'red' }, ...data.categories, { id: '', name: data.categories.length ? 'No category' : 'To-dos', color: 'grey' }]
@@ -50,9 +52,10 @@ export default function Picker({ data, done, now, title, withPriors, without, cl
           return list.length > 0 && (
             <section key={g.id} className={`group c-${g.color}`}>
               <h3><i aria-hidden />{g.name}</h3>
-              <ul>{list.map(({ item, start, open }) => <Fragment key={item.id}>
+              <ul>{list.map(({ item, start, open, after }) => <Fragment key={item.id}>
                 {row(item.id, item.title, start && (item.deadline ? 'Deadline ' : '') + relative(start, now) + (item.time ? ` ${item.time}` : ''), item.personId, g.color, false, { itemId: item.id, leadId: null, start })}
                 {open.map(e => row(e.id, nameOf(e), e.day && relative(e.day, now) + (e.time ? ` ${e.time}` : ''), e.lead!.personId ?? item.personId, g.id === EVENTS ? 'grey' : g.color, true, { itemId: item.id, leadId: e.lead!.id, start }))}
+                {after.map(f => row(item.id + f.id, followName(f, item), 'Posterior', f.personId ?? item.personId, 'grey', true, { itemId: item.id, leadId: f.id, start }))}
               </Fragment>)}</ul>
             </section>
           )

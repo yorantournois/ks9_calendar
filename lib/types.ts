@@ -5,6 +5,16 @@ export type Repeat = string
  * 'none' has no date and only comes first. Counted in hours it has a clock time; counted in days it is for the whole day. No personId means: same as the parent.
  */
 export type Lead = { id: string; text: string; amount: number; unit: 'hours' | 'days' | 'none'; personId: string | null }
+export type Kind = 'event' | 'todo'
+/**
+ * A "posterior": a to-do or event that starts once its parent is done (a to-do ticked, an event over). 'ask' means the
+ * details are picked at that moment. hours and days count from when the parent was done. No personId: same as the parent.
+ * since: the day it was added, so earlier turns of a repeating event do not start it. rest: what an existing item brought along.
+ */
+export type Follow = {
+  id: string; kind: Kind; text: string; personId: string | null; when: 'ask' | 'hours' | 'days' | 'none'; amount: number; since: string
+  rest?: { notes: string; categoryId: string | null; leads: Lead[]; follows: Follow[] }
+}
 /** Where an open to-do stands. Closed is not one of these: that is simply being ticked. Events do not use it. */
 export type Status = 'open' | 'progress' | 'blocked' | 'scheduled'
 export const STATUSES: { id: Status; name: string }[] = [
@@ -27,6 +37,10 @@ export type Item = {
   leads: Lead[]
   skips: string[]
   /** To-dos only: the date is a deadline, with possibly a day to start before it. */
+  /** What comes after this, waiting inside it until it is done. */
+  follows: Follow[]
+  /** A posterior whose turn has come, but whose details still have to be picked: what it will be then. */
+  awaiting: Kind | null
   deadline: boolean
   startDate: string | null
   status: Status

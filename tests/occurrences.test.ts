@@ -5,7 +5,7 @@ import { currentTurn, entriesBetween, leadMoment, line, overdue, priors, starts,
 import type { Item, Lead } from '../lib/types.ts'
 import { cleanItem } from '../lib/validate.ts'
 
-const item = (p: Partial<Item>): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], deadline: false, startDate: null, status: 'open', ...p })
+const item = (p: Partial<Item>): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
 const none = new Set<string>()
 const prior = (p: Partial<Lead> = {}): Lead => ({ id: 'p', text: 'x', amount: 7, unit: 'days', personId: null, ...p })
 

@@ -15,7 +15,7 @@ export type Entry = {
 }
 /** The day, and for hours also the time, on which a prior is due. The day is '' for a prior without a date. Clock time is kept across summer time changes. */
 export function leadMoment(start: string, time: string | null, l: Pick<Lead, 'amount' | 'unit'>): { day: string; time: string | null } {
-  if (l.unit === 'none') return { day: '', time: null }
+  if (l.unit === 'none' || !start) return { day: '', time: null }
   if (l.unit === 'days' || !time) return { day: addDays(start, -(l.unit === 'days' ? l.amount : Math.floor(l.amount / 24))), time: null }
   const [h, m] = time.split(':')
   const hours = Number(h) - l.amount, shift = Math.floor(hours / 24)
@@ -108,12 +108,12 @@ export function line(item: Item, done: Set<string>, now: string): Line | null {
     const turn = currentTurn(item, done, now)
     return turn ? make(turn) : null
   }
-  // Events only show up for their open priors, and repeating ones not until two weeks before a prior is due.
-  if (!item.date || !item.leads.length) return null
+  // Events only show up for their open priors and their posteriors, and repeating ones not until two weeks before a prior is due.
+  if (!item.date || !(item.leads.length || item.follows.length)) return null
   const soon = item.repeat === 'none' ? '9999-12-31' : addDays(now, 14)
   for (const start of starts(item, now, item.repeat === 'none' ? '9999-12-31' : addDays(now, horizon(item)))) {
     const l = make(start)
-    if (l.priors.length) return (l.priors[0].day || start) <= soon ? l : null
+    if (l.priors.length || item.follows.length) return (l.priors[0]?.day || start) <= soon ? l : null
   }
   return null
 }

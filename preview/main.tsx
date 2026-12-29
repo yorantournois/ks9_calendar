@@ -2,9 +2,10 @@
 import { createRoot } from 'react-dom/client'
 import App from '../components/App.tsx'
 import { addDays, today, weekStart } from '../lib/dates.ts'
-import { PEOPLE, type Data, type Item, type List } from '../lib/types.ts'
+import { PEOPLE, type Data, type Follow, type Item, type List } from '../lib/types.ts'
 import { endOfDay, tickLists } from '../lib/lists.ts'
-import { nest, unnest } from '../lib/nest.ts'
+import { dueFollows, spawn, type Moment } from '../lib/follow.ts'
+import { nest, nestAfter, unnest } from '../lib/nest.ts'
 import { doneSet } from '../lib/occurrences.ts'
 import { finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { cleanEntry, cleanItem, cleanList, cleanTag, COLORS, Invalid } from '../lib/validate.ts'
@@ -23,7 +24,7 @@ function sample(): Data {
   const house = id(1), [su, yoran] = PEOPLE.map(p => p.id)
   let n = 100
   const thisWeek = addDays(weekStart(today()), 5), saturday = thisWeek > D(2) ? thisWeek : addDays(thisWeek, 7)
-  const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], deadline: false, startDate: null, status: 'open', ...p })
+  const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
   return {
     categories: [{ id: house, name: 'House', color: 'blue' }, { id: id(3), name: 'Garden', color: 'green' }],
     people: PEOPLE,
@@ -42,6 +43,7 @@ function sample(): Data {
       it({ title: 'Do the tax return', startDate: D(2), date: D(12), deadline: true, personId: yoran, categoryId: house }),
       it({ title: 'Pay the gym invoice', date: D(5), deadline: true, personId: su, status: 'progress' }),
       it({ title: 'Paint the guest room', categoryId: house, status: 'blocked', leads: [{ id: 'a', text: 'Choose a colour', amount: 0, unit: 'none', personId: su }] }),
+      it({ title: 'Plan the boiler check', categoryId: house, personId: yoran, follows: [{ id: 'f', kind: 'event', text: 'Boiler check', personId: null, when: 'ask', amount: 0, since: D(0) }] }),
       it({ title: 'Fix the bathroom tap', categoryId: house }),
       it({ title: 'Hang the hallway mirror', categoryId: house, personId: yoran }),
       it({ title: 'Prune the roses', date: D(5), categoryId: id(3) }), it({ title: 'Ask for a new library card', personId: su }), it({ title: 'Order dishwasher tablets', categoryId: house }),
@@ -52,7 +54,7 @@ function sample(): Data {
 function upgrade(d: Data): Data {
   const categories = d.categories.filter(c => c.id !== id(2)).map(c => (COLORS.includes(c.color) ? c : { ...c, color: 'purple' }))
   const lists = d.lists ?? sampleLists(d.items.some(i => i.id === GROCERIES && i.leads.some(l => l.id === 'a')))
-  return { ...d, lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open' })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
+  return { ...d, lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, follows: i.follows ?? [], awaiting: i.awaiting ?? null, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open' })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
 }
 let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }
@@ -64,12 +66,40 @@ try { const day = localStorage.getItem(KEY + '-day'); if (day && day < today()) 
   data = { ...data, items: data.items.filter(i => !gone.has(i.id)), done: data.done.filter(d => !gone.has(d.itemId)), lists: data.lists.map(l => (l.itemId && gone.has(l.itemId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l)) }
 }
 
+/** Which tick made an item, until someone edits it, so that unticking can take it back. */
+const born = new Map<string, string>()
+let copies = 0
+function start(parent: Item, f: Follow, at: Moment, itemId: string, from: string | null) {
+  data.items = [...data.items, spawn(parent, f, at, itemId)]
+  if (from) born.set(itemId, from)
+  const mine = (l: List) => l.itemId === parent.id && l.leadId === f.id
+  if (parent.repeat === 'none' || !from) data.lists = data.lists.map(l => (mine(l) ? { ...l, itemId, leadId: null } : l))
+  else data.lists = [...data.lists, ...data.lists.filter(mine).map(l => ({ ...l, id: id(7e11 + Date.now() % 1e11 + copies++), itemId, leadId: null, entries: l.entries.map(e => ({ ...e, id: id(8e11 + Date.now() % 1e11 + copies++), checked: false })) }))]
+}
+function follow() {
+  for (const item of data.items) for (const due of dueFollows(item, doneSet(data.done), today())) {
+    data.done = [{ itemId: item.id, key: due.key, at: new Date().toISOString() }, ...data.done]
+    start(item, due.follow, due.at, id(6e11 + Date.now() % 1e11 + copies++), `${item.id}#${due.key}`)
+  }
+}
+follow()
+
 function apply(b: any) {
-  if (b.action === 'save') {
+  if (b.action === 'nestAfter') {
+    const item = data.items.find(i => i.id === b.id)!, into = data.items.find(i => i.id === b.parentId)!
+    const { parent, follow: f } = nestAfter(item, into, b.since, doneSet(data.done), Date.now().toString(36).slice(-8))
+    data.items = data.items.filter(i => i.id !== b.id).map(i => (i.id === parent.id ? cleanItem(parent) : i))
+    data.lists = data.lists.map(l => (l.itemId === b.id ? { ...l, itemId: parent.id, leadId: f.id } : l))
+  } else if (b.action === 'startNow') {
+    const parent = data.items.find(i => i.id === b.parentId)!
+    start(parent, parent.follows.find(f => f.id === b.followId)!, b.at, b.id, null)
+    data.items = data.items.map(i => (i.id === parent.id ? { ...i, follows: i.follows.filter(f => f.id !== b.followId) } : i))
+  } else if (b.action === 'save') {
+    born.delete(b.item?.id)
     const item = cleanItem(b.item), old = data.items.find(i => i.id === item.id)
     if (old && old.date !== item.date && old.repeat === 'none' && item.repeat === 'none')
       data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith((old.date ?? '') + '|') ? { ...d, key: (item.date ?? '') + d.key.slice((old.date ?? '').length) } : d))
-    data.lists = data.lists.map(l => (l.itemId === item.id && l.leadId && !item.leads.some(x => x.id === l.leadId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l))
+    data.lists = data.lists.map(l => (l.itemId === item.id && l.leadId && ![...item.leads, ...item.follows].some(x => x.id === l.leadId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l))
     data.items = data.items.some(i => i.id === item.id) ? data.items.map(i => (i.id === item.id ? item : i)) : [...data.items, item]
   } else if (b.action === 'nest') {
     const todo = data.items.find(i => i.id === b.id)!, into = data.items.find(i => i.id === b.parentId)!
@@ -92,7 +122,14 @@ function apply(b: any) {
   } else if (b.action === 'tick') {
     if (b.done && !String(b.key).includes('|')) data.items = data.items.map(i => (i.id === b.id && i.repeat !== 'none' ? { ...i, status: 'open' } : i))
     data.done = data.done.filter(d => !(d.itemId === b.id && d.key === b.key))
-    data.lists = tickLists(data.lists, b.id, b.key, b.done)
+    const item = data.items.find(i => i.id === b.id)!
+    data.lists = tickLists(data.lists, b.id, b.key, b.done, item.follows.map(f => f.id))
+    if (!String(b.key).includes('|') && b.done && item.kind === 'todo') for (const f of item.follows) start(item, f, b.at, b.made[f.id], `${b.id}#${b.key}#${f.id}`)
+    if (!String(b.key).includes('|') && !b.done) for (const [x, from] of born) if (from.startsWith(`${b.id}#${b.key}#`) && !data.done.some(d => d.itemId === x)) {
+      data.items = data.items.filter(i => i.id !== x)
+      data.lists = item.repeat === 'none' ? data.lists.map(l => (l.itemId === x ? { ...l, itemId: b.id, leadId: from.split('#')[2] } : l)) : data.lists.filter(l => l.itemId !== x)
+      born.delete(x)
+    }
     if (b.done) data.done.unshift({ itemId: b.id, key: b.key, at: new Date().toISOString() })
   } else if (b.action === 'saveCategory') {
     const tag = cleanTag(b.tag)
@@ -110,6 +147,7 @@ function apply(b: any) {
   else if (b.action === 'checkEntry') data.lists = data.lists.map(l => ({ ...l, entries: l.entries.map(e => (e.id === b.id ? { ...e, checked: b.checked } : e)) }))
   else if (b.action === 'uncheckAll') change(b.id, l => ({ ...l, entries: l.entries.map(e => ({ ...e, checked: false })) }))
   else if (b.action === 'deleteEntries') data.lists = data.lists.map(l => ({ ...l, entries: l.entries.filter(e => !b.ids.includes(e.id)) }))
+  follow()
   keep()
 }
 function keep() {

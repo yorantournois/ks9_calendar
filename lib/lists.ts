@@ -2,12 +2,12 @@ import { addDays } from './dates.ts'
 import { currentTurn, horizon, starts } from './occurrences.ts'
 import type { Data, Item, List } from './types.ts'
 
-/** Closes or reopens lists after a tick. Ticking a parent also closes the lists of its priors, since those go away with it. */
-export function tickLists(lists: List[], itemId: string, key: string, done: boolean): List[] {
+/** Closes or reopens lists after a tick. Ticking a parent also closes the lists of its priors, since those go away with it. Lists of its posteriors (after) are left alone. */
+export function tickLists(lists: List[], itemId: string, key: string, done: boolean, after: string[] = []): List[] {
   const lead = key.split('|')[1]
   return lists.map(l => {
     if (l.itemId !== itemId) return l
-    if (done) return l.closedKey === null && (!lead || l.leadId === lead) ? { ...l, closedKey: key } : l
+    if (done) return l.closedKey === null && (lead ? l.leadId === lead : !after.includes(l.leadId ?? '')) ? { ...l, closedKey: key } : l
     return l.closedKey === key ? { ...l, closedKey: null, entries: l.entries.map(e => ({ ...e, late: false })) } : l
   })
 }

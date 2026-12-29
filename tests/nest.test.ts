@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { nest, unnest } from '../lib/nest.ts'
 import type { Item, Lead } from '../lib/types.ts'
 
-const item = (id: string, p: Partial<Item> = {}): Item => ({ id, kind: 'todo', title: id, notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], deadline: false, startDate: null, status: 'open', ...p })
+const item = (id: string, p: Partial<Item> = {}): Item => ({ id, kind: 'todo', title: id, notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
 const lead = (id: string, p: Partial<Lead> = {}): Lead => ({ id, text: id, amount: 0, unit: 'none', personId: null, ...p })
 const go = (t: Item, p: Item, done: string[] = [], start = p.date ?? '') => { let n = 0; return nest(t, p, start, new Set(done), () => 'n' + n++) }
 const how = (t: Partial<Item>, p: Partial<Item>) => { const l = go(item('t', t), item('p', p)).parent.leads[0]; return `${l.amount} ${l.unit}` }

@@ -13,6 +13,15 @@ const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slic
 
 export class Invalid extends Error {}
 
+/** What a prior has beyond the basics. Left out when empty, so that most priors stay small. */
+function leadExtras(l: any, unit: Lead['unit']): Partial<Lead> {
+  const notes = text(l.notes, 4000), extras = cleanExtras(l.extras), status = STATUSES.find(s => s.id === l.status)?.id, deadline = l.deadline === true && unit !== 'none'
+  return {
+    ...(deadline && { deadline: true as const }), ...(deadline && Number.isInteger(l.run) && l.run >= 1 && l.run <= 365 && { run: l.run }),
+    ...(unit === 'days' && isTime(l.time) && { time: l.time }), ...(isId(l.categoryId) && { categoryId: l.categoryId }),
+    ...(status && status !== 'open' && { status }), ...(notes && { notes }), ...(extras.length > 0 && { extras }),
+  }
+}
 function cleanLeads(v: any, date: string | null): Lead[] {
   const leads = new Map<string, Lead>()
   if (Array.isArray(v)) for (const l of v.slice(0, MAX_LEADS)) {
@@ -21,7 +30,7 @@ function cleanLeads(v: any, date: string | null): Lead[] {
     if (unit !== 'none' && !date) throw new Invalid('This prior counts back from a date. Pick a date, or set the prior to any time.')
     if (unit !== 'none' && (!Number.isInteger(l.amount) || l.amount < 1 || l.amount > (unit === 'hours' ? 720 : 365)))
       throw new Invalid(unit === 'hours' ? 'A prior can be 1 to 720 hours before.' : 'A prior can be 1 to 365 days before.')
-    leads.set(l.id, { id: l.id, text: text(l.text, 200), amount: unit === 'none' ? 0 : l.amount, unit, personId: isId(l.personId) ? l.personId : null, ...(text(l.place, 1000) && { place: text(l.place, 1000) }) })
+    leads.set(l.id, { id: l.id, text: text(l.text, 200), amount: unit === 'none' ? 0 : l.amount, unit, personId: isId(l.personId) ? l.personId : null, ...(text(l.place, 1000) && { place: text(l.place, 1000) }), ...leadExtras(l, unit) })
   }
   return [...leads.values()]
 }

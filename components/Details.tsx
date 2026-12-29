@@ -73,13 +73,13 @@ export function DetailsField({ extras, change, setBusy }: { extras: Extra[]; cha
 }
 
 /** On the line of an item: opens its details without opening the form. */
-export function DetailsButton({ item, show }: { item: Item; show: (i: Item) => void }) {
+export function DetailsButton<T extends Pick<Item, 'title' | 'extras'>>({ item, show }: { item: T; show: (i: T) => void }) {
   return <button className="where" onClick={() => show(item)} aria-label={`Details of ${item.title}: ${item.extras.map(nameOf).join(', ')}`}>
     <svg viewBox="0 0 24 24" aria-hidden><path d="m19.500 11.500-7.600 7.600a4.600 4.600 0 0 1-6.500-6.500l8-8a3.100 3.100 0 0 1 4.400 4.400l-7.900 7.900a1.500 1.500 0 0 1-2.200-2.200l7-7" /></svg><span>{item.extras.map(nameOf).join(', ')}</span>
   </button>
 }
 /** Everything at hand: codes to copy and files to show, large enough to scan. */
-export function DetailsSheet({ item, close, edit }: { item: Item; close: () => void; edit: () => void }) {
+export function DetailsSheet({ item, close, edit }: { item: Pick<Item, 'title' | 'extras'>; close: () => void; edit: () => void }) {
   return <Sheet title={item.title} close={close}>
     <div className="details">
       {item.extras.map(x => <section key={x.id}>{(x.file || (x.label && x.text)) && <h3>{nameOf(x)}</h3>}{x.file ? <FileView x={x} /> : <TextView text={x.text || x.label} />}</section>)}

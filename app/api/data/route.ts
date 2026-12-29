@@ -2,7 +2,7 @@ import { signedIn } from '../../../lib/auth.ts'
 import { isDate } from '../../../lib/dates.ts'
 import { q, together } from '../../../lib/db.ts'
 import { dueFollows, spawn, type Moment } from '../../../lib/follow.ts'
-import { nest, nestAfter, unnest } from '../../../lib/nest.ts'
+import { nest, nestAfter, unnest, withStatus } from '../../../lib/nest.ts'
 import { after } from 'next/server'
 import type pg from 'pg'
 import { sweep } from '../../../lib/store.ts'
@@ -158,7 +158,7 @@ export const POST = (req: Request) => guarded(async () => {
         const ticks = await c.query<{ key: string }>('select key from done where item_id = $1', [b.id])
         const r = nest(todo, into, into.date ? b.start : '', new Set(ticks.rows.map(d => `${b.id}#${d.key}`)), () => crypto.randomUUID().slice(0, 8))
         const parent = cleanItem(r.parent)
-        await c.query('update items set leads = $2, notes = $3, extras = $4 where id = $1', [parent.id, JSON.stringify(parent.leads), parent.notes, JSON.stringify(parent.extras)])
+        await c.query('update items set leads = $2 where id = $1', [parent.id, JSON.stringify(parent.leads)])
         for (const [from, to] of Object.entries(r.ids))
           await c.query(`update lists set item_id = $2, lead_id = $3 where item_id = $1 and coalesce(lead_id, '') = $4 and closed_at is null`, [b.id, parent.id, to, from])
         await c.query('delete from items where id = $1', [b.id])
@@ -203,7 +203,7 @@ export const POST = (req: Request) => guarded(async () => {
         const { rows } = await c.query<Item>(`${ITEMS} where id = $1 for update`, [b.parentId])
         if (!rows[0]) return false
         const r = unnest(rows[0], b.leadId, rows[0].date ? b.start : '', crypto.randomUUID()), t = cleanItem(r.todo)
-        await c.query('insert into items (id, kind, title, category_id, person_id, date, time, place) values ($1, $2, $3, $4, $5, $6, $7, $8)', [t.id, t.kind, t.title, t.categoryId, t.personId, t.date, t.time, t.place])
+        await c.query('insert into items (id, kind, title, category_id, person_id, date, time, place, notes, extras, deadline, start_date, status) values ($1, $2, $3, (select id from categories where id = $4), $5, $6, $7, $8, $9, $10, $11, $12, $13)', [t.id, t.kind, t.title, t.categoryId, t.personId, t.date, t.time, t.place, t.notes, JSON.stringify(t.extras), t.deadline, t.startDate, t.status])
         await c.query('update items set leads = $2 where id = $1', [b.parentId, JSON.stringify(r.parent.leads)])
         await c.query('update lists set item_id = $3, lead_id = null, closed_key = null, closed_at = null where item_id = $1 and lead_id = $2', [b.parentId, b.leadId, t.id])
         return true
@@ -227,6 +227,7 @@ export const POST = (req: Request) => guarded(async () => {
           if (!r.rowCount) return
           // The next turn of a repeating to-do starts afresh.
           if (lead === undefined) await c.query(`update items set status = 'open' where id = $1 and repeat <> 'none'`, [b.id])
+          else if (item.repeat !== 'none' && item.leads.some(l => l.id === lead && l.status)) await c.query('update items set leads = $2 where id = $1', [b.id, JSON.stringify(withStatus(item.leads, lead, 'open'))])
           await c.query('update lists set closed_key = $2, closed_at = clock_timestamp() where item_id = $1 and closed_at is null and ($3::text is null or lead_id = $3) and coalesce(lead_id, \'\') <> all($4::text[])', [b.id, b.key, lead ?? null, item.follows.map(f => f.id)])
           if (at && item.kind === 'todo') for (const f of item.follows) await start(c, item, f, at, isId(b.made[f.id]) ? b.made[f.id] : crypto.randomUUID(), `${b.id}#${b.key}#${f.id}`)
           return
@@ -246,7 +247,11 @@ export const POST = (req: Request) => guarded(async () => {
     }
     case 'status':
       if (!isId(b.id) || !STATUSES.some(s => s.id === b.status)) throw new Invalid('Unknown status.')
-      await q(`update items set status = $2 where id = $1 and kind = 'todo'`, [b.id, b.status])
+      if (b.leadId === undefined) await q(`update items set status = $2 where id = $1 and kind = 'todo'`, [b.id, b.status])
+      else await together(async c => {
+        const { rows: [item] } = await c.query<Item>(`${ITEMS} where id = $1 for update`, [b.id])
+        if (item) await c.query('update items set leads = $2 where id = $1', [b.id, JSON.stringify(withStatus(item.leads, b.leadId, b.status))])
+      })
       break
     case 'saveCategory': {
       const t = cleanCategory(b.tag)

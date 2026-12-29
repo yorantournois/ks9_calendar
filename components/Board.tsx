@@ -1,20 +1,21 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { relative } from '../lib/dates.ts'
+import { addDays, relative } from '../lib/dates.ts'
 import { bundleOf, openParts } from '../lib/bundle.ts'
-import { currentTurn, line } from '../lib/occurrences.ts'
-import { isFor, STATUSES, type Data, type Item, type Status } from '../lib/types.ts'
+import { currentTurn, leadMoment, line } from '../lib/occurrences.ts'
+import { isFor, STATUSES, type Data, type Item, type Lead, type Status } from '../lib/types.ts'
 import { DAY, KEEP_DAYS } from '../lib/wipe.ts'
-import useFilters, { passesBundle, Switch, type Filter } from './Filters.tsx'
+import useFilters, { passesBundle, passesPrior, Switch, type Filter } from './Filters.tsx'
 import type { Draft } from './ItemSheet.tsx'
 import StatusIcon, { BundleIcon, Repeats } from './StatusIcon.tsx'
 
 type Column = Status | 'closed'
-type Card = { item: Item; start: string; col: Column; open: number; parts?: number; sort: string }
+/** key: what to tick. lead: set when the card is a prior of the item; at is its own day. */
+type Card = { item: Item; lead?: Lead; start: string; at: string; key: string; col: Column; open: number; parts?: number; sort: string }
 type Drag = { card: Card; x: number; y: number; dx: number; dy: number; width: number; over: Column | null }
 type Props = {
   data: Data; done: Set<string>; now: string; filter: Filter; setFilter: (f: Filter) => void
-  tick: (i: Item, key: string, on: boolean) => Promise<string | null>; setStatus: (i: Item, s: Status) => Promise<string | null>
+  tick: (i: Item, key: string, on: boolean) => Promise<string | null>; setStatus: (i: Item, s: Status, leadId?: string) => Promise<string | null>
   open: (d: Draft) => void; say: (text: string) => void
 }
 const COLUMNS: { id: Column; name: string }[] = [...STATUSES, { id: 'closed', name: 'Closed' }]
@@ -25,28 +26,38 @@ export default function Board({ data, done, now, filter, setFilter, tick, setSta
   const filters = useFilters({ data, filter, set: setFilter, on: 'board' })
   const { who } = filter
   const fits = (i: Item) => i.kind === 'todo' && passesBundle(filter, i, data, done) && (isFor(i.personId, who) || openParts(data.items, done, i.id).some(p => isFor(p.personId, who)))
+  const fitsPrior = (i: Item, l: Lead) => passesPrior(filter, i, l, data) && isFor(l.personId ?? i.personId, who)
   const cards: Card[] = [
-    ...data.items.filter(i => fits(i) && !bundleOf(data.items, done, i)).flatMap(item => {
+    // A prior has a card of its own, like any to-do. Of the external events only the coming week, since there can be many.
+    ...data.items.filter(i => !i.synced || i.date! <= addDays(now, 7)).flatMap((item): Card[] => {
       const l = line(item, done, now)
-      if (!l || (filter.repeatToday && item.repeat !== 'none' && l.start > now)) return []
-      return [{ item, start: l.start, col: item.status, open: l.priors.length, parts: openParts(data.items, done, item.id).length, sort: l.sort }]
+      if (!l) return []
+      const own = fits(item) && !bundleOf(data.items, done, item) && !(filter.repeatToday && item.repeat !== 'none' && l.start > now)
+      return [
+        ...(own ? [{ item, start: l.start, at: l.start, key: l.start, col: item.status, open: l.priors.length, parts: openParts(data.items, done, item.id).length, sort: l.sort }] : []),
+        ...l.priors.filter(e => fitsPrior(item, e.lead!) && !(filter.repeatToday && item.repeat !== 'none' && e.day > now))
+          .map(e => ({ item, lead: e.lead!, start: e.start, at: e.day, key: e.key, col: e.lead!.status ?? 'open', open: 0, sort: e.day || '9999' })),
+      ]
     }).sort((a, b) => a.sort.localeCompare(b.sort)),
     // Closed shows one-time to-dos of the past week; a repeating one simply moves on to its next turn.
-    ...data.done.filter(d => Date.parse(d.at) > Date.now() - KEEP_DAYS * DAY).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap(d => {
-      const item = data.items.find(i => i.id === d.itemId)
-      return item && item.repeat === 'none' && d.key === (item.date ?? '') && fits(item) && !data.items.some(b => b.id === item.bundleId) ? [{ item, start: d.key, col: 'closed' as const, open: 0, sort: '' }] : []
+    ...data.done.filter(d => Date.parse(d.at) > Date.now() - KEEP_DAYS * DAY).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap((d): Card[] => {
+      const item = data.items.find(i => i.id === d.itemId), [start, leadId] = d.key.split('|')
+      if (!item || item.repeat !== 'none' || start !== (item.date ?? '')) return []
+      const lead = item.leads.find(l => l.id === leadId), card = { item, start, key: d.key, col: 'closed' as const, open: 0, sort: '' }
+      if (leadId) return lead && fitsPrior(item, lead) ? [{ ...card, lead, at: leadMoment(start, item.time, lead).day }] : []
+      return fits(item) && !data.items.some(b => b.id === item.bundleId) ? [{ ...card, at: start }] : []
     }),
   ]
 
   async function move(card: Card, to: Column) {
     if (card.col === to) return
     if (to === 'closed') {
-      const next = card.item.repeat === 'none' ? null : currentTurn(card.item, new Set([...done, `${card.item.id}#${card.start}`]), now)
-      if (!(await tick(card.item, card.start, true)) && next) say(`Done for now. Next time: ${relative(next, now)}.`)
+      const next = card.lead || card.item.repeat === 'none' ? null : currentTurn(card.item, new Set([...done, `${card.item.id}#${card.start}`]), now)
+      if (!(await tick(card.item, card.key, true)) && next) say(`Done for now. Next time: ${relative(next, now)}.`)
       return
     }
-    const failed = card.item.status === to ? null : await setStatus(card.item, to)
-    if (!failed && card.col === 'closed') await tick(card.item, card.start, false)
+    const failed = (card.lead ? card.lead.status ?? 'open' : card.item.status) === to ? null : await setStatus(card.item, to, card.lead?.id)
+    if (!failed && card.col === 'closed') await tick(card.item, card.key, false)
   }
 
   const board = useRef<HTMLDivElement>(null)
@@ -132,8 +143,8 @@ export default function Board({ data, done, now, filter, setFilter, tick, setSta
             <section key={c.id} className="col" data-col={c.id} data-over={!!drag && drag.over === c.id && drag.card.col !== c.id} aria-label={c.name}>
               <h2><StatusIcon status={c.id} />{c.name} <span>{list.length}</span></h2>
               {list.map(x => (
-                <button key={x.item.id + x.start} className="card" data-held={drag?.card.item.id === x.item.id} onPointerDown={e => grab(e, x)} onContextMenu={e => e.preventDefault()}
-                  onClick={() => { if (!dropped.current) open({ item: x.item, isNew: false, start: x.start }) }}><Face card={x} data={data} now={now} /></button>
+                <button key={x.item.id + x.key} className="card" data-held={drag?.card.item.id === x.item.id && drag.card.key === x.key} onPointerDown={e => grab(e, x)} onContextMenu={e => e.preventDefault()}
+                  onClick={() => { if (!dropped.current) open({ item: x.item, isNew: false, start: x.start, priorId: x.lead?.id }) }}><Face card={x} data={data} now={now} /></button>
               ))}
               {!list.length && <p className="empty">{c.id === 'closed' ? 'Closed to-dos stay here for a week.' : 'Drag a to-do here.'}</p>}
             </section>
@@ -146,12 +157,14 @@ export default function Board({ data, done, now, filter, setFilter, tick, setSta
   )
 }
 
-function Face({ card: { item, start, col, open, parts = 0 }, data, now }: { card: Card; data: Data; now: string }) {
-  const cat = data.categories.find(c => c.id === item.categoryId), person = data.people.find(p => p.id === item.personId)
+function Face({ card: { item, lead, start, at, col, open, parts = 0 }, data, now }: { card: Card; data: Data; now: string }) {
+  const cat = data.categories.find(c => c.id === (lead?.categoryId ?? item.categoryId)), person = data.people.find(p => p.id === (lead?.personId ?? item.personId))
+  const deadline = lead ? lead.deadline : item.deadline
   return <>
-    <span className="title" data-closed={col === 'closed'}>{parts > 0 && <BundleIcon />}{item.title}{item.repeat !== 'none' && <Repeats />}</span>
-    {(cat || person || start || open > 0 || parts > 0) && <span className="facts">
-      {start && <span className={item.deadline ? 'due' : ''} data-late={col !== 'closed' && start < now}>{item.deadline ? `Deadline ${relative(start, now)}` : relative(start, now)}</span>}
+    <span className="title" data-closed={col === 'closed'}>{parts > 0 && <BundleIcon />}{lead ? lead.text || `Get ready for ${item.title}` : item.title}{item.repeat !== 'none' && <Repeats />}</span>
+    {(cat || person || at || lead || open > 0 || parts > 0) && <span className="facts">
+      {at && <span className={deadline ? 'due' : ''} data-late={col !== 'closed' && at < now}>{deadline ? `Deadline ${relative(at, now)}` : relative(at, now)}</span>}
+      {lead && <span>For {item.title}{start && item.kind === 'event' && `, ${relative(start, now)}`}</span>}
       {parts > 0 && <span>{parts === 1 ? '1 to-do' : `${parts} to-dos`} in it</span>}
       {open > 0 && <span>{open === 1 ? '1 prior first' : `${open} priors first`}</span>}
       {cat && <span className={`c-${cat.color}`}><i aria-hidden />{cat.name}</span>}

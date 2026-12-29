@@ -6,6 +6,7 @@ import { place } from '../lib/place.ts'
 import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { doneSet, entriesBetween, leadMoment, line, overdue, priors, runUp, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
 import { isFor, STATUSES, type Data, type Follow, type Item, type Status, type Tag } from '../lib/types.ts'
+import { VERSION } from '../lib/version.ts'
 import { picked, spawn, type Moment } from '../lib/follow.ts'
 import { partyOf } from '../lib/birthdays.ts'
 import { bundleOf, covered, openParts, together } from '../lib/bundle.ts'
@@ -311,6 +312,7 @@ function Home({ filter, setFilter, ...p }: Ctx & Filtered & { goTodo: () => void
         {loose.length ? <ul>{loose.slice(0, 5).map(e => <RowWithPriors key={e.id} {...p} e={e} only={theirs} />)}</ul> : nothing('No open to-dos.')}
         {loose.length > 5 && <button className="link" onClick={p.goTodo}>{filters.active ? 'Go to all to-dos' : `Show all ${loose.length} to-dos`}</button>}
       </section>
+      <p className="version">KS9 Home v{VERSION}</p>
     </main>
   )
 }

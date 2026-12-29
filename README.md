@@ -33,6 +33,8 @@ Copy `.env.example` to `.env.local`, fill it in, then run `npm install` and `npm
 
 ## Versions
 
+The number at the bottom of Home is in `lib/version.ts`. Raise the last part with every push to `main` (2.5 becomes 2.6), and the first part only for a new version (3.0), which also gets its own branch.
+
 - `main` is what is live. Every push to it updates the app.
 - `v0` (28 December 2026), `v1` (29 December 2026: deadlines, statuses, board, posteriors) and `v2` (29 December 2026: locations, favourite places, details with files, repeat symbol, pick-up days) are saved copies that do not change.
 

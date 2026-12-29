@@ -194,3 +194,4 @@ button.where { text-align: left } .filekind { color: var(--soft); font-size: .93
 .month.tight { gap: 0 14px } .month.tight .filterbtn { margin-left: 0; gap: 5px } .month.tight h1 { margin-right: auto }
 @media (max-width: 440px) { .month.tight .filterbtn > svg { display: none } }
 .knows { margin: 6px 0 0 52px; font-size: .875rem; color: var(--soft) }
+.version { margin-top: 32px; text-align: center; font-size: .8125rem; color: var(--soft) }

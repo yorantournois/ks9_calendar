@@ -13,7 +13,7 @@ export const startsAt = (p: Plan) => moment(p.date, p.time ?? (p.kind === 'stay'
 export const endsAt = (p: Plan) => (p.endTime ? moment(lastDay(p), p.endTime, p.endZone) : p.kind === 'travel' && p.time ? startsAt(p) + 3 * 36e5 : moment(lastDay(p), p.kind === 'stay' ? '11:00' : '23:59', p.endZone))
 /** Without a time something comes last on its day. */
 const rank = (p: Plan) => (p.time || p.kind === 'stay' ? startsAt(p) : moment(p.date, '23:58', p.zone))
-const order = (a: Plan, b: Plan) => rank(a) - rank(b) || a.title.localeCompare(b.title)
+const order = (a: Plan, b: Plan) => (a.kind === 'other' && b.kind === 'other' ? 0 : rank(a) - rank(b)) || a.title.localeCompare(b.title)
 export const sorted = (plans: Plan[]) => [...plans].sort(order)
 
 /** The journey you are on, or else the next one. */

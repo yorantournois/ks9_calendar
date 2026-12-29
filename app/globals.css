@@ -166,3 +166,5 @@ section > .switch { background: var(--white); margin: 8px 0 } section > .explain
 .row[data-after=true] { margin-left: calc(33px + var(--depth, 0) * 18px) }
 .where { display: inline-flex; align-items: center; align-self: flex-start; gap: 5px; max-width: 100%; min-height: 40px; margin-top: -4px; padding: 0 8px 2px 0; color: var(--link); font-size: .9375rem; font-weight: 600; text-decoration: none } .where svg { width: 18px; height: 18px; flex: none; margin-top: -3px } .where span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .maplink { display: inline-flex; align-items: center; text-decoration: none }
+/* The chosen tab: its icon sits on a light blue pill. */
+nav button svg { box-sizing: content-box; width: 22px; height: 22px; padding: 3px 13px; border-radius: 14px } nav [aria-current=page] { color: var(--ink); font-weight: 700 } nav [aria-current=page] svg { background: var(--link); color: var(--on-yellow) }

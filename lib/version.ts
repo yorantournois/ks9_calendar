@@ -1,5 +1,20 @@
 /**
- * Shown at the bottom of Home. Goes up with every shipment: the last number each time, the first one (and back to .0)
- * only when Yoran calls it a new version. 2.0 is the saved copy v2.
+ * Every shipment, newest first, with the time it went live (Dutch time). The first one is the version at the bottom of
+ * Home; tapping that shows this list. With each push to main, add one on top and raise the last number. The first number
+ * only goes up (and the last one back to 0) when Yoran calls it a new version; that one also gets its own branch.
  */
-export const VERSION = '2.5'
+export const VERSIONS: { v: string; at: string; added: string[] }[] = [
+  { v: '2.6', at: '2026-12-29T16:55', added: ['Tap the version number to see what was added, per version'] },
+  { v: '2.5', at: '2026-12-29T16:52', added: ['Bundles: do several to-dos as one task and tick them off together', 'New to-dos get a category by themselves, from a built-in word list and your own words', 'A button to sort the to-dos without a category', 'Version number at the bottom of Home'] },
+  { v: '2.4', at: '2026-12-29T16:22', added: ['Assign things to both of you, also in the filters'] },
+  { v: '2.3', at: '2026-12-29T15:45', added: ['Turn an event into a to-do, or the other way around'] },
+  { v: '2.2', at: '2026-12-29T15:39', added: ['Done things disappear from Home and the Calendar, with an Undo button', 'Edit items in a list', 'Remove items from a list instead of ticking them'] },
+  { v: '2.1', at: '2026-12-29T12:02', added: ['Birthdays: every year, with a separate day for the celebration', 'Holidays as their own kind of event', 'Take out the trash moved to 20:00 the evening before'] },
+  { v: '2.0', at: '2026-12-29T10:51', added: ['Trash pick-up days from the municipality, synced every night', 'Take out the trash as a prior for every pick-up', 'A symbol for everything that repeats', 'Favourite places in a popup', 'Details save with just one field filled in'] },
+  { v: '1.2', at: '2026-12-29T10:11', added: ['Details: booking numbers, codes, photos and PDFs', 'Favourite places', 'Locations on priors'] },
+  { v: '1.1', at: '2026-12-29T10:04', added: ['Locations that open in Google Maps', 'Clearer selected tab'] },
+  { v: '1.0', at: '2026-12-29T09:49', added: ['Posteriors: what comes after a to-do or event, also in a chain', 'Link lists while adding something new'] },
+  { v: '0.1', at: '2026-12-29T08:15', added: ['Start dates and deadlines', 'Statuses, with symbols', 'The Board tab'] },
+  { v: '0.0', at: '2026-12-28T22:52', added: ['Home, Calendar and To-do, shared with one password', 'Categories and filters, with a Home filter per phone', 'Priors, with or without a date', 'Repeating, in any pattern, and skipping dates', 'Lists and checklists', 'Upcoming events, and Completed for 7 days'] },
+]
+export const VERSION = VERSIONS[0].v

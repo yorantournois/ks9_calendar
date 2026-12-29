@@ -23,6 +23,7 @@ import { Pin } from './Places.tsx'
 import PriorSheet from './PriorSheet.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Settings from './Settings.tsx'
+import Versions from './Versions.tsx'
 import StatusIcon, { BundleIcon, Repeats, TypeIcon } from './StatusIcon.tsx'
 
 export type Send = (body: Record<string, unknown>, optimistic?: (d: Data) => Data) => Promise<string | null>
@@ -279,6 +280,7 @@ function Home({ filter, setFilter, ...p }: Ctx & Filtered & { goTodo: () => void
   const all = useMemo(() => entriesBetween(data.items, done, now, addDays(now, 6)), [data, done, now]).filter(e => show(e) && later(e))
   // What is done is out of sight here; it is under Completed in the To-do tab.
   const week = all.filter(e => !e.done)
+  const [news, setNews] = useState(false)
   const todays = week.filter(e => e.day === now)
   // Deadlines after today have a section of their own, so they are left out of the days below it.
   const deadlines = useMemo(() => upcomingDeadlines(data.items, done, now), [data, done, now]).filter(e => show(e) && later(e))
@@ -312,7 +314,8 @@ function Home({ filter, setFilter, ...p }: Ctx & Filtered & { goTodo: () => void
         {loose.length ? <ul>{loose.slice(0, 5).map(e => <RowWithPriors key={e.id} {...p} e={e} only={theirs} />)}</ul> : nothing('No open to-dos.')}
         {loose.length > 5 && <button className="link" onClick={p.goTodo}>{filters.active ? 'Go to all to-dos' : `Show all ${loose.length} to-dos`}</button>}
       </section>
-      <p className="version">KS9 Home v{VERSION}</p>
+      <button className="version" onClick={() => setNews(true)} aria-label={`Version ${VERSION}, see what is new`}>KS9 Home v{VERSION}</button>
+      {news && <Versions close={() => setNews(false)} />}
     </main>
   )
 }

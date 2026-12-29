@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { diffDays, fmt, today } from '../lib/dates.ts'
 import type { Data, Lead } from '../lib/types.ts'
 import type { Send } from './App.tsx'
-import { PriorFields, type Draft, type ListTools } from './ItemSheet.tsx'
+import { PriorFields, PriorMore, type Draft, type ListTools } from './ItemSheet.tsx'
 import { LinkedLists } from './Lists.tsx'
 import Sheet from './Sheet.tsx'
 
@@ -15,11 +15,16 @@ export default function PriorSheet({ draft, lists, data, send, close, openParent
   const [lead, setLead] = useState<Lead>(() => draft.item.leads.find(l => l.id === draft.priorId) ?? { id: draft.priorId!, text: '', amount: Math.min(7, Math.max(1, diffDays(today(), draft.start || today()))), unit: 'days', personId: null, deadline: true })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // Closed is the tick of this turn, as with any to-do.
+  const key = `${draft.start ?? parent.date ?? ''}|${lead.id}`, was = lists.done.has(`${parent.id}#${key}`)
+  const [closed, setClosed] = useState(was)
   async function store(leads: Lead[], loose = false) {
     setBusy(true)
     const e = await send({ action: 'save', item: { ...parent, leads }, isNew: false })
       ?? (loose ? await send({ action: 'unnest', parentId: parent.id, leadId: lead.id, start: draft.start ?? parent.date ?? '' }) : null)
-    if (e) { setError(e); setBusy(false) } else close()
+    if (e) { setError(e); return setBusy(false) }
+    close()
+    if (!isNew && !loose && closed !== was && leads.some(l => l.id === lead.id)) lists.tick({ ...parent, leads }, key, closed)
   }
   const edited = isNew ? [...parent.leads, lead] : parent.leads.map(l => (l.id === lead.id ? lead : l))
   return (
@@ -30,6 +35,7 @@ export default function PriorSheet({ draft, lists, data, send, close, openParent
         </button>
         {!isNew && <LinkedLists {...lists} item={parent} leadId={lead.id} start={draft.start ?? ''} />}
         <div className="prior plain"><PriorFields focus={isNew} lead={lead} date={draft.start ?? parent.date} time={parent.time} people={data.people} places={data.places} send={send} set={p => { setLead(l => ({ ...l, ...p })); setError('') }} /></div>
+        <PriorMore lead={lead} parent={parent} date={draft.start ?? parent.date} time={parent.time} data={data} set={p => { setLead(l => ({ ...l, ...p })); setError('') }} change={f => setLead(l => ({ ...l, extras: f(l.extras ?? []) }))} setBusy={setBusy} {...(!isNew && { closed, setClosed })} />
         {parent.repeat !== 'none' && <p className="explain">{parent.title} repeats, so this counts every time.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{isNew ? 'Add' : 'Save'}</button>

@@ -31,3 +31,18 @@ test('a deadline survives becoming a prior and back', () => {
   const back = unnest(parent, ids[''], '2027-02-20', id(3)).todo
   assert.equal(back.deadline, true); assert.equal(back.date, '2027-02-01')
 })
+test('a prior keeps everything a to-do has, there and back', () => {
+  const todo = cleanItem({ id: id(2), kind: 'todo', title: 'Visa', date: '2027-02-01', startDate: '2027-01-20', time: '17:00', deadline: true, repeat: 'none', status: 'blocked', categoryId: id(8), notes: 'form B', extras: [{ id: id(9), label: 'Ref', text: '12', file: null }] })
+  const { parent, ids } = nest(todo, trip([]), '2027-02-20', new Set(), () => 'x1')
+  const kept = cleanItem(parent)
+  assert.deepEqual([kept.leads[0].run, kept.leads[0].time, kept.leads[0].status, kept.notes], [12, '17:00', 'blocked', ''])
+  const back = cleanItem(unnest(kept, ids[''], '2027-02-20', id(2)).todo)
+  for (const k of ['title', 'date', 'startDate', 'time', 'deadline', 'status', 'categoryId', 'notes'] as const) assert.equal(back[k], todo[k], k)
+  assert.deepEqual(back.extras, todo.extras)
+})
+test('a prior with a start shows on that day too, even when that is long before', () => {
+  const t = trip([lead({ run: 20 })])
+  const [e] = entriesBetween([t], new Set(), '2027-01-21', '2027-01-21')
+  assert.deepEqual([e.role, e.key], ['start', '2027-02-20|a'])
+  assert.equal(overdue([t], new Set(), '2027-01-25').length, 0)
+})

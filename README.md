@@ -40,3 +40,11 @@ The number at the bottom of Home is in `lib/version.ts`. It comes from the list 
 - `v3` is being worked on: trips. It is not live; `main` is still V2 and gets merged into it.
 
 To go back, deploy one of those branches to production. Newer versions only add to the database, so an older one keeps working on it and nothing gets lost when moving forward again.
+
+## Notifications
+
+A phone turns them on in Settings, at the top of Home. Its address is kept in the table `phones`; the keys to send with are made once and kept in `settings`, so nothing has to be set in Vercel. `public/sw.js` only shows notifications and keeps nothing of the app. On an iPhone it only works from the Home Screen.
+
+## Reminders
+
+`remind` on an item or prior is a number of minutes before it (see `lib/remind.ts`). After every change, and every night, `lib/reminders.ts` puts the reminders of the next 26 hours in a queue of Vercel (topic `reminders`), each with a delay. When one comes out, `app/api/remind` looks again whether it still counts and sends it once. The table `reminders` remembers what is queued and sent.

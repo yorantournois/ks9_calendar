@@ -2,16 +2,17 @@ import { signedIn } from '../../../lib/auth.ts'
 import { isDate } from '../../../lib/dates.ts'
 import { q, together } from '../../../lib/db.ts'
 import { dueFollows, spawn, type Moment } from '../../../lib/follow.ts'
-import { nest, nestAfter, unnest } from '../../../lib/nest.ts'
+import { nest, nestAfter, unnest, withStatus } from '../../../lib/nest.ts'
 import { after } from 'next/server'
 import type pg from 'pg'
+import { planReminders } from '../../../lib/reminders.ts'
 import { sweep } from '../../../lib/store.ts'
 import { syncPickups } from '../../../lib/sync.ts'
 import { STATUSES, type Follow, type Item, type Plan } from '../../../lib/types.ts'
 import { KEEP_DAYS } from '../../../lib/wipe.ts'
 import { cleanEntry, cleanFollows, cleanItem, cleanList, cleanSpot, cleanCategory, Invalid, isId, isLeadId, cleanPlan, MAX_PLANS } from '../../../lib/validate.ts'
 
-const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf", bundle_id "bundleId", until, plans from items`
+const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf", bundle_id "bundleId", until, remind, plans from items`
 const no = (error: string, status: number) => Response.json({ error }, { status })
 
 /** Closed lists last until the end of the day at home; see List in lib/types.ts for what happens then. */
@@ -91,10 +92,14 @@ function moment(v: any): Moment {
   if (!isDate(v?.day)) throw new Invalid('Unknown day.')
   return { day: v.day, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(v.time) ? v.time : null }
 }
+let planned = 0
+const remindLater = () => planReminders().catch(e => console.error('reminders not planned', e))
 export const GET = () => guarded(async () => {
   // After the answer, so nobody waits for it.
   after(() => sweep().catch(e => console.error('files not cleaned up', e)))
   after(() => syncPickups().catch(e => console.error('pick-up days not synced', e)))
+  // The night does this too; now and then in between, in case that was missed.
+  if (Date.now() - planned > 36e5) { planned = Date.now(); after(remindLater) }
   return all()
 })
 
@@ -104,13 +109,13 @@ export const POST = (req: Request) => guarded(async () => {
   switch (b?.action) {
     case 'save': {
       const i = cleanItem(b.item)
-      const vals = [i.id, i.kind, i.title, i.notes, i.categoryId, i.personId, i.date, i.endDate, i.time, i.endTime, i.repeat, JSON.stringify(i.leads), JSON.stringify(i.skips), i.deadline, i.startDate, i.status, b.item.follows === undefined ? null : JSON.stringify(i.follows), i.awaiting, b.item.place === undefined ? null : i.place, b.item.extras === undefined ? null : JSON.stringify(i.extras), i.type, i.partyOf, i.until]
-      if (b.isNew) await q(`insert into items (id, kind, title, notes, category_id, person_id, date, end_date, time, end_time, repeat, leads, skips, deadline, start_date, status, follows, awaiting, place, extras, type, party_of, until)
-        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,coalesce($17::jsonb, '[]'),$18,coalesce($19::text, ''), coalesce($20::jsonb, '[]'), $21, (select id from items where id = $22), $23) on conflict (id) do nothing`, vals)
+      const vals = [i.id, i.kind, i.title, i.notes, i.categoryId, i.personId, i.date, i.endDate, i.time, i.endTime, i.repeat, JSON.stringify(i.leads), JSON.stringify(i.skips), i.deadline, i.startDate, i.status, b.item.follows === undefined ? null : JSON.stringify(i.follows), i.awaiting, b.item.place === undefined ? null : i.place, b.item.extras === undefined ? null : JSON.stringify(i.extras), i.type, i.partyOf, i.until, i.remind ?? null]
+      if (b.isNew) await q(`insert into items (id, kind, title, notes, category_id, person_id, date, end_date, time, end_time, repeat, leads, skips, deadline, start_date, status, follows, awaiting, place, extras, type, party_of, until, remind)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,coalesce($17::jsonb, '[]'),$18,coalesce($19::text, ''), coalesce($20::jsonb, '[]'), $21, (select id from items where id = $22), $23, $24) on conflict (id) do nothing`, vals)
       else {
         const old = (await q('select date, repeat from items where id = $1', [i.id])).rows[0]
         const r = await q(`update items set kind=$2, title=$3, notes=$4, category_id=$5, person_id=$6, date=$7, end_date=$8, time=$9, end_time=$10, repeat=$11, leads=$12, skips=$13, deadline=$14, start_date=$15, status=$16, follows=coalesce($17::jsonb, follows), awaiting=$18, place=coalesce($19::text, place), extras=coalesce($20::jsonb, extras),
-          type=case when $24 then $21 else type end, party_of=case when $24 then (select p.id from items p where p.id = $22) else party_of end, until=case when $25 or $11 = 'none' then $23 else until end, born=null where id=$1`, [...vals, b.item.type !== undefined, b.item.until !== undefined])
+          type=case when $25 then $21 else type end, party_of=case when $25 then (select p.id from items p where p.id = $22) else party_of end, until=case when $26 or $11 = 'none' then $23 else until end, remind=case when $27 or $7::text is null then $24 else remind end, born=null where id=$1`, [...vals, b.item.type !== undefined, b.item.until !== undefined, b.item.remind !== undefined])
         if (!r.rowCount) return no('Someone just removed that. The list is now up to date.', 409)
         if (b.item.type !== undefined && i.type !== 'birthday') await q('update items set party_of = null where party_of = $1', [i.id])
         // Only one-time to-dos can be bundled.
@@ -173,7 +178,7 @@ export const POST = (req: Request) => guarded(async () => {
         const ticks = await c.query<{ key: string }>('select key from done where item_id = $1', [b.id])
         const r = nest(todo, into, into.date ? b.start : '', new Set(ticks.rows.map(d => `${b.id}#${d.key}`)), () => crypto.randomUUID().slice(0, 8))
         const parent = cleanItem(r.parent)
-        await c.query('update items set leads = $2, notes = $3, extras = $4 where id = $1', [parent.id, JSON.stringify(parent.leads), parent.notes, JSON.stringify(parent.extras)])
+        await c.query('update items set leads = $2 where id = $1', [parent.id, JSON.stringify(parent.leads)])
         for (const [from, to] of Object.entries(r.ids))
           await c.query(`update lists set item_id = $2, lead_id = $3 where item_id = $1 and coalesce(lead_id, '') = $4 and closed_at is null`, [b.id, parent.id, to, from])
         await c.query('delete from items where id = $1', [b.id])
@@ -218,7 +223,7 @@ export const POST = (req: Request) => guarded(async () => {
         const { rows } = await c.query<Item>(`${ITEMS} where id = $1 for update`, [b.parentId])
         if (!rows[0]) return false
         const r = unnest(rows[0], b.leadId, rows[0].date ? b.start : '', crypto.randomUUID()), t = cleanItem(r.todo)
-        await c.query('insert into items (id, kind, title, category_id, person_id, date, time, place) values ($1, $2, $3, $4, $5, $6, $7, $8)', [t.id, t.kind, t.title, t.categoryId, t.personId, t.date, t.time, t.place])
+        await c.query('insert into items (id, kind, title, category_id, person_id, date, time, place, notes, extras, deadline, start_date, status, remind) values ($1, $2, $3, (select id from categories where id = $4), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)', [t.id, t.kind, t.title, t.categoryId, t.personId, t.date, t.time, t.place, t.notes, JSON.stringify(t.extras), t.deadline, t.startDate, t.status, t.remind])
         await c.query('update items set leads = $2 where id = $1', [b.parentId, JSON.stringify(r.parent.leads)])
         await c.query('update lists set item_id = $3, lead_id = null, closed_key = null, closed_at = null where item_id = $1 and lead_id = $2', [b.parentId, b.leadId, t.id])
         return true
@@ -242,6 +247,7 @@ export const POST = (req: Request) => guarded(async () => {
           if (!r.rowCount) return
           // The next turn of a repeating to-do starts afresh.
           if (lead === undefined) await c.query(`update items set status = 'open' where id = $1 and repeat <> 'none'`, [b.id])
+          else if (item.repeat !== 'none' && item.leads.some(l => l.id === lead && l.status)) await c.query('update items set leads = $2 where id = $1', [b.id, JSON.stringify(withStatus(item.leads, lead, 'open'))])
           await c.query('update lists set closed_key = $2, closed_at = clock_timestamp() where item_id = $1 and closed_at is null and ($3::text is null or lead_id = $3) and coalesce(lead_id, \'\') <> all($4::text[])', [b.id, b.key, lead ?? null, item.follows.map(f => f.id)])
           if (at && item.kind === 'todo') for (const f of item.follows) await start(c, item, f, at, isId(b.made[f.id]) ? b.made[f.id] : crypto.randomUUID(), `${b.id}#${b.key}#${f.id}`)
           return
@@ -261,7 +267,11 @@ export const POST = (req: Request) => guarded(async () => {
     }
     case 'status':
       if (!isId(b.id) || !STATUSES.some(s => s.id === b.status)) throw new Invalid('Unknown status.')
-      await q(`update items set status = $2 where id = $1 and kind = 'todo'`, [b.id, b.status])
+      if (b.leadId === undefined) await q(`update items set status = $2 where id = $1 and kind = 'todo'`, [b.id, b.status])
+      else await together(async c => {
+        const { rows: [item] } = await c.query<Item>(`${ITEMS} where id = $1 for update`, [b.id])
+        if (item) await c.query('update items set leads = $2 where id = $1', [b.id, JSON.stringify(withStatus(item.leads, b.leadId, b.status))])
+      })
       break
     case 'saveCategory': {
       const t = cleanCategory(b.tag)
@@ -321,5 +331,6 @@ export const POST = (req: Request) => guarded(async () => {
       break
     default: throw new Invalid('Unknown request.')
   }
+  after(remindLater)
   return all()
 })

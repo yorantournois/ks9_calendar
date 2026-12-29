@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { openParts } from '../lib/bundle.ts'
 import StatusIcon from './StatusIcon.tsx'
-import { BOTH, STATUSES, type Data, type Item } from '../lib/types.ts'
+import { BOTH, STATUSES, type Data, type Item, type Lead } from '../lib/types.ts'
 
 /** cats holds category ids, EVENTS, or '' for to-dos without a category. Choosing nothing shows everything. */
 export type Filter = {
@@ -32,6 +32,13 @@ export const chosen = (f: Filter, data: Data) => f.cats.filter(c => !c || c === 
 export function passes(f: Filter, item: Item, data: Data) {
   const on = chosen(f, data)
   return (!on.length || on.includes(groupOf(item)) || (!!item.type && on.includes(item.type)) || (!!item.partyOf && on.includes('birthday'))) && (!f.when || (f.when === 'dated') === !!item.date) && (!f.statuses.length || item.kind === 'event' || f.statuses.includes(item.status))
+}
+
+/** A prior goes along with its parent, but has a status of its own, and can have its own category. */
+export function passesPrior(f: Filter, item: Item, lead: Lead, data: Data) {
+  if (f.statuses.length && !f.statuses.includes(lead.status ?? 'open')) return false
+  const rest = { ...f, statuses: [] }
+  return passes(rest, item, data) || (!!lead.categoryId && passes(rest, { ...item, kind: 'todo', type: null, synced: false, partyOf: null, categoryId: lead.categoryId }, data))
 }
 
 /** A bundle fits a filter when it does itself, or when something in it does. */

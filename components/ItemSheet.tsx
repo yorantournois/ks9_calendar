@@ -7,12 +7,13 @@ import { firstTurn } from '../lib/kinds.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
-import { STATUSES, TYPE_NAMES, type Data, type EventType, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
+import { STATUSES, TYPE_NAMES, type Data, type EventType, type Extra, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import { bundleOf, partsOf } from '../lib/bundle.ts'
 import { BundleField } from './Bundle.tsx'
 import { DetailsField } from './Details.tsx'
+import { RemindField } from './Remind.tsx'
 import { Switch } from './Filters.tsx'
 import { FollowSteps, newFollow, next } from './Follow.tsx'
 import { createList, LinkedLists, NewLists, type NewLink } from './Lists.tsx'
@@ -47,6 +48,8 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
   const set = (p: Partial<Item>) => { setIt(x => ({ ...x, ...p })); setError('') }
   /** The name being typed for a new category, or null when that box is closed. */
   const [newCat, setNewCat] = useState<string | null>(null)
+  /** Priors that show everything they have, instead of only the basics. */
+  const [fuller, setFuller] = useState<string[]>([])
   /** What this moves under when saved, which turn of it, and on which side. */
   const [into, setInto] = useState<{ id: string; start: string; as: 'prior' | 'after' } | null>(null)
   /** Lists to link once a new item is saved, since it does not exist before that. */
@@ -134,7 +137,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
     const categoryId = newCat?.trim() ? await addCategory() : it.categoryId
     if (newCat?.trim() && !categoryId) return
     // Without a date there is nothing to count back from, as the form already shows.
-    const leads = it.date ? it.leads : it.leads.map(l => ({ ...l, amount: 0, unit: 'none' as const }))
+    const leads = it.date ? it.leads : it.leads.map(l => ({ ...l, amount: 0, unit: 'none' as const, deadline: undefined, run: undefined, time: undefined, remind: undefined }))
     const body = { action: 'save', item: { ...it, skips: it.type || it.repeat === 'none' ? [] : live?.skips ?? it.skips, categoryId, leads, date: firstTurn(was, it, now) }, isNew: draft.isNew }
     const key = turn(body.item), tick = !event && !draft.isNew && closed !== lists.done.has(`${it.id}#${key}`)
     setBusy(true)
@@ -213,6 +216,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
             {it.until && <label>Last day<input type="date" min={it.date} value={it.until} onChange={e => set({ until: e.target.value || null })} /></label>}
           </>}
         </div>}
+        {it.date && <RemindField value={it.remind ?? null} day={birthday ? turnsOn : draft.start && repeating && it.date === was.date ? draft.start : it.date} time={it.time} repeats={it.repeat !== 'none'} set={remind => set({ remind })} />}
         {skipped.length > 0 && <div className="learn"><p className="explain">Skipped. Tap one to bring it back.</p>
           <div className="chips">{skipped.map(d => <button key={d} type="button" className="chip skip" aria-pressed onClick={async () => { const e = await skip(was, d, false); if (e) setError(e) }}>{fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}</button>)}</div></div>}
         {!draft.isNew && !event && it.repeat === 'none' && <BundleField item={data.items.find(i => i.id === it.id) ?? it} data={data} done={lists.done} now={now} send={send} open={openItem} />}
@@ -220,8 +224,10 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
           {!it.leads.length && <p className="explain">Something that has to happen first, with or without a date.</p>}
           {it.leads.map((l, n) => <div className="prior" key={l.id} role="group" aria-label={`Prior ${n + 1}`}>
             <PriorFields lead={l} date={it.date} time={it.time} people={data.people} places={data.places} send={send} focus={!l.text && !draft.item.leads.some(x => x.id === l.id)} set={p => setLead(l.id, p)}>
+              {!fuller.includes(l.id) && <button type="button" className="chip new" onClick={() => setFuller([...fuller, l.id])}>+ Reminder, category, status and more</button>}
               <button type="button" className="link red" onClick={() => set({ leads: it.leads.filter(x => x.id !== l.id) })}>Remove</button>
             </PriorFields>
+            {fuller.includes(l.id) && <PriorMore lead={l} parent={it} date={it.date} time={it.time} data={data} set={p => setLead(l.id, p)} change={f => setIt(x => ({ ...x, leads: x.leads.map(y => (y.id === l.id ? { ...y, extras: f(y.extras ?? []) } : y)) }))} setBusy={setBusy} />}
           </div>)}
           <div className="chips">
             <button type="button" className="chip new" onClick={addLead}>+ Add a prior</button>
@@ -289,7 +295,7 @@ function nestHint(todo: Item, parent: Item, start: string, done: Set<string>) {
     const { parent: p, ids } = nest({ ...todo, title: todo.title || 'This' }, parent, start, done, newId)
     const lead = p.leads.find(l => l.id === ids[''])!, at = leadMoment(start, parent.time, lead)
     const when = at.day ? `${lead.amount} ${lead.unit === 'days' ? (lead.amount === 1 ? 'day' : 'days') : lead.amount === 1 ? 'hour' : 'hours'} before, on ${fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })}${at.time ? ` at ${at.time}` : ''}` : 'any time before'
-    return [`It moves under ${parent.title}: ${when}.`, Object.keys(ids).length > 1 && 'Its own priors move along.', todo.notes && 'Its notes move to the notes there.', todo.extras.length > 0 && 'Its details move along.', parent.repeat !== 'none' && `${parent.title} repeats, so this comes back every time.`].filter(Boolean).join(' ')
+    return [`It moves under ${parent.title}: ${when}.`, Object.keys(ids).length > 1 && 'Its own priors move along.', parent.repeat !== 'none' && `${parent.title} repeats, so this comes back every time.`].filter(Boolean).join(' ')
   } catch (e) { return (e as Error).message }
 }
 /** "Every 6 weeks", with a choice of weekdays when it counts in weeks. */
@@ -316,6 +322,20 @@ function CustomRepeat({ date, repeat, set }: { date: string; repeat: string; set
     </div>
   )
 }
+/** What a prior has besides its name, moment, person and location: the same as any to-do. */
+export function PriorMore({ lead: l, parent, date, time, data, set, change, setBusy, closed, setClosed }: { lead: Lead; parent: Pick<Item, 'kind'>; date: string | null; time: string | null; data: Data; set: (p: Partial<Lead>) => void; change: (f: (x: Extra[]) => Extra[]) => void; setBusy: (b: boolean) => void; closed?: boolean; setClosed?: (c: boolean) => void }) {
+  const at = date && l.amount > 0 ? leadMoment(date, time, l) : null
+  return <>
+    {at?.day && <RemindField value={l.remind ?? null} day={at.day} time={at.time} set={n => set({ remind: n ?? undefined })} />}
+    <Pick label="Category" tags={data.categories} value={l.categoryId ?? null} none={parent.kind === 'event' ? 'None' : 'Same category'} onPick={id => set({ categoryId: id ?? undefined })} />
+    <fieldset><legend>Status</legend><div className="chips">
+      {STATUSES.map(s => <Chip key={s.id} on={!closed && (l.status ?? 'open') === s.id} onClick={() => { set({ status: s.id }); setClosed?.(false) }}><StatusIcon status={s.id} />{s.name}</Chip>)}
+      {setClosed && <Chip on={!!closed} onClick={() => setClosed(true)}><StatusIcon status="closed" />Closed</Chip>}
+    </div></fieldset>
+    <DetailsField extras={l.extras ?? []} change={change} setBusy={setBusy} />
+    <label>Notes<textarea rows={2} value={l.notes ?? ''} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
+  </>
+}
 export function PriorFields({ lead: l, date, time, people, places, send, focus, set, children }: { places: Spot[]; send: Send; lead: Lead; date: string | null; time: string | null; people: Tag[]; focus?: boolean; set: (p: Partial<Lead>) => void; children?: React.ReactNode }) {
   const at = date && l.amount > 0 ? leadMoment(date, time, l) : null
   const [located, setLocated] = useState(!!l.place)
@@ -330,8 +350,12 @@ export function PriorFields({ lead: l, date, time, people, places, send, focus, 
       </select>
       <span>before{at?.day && <b>{fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })}{at.time && ` ${at.time}`}</b>}</span>
     </div> : null}
-    {date && l.unit !== 'none' && <div className="chips"><Chip on={!l.deadline} onClick={() => set({ deadline: undefined })}>On that day</Chip><Chip on={!!l.deadline} onClick={() => set({ deadline: true })}>Deadline</Chip></div>}
-    {date && l.unit === 'days' && l.deadline && <label>Finish by<input type="date" value={at?.day ?? ''} min={addDays(date, -365)} max={addDays(date, -1)} onChange={e => { const n = e.target.value ? diffDays(e.target.value, date) : 0; if (n > 0 && n <= 365) set({ amount: n }) }} /></label>}
+    {date && l.unit !== 'none' && <div className="chips"><Chip on={!l.deadline} onClick={() => set({ deadline: undefined, run: undefined })}>On that day</Chip><Chip on={!!l.deadline} onClick={() => set({ deadline: true })}>Deadline</Chip></div>}
+    {date && l.unit === 'days' && <div className="pair">
+      <label>{l.deadline ? 'Finish by' : 'Date'}<input type="date" value={at?.day ?? ''} min={addDays(date, -365)} max={addDays(date, -1)} onChange={e => { const n = e.target.value ? diffDays(e.target.value, date) : 0; if (n > 0 && n <= 365) set({ amount: n }) }} /></label>
+      <label>Time<input type="time" value={l.time ?? ''} onChange={e => set({ time: e.target.value || undefined })} /></label>
+    </div>}
+    {l.deadline && at?.day && <label>Start, if you like<input type="date" max={at.day} value={l.run ? addDays(at.day, -l.run) : ''} onChange={e => { const n = e.target.value ? diffDays(e.target.value, at.day) : 0; set({ run: n > 0 && n <= 365 ? n : undefined }) }} /></label>}
     <div className="chips">
       <Chip on={!l.personId} onClick={() => set({ personId: null })}>Same person</Chip>
       {people.map(p => <Chip key={p.id} on={l.personId === p.id} onClick={() => set({ personId: p.id })}><i className={`c-${p.color}`} aria-hidden />{p.name}</Chip>)}
@@ -345,7 +369,7 @@ export function PriorFields({ lead: l, date, time, people, places, send, focus, 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return <button type="button" className="chip" aria-pressed={on} onClick={onClick}>{children}</button>
 }
-function Pick({ label, tags, value, none, onPick, children }: { children?: React.ReactNode; label: string; tags: Tag[]; value: string | null; none: string; onPick: (id: string | null) => void }) {
+export function Pick({ label, tags, value, none, onPick, children }: { children?: React.ReactNode; label: string; tags: Tag[]; value: string | null; none: string; onPick: (id: string | null) => void }) {
   return <fieldset><legend>{label}</legend><div className="chips">
     <Chip on={!value} onClick={() => onPick(null)}>{none}</Chip>
     {tags.map(t => <Chip key={t.id} on={value === t.id} onClick={() => onPick(t.id)}><i className={`c-${t.color}`} aria-hidden />{t.name}</Chip>)}

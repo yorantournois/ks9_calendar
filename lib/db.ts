@@ -97,6 +97,14 @@ async function setup(pool: pg.Pool) {
     // Once: the plans of a trip.
     const v17 = await c.query(`insert into meta values ('plans') on conflict do nothing`)
     if (v17.rowCount) await c.query(`alter table items add column if not exists plans jsonb not null default '[]'`)
+    // Once: reminders, and whose phone it is.
+    const v18 = await c.query(`insert into meta values ('remind') on conflict do nothing`)
+    if (v18.rowCount) await c.query('alter table items add column if not exists remind int')
+    await c.query('create table if not exists reminders (key text primary key, at timestamptz not null, sent_at timestamptz)')
+    // Notifications: the phones that want them, and the keys to send them with.
+    await c.query(`create table if not exists settings (key text primary key, value jsonb not null)`)
+    await c.query(`create table if not exists phones (endpoint text primary key, p256dh text not null, auth text not null, created_at timestamptz not null default now())`)
+    await c.query('alter table phones add column if not exists person_id uuid references people on delete set null')
     await c.query(`create table if not exists places (id uuid primary key, name text not null, place text not null default '')`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }

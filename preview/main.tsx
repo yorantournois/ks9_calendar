@@ -5,7 +5,7 @@ import { addDays, today, weekStart } from '../lib/dates.ts'
 import { PEOPLE, type Leg, type Plan, type Data, type Follow, type Item, type List } from '../lib/types.ts'
 import { endOfDay, tickLists } from '../lib/lists.ts'
 import { dueFollows, spawn, type Moment } from '../lib/follow.ts'
-import { nest, nestAfter, unnest } from '../lib/nest.ts'
+import { nest, nestAfter, unnest, withStatus } from '../lib/nest.ts'
 import { doneSet } from '../lib/occurrences.ts'
 import { finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { pickupItem } from '../lib/pickups.ts'
@@ -78,13 +78,13 @@ function sample(): Data {
     done: [],
     lists: sampleLists(),
     items: [sampleTrip(), ...samplePickups(),
-      it({ kind: 'event', title: 'Dentist', place: 'Dam 1, Amsterdam', date: D(0), time: '16:30', endTime: '17:00', personId: su }),
-      it({ kind: 'event', title: "Mum's birthday", type: 'birthday', date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null, place: 'Bookshop, Oudegracht 20, Utrecht' }] }),
+      it({ kind: 'event', title: 'Dentist', place: 'Dam 1, Amsterdam', date: D(0), time: '16:30', endTime: '17:00', personId: su, remind: 30 }),
+      it({ kind: 'event', title: "Mum's birthday", type: 'birthday', date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null, place: 'Bookshop, Oudegracht 20, Utrecht', status: 'progress', categoryId: id(960), notes: 'She wants the new cookbook' }] }),
       it({ title: 'Groceries delivered', date: saturday, time: '11:00', repeat: 'weekly', categoryId: house, leads: [{ id: 'a', text: 'Fill the order up to the minimum', amount: 48, unit: 'hours', personId: su }] }),
       it({ title: 'Put the bins out', date: D(1), repeat: 'weekly', personId: yoran, categoryId: house }),
       it({ title: 'Pay the plumber', date: D(-2), categoryId: house }),
       it({ kind: 'event', title: 'Dinner with the neighbours', date: D(2), time: '19:00' }),
-      it({ kind: 'event', title: 'Weekend in Ghent', type: 'holiday', date: D(45), endDate: D(47), time: '10:00', personId: yoran, extras: [{ id: id(900), label: 'Booking number', text: 'GH-48213', file: null }, { id: id(901), label: 'Check-in', text: 'From 15:00. The key is in the box next to the door.', file: null }], leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', personId: su }] }),
+      it({ kind: 'event', title: 'Weekend in Ghent', type: 'holiday', date: D(45), endDate: D(47), time: '10:00', personId: yoran, extras: [{ id: id(900), label: 'Booking number', text: 'GH-48213', file: null }, { id: id(901), label: 'Check-in', text: 'From 15:00. The key is in the box next to the door.', file: null }], leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', time: '20:00', personId: su }, { id: 'c', text: 'Buy the train tickets', amount: 2, unit: 'days', deadline: true, personId: yoran, extras: [{ id: id(902), label: 'Discount code', text: 'WINTER10', file: null }] }] }),
       it({ title: 'Change the water filter', date: D(1), repeat: 'every:6:weeks', categoryId: house }),
       it({ title: 'Cavity wall insulation', categoryId: house, leads: [{ id: 'a', text: 'Prune the branches', amount: 0, unit: 'none', personId: yoran }] }),
       it({ title: 'Do the tax return', startDate: D(2), date: D(12), deadline: true, personId: yoran, categoryId: house }),
@@ -108,6 +108,8 @@ let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }
 try { if (localStorage.getItem(KEY + '-pickups') !== '3') { localStorage.setItem(KEY + '-pickups', '3'); data.items = [...data.items.filter(i => !i.synced), ...samplePickups()] } } catch {}
 
+// New in 2.9: the two events that show what priors can do come fresh.
+try { if (localStorage.getItem(KEY + '-priors') !== '1') { localStorage.setItem(KEY + '-priors', '1'); const names = ["Mum's birthday", 'Weekend in Ghent'], fresh = sample().items.filter(i => names.includes(i.title)); data.items = [...data.items.filter(i => !names.includes(i.title) && !fresh.some(f => f.id === i.id)), ...fresh] } } catch {}
 const change = (listId: string, f: (l: List) => List) => { data.lists = data.lists.map(l => (l.id === listId ? f(l) : l)) }
 try {
   if (localStorage.getItem(KEY + '-bundles') !== '2') {
@@ -197,8 +199,9 @@ function apply(b: any) {
     data.done = data.done.filter(d => d.itemId !== b.id)
     data.lists = data.lists.map(l => (l.itemId === b.id ? { ...l, itemId: null, leadId: null } : l))
   } else if (b.action === 'status') {
-    data.items = data.items.map(i => (i.id === b.id ? { ...i, status: b.status } : i))
+    data.items = data.items.map(i => (i.id !== b.id ? i : b.leadId ? { ...i, leads: withStatus(i.leads, b.leadId, b.status) } : { ...i, status: b.status }))
   } else if (b.action === 'tick') {
+    if (b.done && String(b.key).includes('|')) data.items = data.items.map(i => (i.id === b.id && i.repeat !== 'none' ? { ...i, leads: withStatus(i.leads, b.key.split('|')[1], 'open') } : i))
     if (b.done && !String(b.key).includes('|')) data.items = data.items.map(i => (i.id === b.id && i.repeat !== 'none' ? { ...i, status: 'open' } : i))
     data.done = data.done.filter(d => !(d.itemId === b.id && d.key === b.key))
     const item = data.items.find(i => i.id === b.id)!
@@ -258,6 +261,7 @@ async function pretendFiles(id: string, init?: RequestInit) {
   return Response.json({ type, size: body.size })
 }
 window.fetch = async (url, init) => {
+  if (String(url).startsWith('/api/push')) return Response.json({ error: 'Notifications only work in the live app, not in this preview.' }, { status: 503 })
   if (String(url).startsWith('/api/files')) return pretendFiles(String(url).split('id=')[1], init)
   try { if (init?.method === 'POST') apply(JSON.parse(String(init.body))) } catch (e) {
     return Response.json({ error: e instanceof Invalid ? e.message : 'Something went wrong in the preview.' }, { status: 400 })
@@ -271,7 +275,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   return <>
-    <div className="previewbar"><span>V3 preview of 20:13, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
+    <div className="previewbar"><span>V3 preview of 22:22, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
     <App />
   </>
 }

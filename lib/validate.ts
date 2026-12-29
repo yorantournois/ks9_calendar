@@ -1,4 +1,5 @@
 import { HOME_ZONE, isZone, moment } from './zones.ts'
+import { cleanRemind } from './remind.ts'
 import { addDays, diffDays, isDate } from './dates.ts'
 import { tidy } from './repeat.ts'
 import { MAX_FILE, TYPES } from './files.ts'
@@ -14,6 +15,15 @@ const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slic
 
 export class Invalid extends Error {}
 
+/** What a prior has beyond the basics. Left out when empty, so that most priors stay small. */
+function leadExtras(l: any, unit: Lead['unit']): Partial<Lead> {
+  const notes = text(l.notes, 4000), extras = cleanExtras(l.extras), status = STATUSES.find(s => s.id === l.status)?.id, deadline = l.deadline === true && unit !== 'none'
+  return {
+    ...(deadline && { deadline: true as const }), ...(deadline && Number.isInteger(l.run) && l.run >= 1 && l.run <= 365 && { run: l.run }),
+    ...(unit === 'days' && isTime(l.time) && { time: l.time }), ...(isId(l.categoryId) && { categoryId: l.categoryId }),
+    ...(status && status !== 'open' && { status }), ...(notes && { notes }), ...(extras.length > 0 && { extras }), ...(unit !== 'none' && cleanRemind(l.remind) !== null && { remind: cleanRemind(l.remind)! }),
+  }
+}
 function cleanLeads(v: any, date: string | null): Lead[] {
   const leads = new Map<string, Lead>()
   if (Array.isArray(v)) for (const l of v.slice(0, MAX_LEADS)) {
@@ -22,7 +32,7 @@ function cleanLeads(v: any, date: string | null): Lead[] {
     if (unit !== 'none' && !date) throw new Invalid('This prior counts back from a date. Pick a date, or set the prior to any time.')
     if (unit !== 'none' && (!Number.isInteger(l.amount) || l.amount < 1 || l.amount > (unit === 'hours' ? 720 : 365)))
       throw new Invalid(unit === 'hours' ? 'A prior can be 1 to 720 hours before.' : 'A prior can be 1 to 365 days before.')
-    leads.set(l.id, { id: l.id, text: text(l.text, 200), amount: unit === 'none' ? 0 : l.amount, unit, personId: isId(l.personId) ? l.personId : null, ...(text(l.place, 1000) && { place: text(l.place, 1000) }), ...(l.deadline === true && unit !== 'none' && { deadline: true as const }) })
+    leads.set(l.id, { id: l.id, text: text(l.text, 200), amount: unit === 'none' ? 0 : l.amount, unit, personId: isId(l.personId) ? l.personId : null, ...(text(l.place, 1000) && { place: text(l.place, 1000) }), ...leadExtras(l, unit) })
   }
   return [...leads.values()]
 }
@@ -93,6 +103,7 @@ export function cleanItem(v: any): Item {
     categoryId: !event && isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,
     date, endDate, time, endTime,
     repeat: pattern?.repeat ?? 'none', until,
+    remind: date ? cleanRemind(v.remind) : null,
     leads: cleanLeads(v.leads, date), follows: cleanFollows(v.follows), awaiting: !event && (v.awaiting === 'event' || v.awaiting === 'todo') ? v.awaiting : null,
     deadline, startDate: shifted === date ? null : shifted, status: event ? 'open' : STATUSES.find(s => s.id === v.status)?.id ?? 'open',
     type, partyOf: event && !type && isId(v.partyOf) ? v.partyOf : null,

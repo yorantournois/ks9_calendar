@@ -22,7 +22,7 @@ test('nothing gets lost: person, notes and open priors move along', () => {
   const t = item('t', { date: '2027-01-10', personId: 'su', notes: 'call first', leads: [lead('a', { amount: 2, unit: 'days' }), lead('b'), lead('c', { personId: 'yoran' })] })
   const { parent, ids } = go(t, item('p', { date: '2027-01-12', notes: 'x', leads: [lead('z')] }), ['t#2027-01-10|b'])
   assert.deepEqual(parent.leads.map(l => [l.text, l.amount, l.unit, l.personId]), [['z', 0, 'none', null], ['t', 2, 'days', 'su'], ['a', 4, 'days', 'su'], ['c', 0, 'none', 'yoran']])
-  assert.equal(parent.notes, 'x\nt: call first')
+  assert.equal(parent.notes, 'x'); assert.equal(parent.leads[1].notes, 'call first')
   assert.deepEqual(ids, { '': 'n0', a: 'n1', c: 'n2' })
 })
 test('impossible moves are refused', () => {

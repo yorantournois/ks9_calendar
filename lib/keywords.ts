@@ -13,8 +13,8 @@ export const THEMES: Record<string, Theme> = {
     strong: 'dhl postnl ups dpd gls vinted', plain: 'zalando bol amazon coolblue zara asos wehkamp label pakket* parcel package doos',
   },
   orders: {
-    names: 'order* bestel* pakket* parcel* package* online* delivery deliveries levering*', or: ['returns', 'errands'],
-    sure: 'bestellen bestel nabestellen order reorder', strong: 'pakket* pakje* parcel* package* bezorg* levering* delivery postnl dhl dpd ups gls track_and_trace marktplaats vinted afhaalpunt pickup_point',
+    names: 'order* bestel* pakket* parcel* package* online* delivery deliveries levering*', or: ['errands', 'returns'],
+    buy: 'bestellen bestel nabestellen order reorder', strong: 'pakket* pakje* parcel* package* bezorg* levering* delivery postnl dhl dpd ups gls track_and_trace marktplaats vinted afhaalpunt pickup_point',
     plain: 'bol amazon coolblue zalando ikea wehkamp bestelling* webshop online',
   },
   groceries: {

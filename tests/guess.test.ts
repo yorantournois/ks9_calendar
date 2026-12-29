@@ -33,6 +33,7 @@ test('a theme without a category goes to one that is close, or to none', () => {
   assert.equal(by('Huis')('heg snoeien'), 'Huis')
   assert.equal(by('Errands')('retour schoenen'), 'Errands')
   assert.equal(by('Work')('ramen lappen'), null)
+  assert.equal(by('Returns', 'Errands')('brokken bestellen voor hond'), 'Errands')
   assert.equal(guess('pakketje ophalen', [{ id: 'a', name: 'Pets', color: 'blue', words: 'pakketje' }])?.id, 'a')
 })
 test('says what it was based on', () => assert.deepEqual(guess('Meal prep zondag', [{ id: 'c', name: 'Koken', color: 'blue' }])?.words, ['meal prep']))

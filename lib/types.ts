@@ -57,6 +57,8 @@ export type Item = {
   startDate: string | null
   status: Status
   type?: EventType | null
+  /** Trips only: the travel, stays and activities. */
+  plans?: Plan[]
   /** The birthday that this event celebrates. */
   partyOf?: string | null
   /** The bundle this to-do is in. Only the bundle and unbundle actions change it. */
@@ -91,3 +93,14 @@ export type List = { id: string; name: string; kind: ListKind; itemId: string | 
 /** A favourite place, to pick as a location. place is an address or a link, or empty when the name alone finds it. */
 export type Spot = { id: string; name: string; place: string }
 export type Data = { places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[] }
+
+export type PlanKind = 'travel' | 'stay' | 'activity'
+/**
+ * Part of a trip. Every time is what the clock shows in its own zone: a flight leaves in one and can land in another.
+ * endDate is the arrival or the check-out, when that is not on the first day. No personId means everyone on the trip.
+ */
+export type Plan = {
+  id: string; kind: PlanKind; title: string; date: string; time: string | null; zone: string
+  endDate: string | null; endTime: string | null; endZone: string
+  place: string; toPlace: string; notes: string; personId: string | null; extras: Extra[]
+}

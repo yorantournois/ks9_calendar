@@ -7,11 +7,11 @@ import { after } from 'next/server'
 import type pg from 'pg'
 import { sweep } from '../../../lib/store.ts'
 import { syncPickups } from '../../../lib/sync.ts'
-import { STATUSES, type Follow, type Item } from '../../../lib/types.ts'
+import { STATUSES, type Follow, type Item, type Plan } from '../../../lib/types.ts'
 import { KEEP_DAYS } from '../../../lib/wipe.ts'
-import { cleanEntry, cleanFollows, cleanItem, cleanList, cleanSpot, cleanCategory, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
+import { cleanEntry, cleanFollows, cleanItem, cleanList, cleanSpot, cleanCategory, Invalid, isId, isLeadId, cleanPlan, MAX_PLANS } from '../../../lib/validate.ts'
 
-const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf", bundle_id "bundleId", until from items`
+const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf", bundle_id "bundleId", until, plans from items`
 const no = (error: string, status: number) => Response.json({ error }, { status })
 
 /** Closed lists last until the end of the day at home; see List in lib/types.ts for what happens then. */
@@ -143,6 +143,21 @@ export const POST = (req: Request) => guarded(async () => {
       if (!isId(b.id) || !isDate(b.date)) throw new Invalid('Unknown date.')
       const r = await q(`update items set skips = case when $3 then (skips - $2::text) || to_jsonb($2::text) else skips - $2::text end where id = $1 and repeat <> 'none'`, [b.id, b.date, b.on === true])
       if (!r.rowCount) return no('Someone just removed that. The list is now up to date.', 409)
+      break
+    }
+    case 'savePlan':
+    case 'deletePlan': {
+      if (!isId(b.tripId) || (b.action === 'deletePlan' && !isLeadId(b.planId))) throw new Invalid('Unknown trip.')
+      const plan = b.action === 'savePlan' ? cleanPlan(b.plan) : null
+      const found = await together(async c => {
+        const { rows } = await c.query<{ plans: Plan[] }>(`select plans from items where id = $1 and kind = 'event' for update`, [b.tripId])
+        if (!rows.length) return false
+        const rest = rows[0].plans.filter(p => p.id !== (plan?.id ?? b.planId))
+        if (plan && rest.length >= MAX_PLANS) throw new Invalid(`A trip has room for ${MAX_PLANS} plans at most.`)
+        await c.query('update items set plans = $2 where id = $1', [b.tripId, JSON.stringify(plan ? [...rest, plan] : rest)])
+        return true
+      })
+      if (!found) return no('Someone just removed that trip. The list is now up to date.', 409)
       break
     }
     case 'unbundle':

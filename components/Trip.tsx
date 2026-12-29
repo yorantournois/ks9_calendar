@@ -1,0 +1,159 @@
+'use client'
+import { useEffect, useState } from 'react'
+import { addDays, diffDays, fmt } from '../lib/dates.ts'
+import { place } from '../lib/place.ts'
+import { daysOf, endsAt, nextTravel, planFor, plansFor, sorted, startsAt, trips } from '../lib/trips.ts'
+import type { Data, Item, Plan, PlanKind } from '../lib/types.ts'
+import { CITIES, cityOf, clockIn, hereZone, HOME_ZONE, lasting } from '../lib/zones.ts'
+import type { Send } from './App.tsx'
+import { DetailsButton, DetailsField, DetailsSheet, FileView } from './Details.tsx'
+import { Switch } from './Filters.tsx'
+import { newId } from './ItemSheet.tsx'
+import { ListLabels } from './Lists.tsx'
+import { Pin, PlaceField } from './Places.tsx'
+import Sheet from './Sheet.tsx'
+
+const ICONS: Record<PlanKind, string> = { travel: 'M3 13.500 21 5l-5 15-4-6zM12 14l9-9', stay: 'M4 19V6M4 16h16v3M20 16v-3a3 3 0 0 0-3-3h-6v6M7.500 10.500h.01', activity: 'M4 8h16v3a1.500 1.500 0 0 0 0 3v3H4v-3a1.500 1.500 0 0 0 0-3zM14 8v9' }
+const NAMES: Record<PlanKind, string> = { travel: 'Travel', stay: 'Stay', activity: 'Activity' }
+const Icon = ({ kind }: { kind: PlanKind }) => <svg className="planicon" viewBox="0 0 24 24" aria-hidden><path d={ICONS[kind]} /></svg>
+const short = (d: string) => fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })
+type View = 'days' | PlanKind
+type Edit = { plan: Plan; isNew: boolean }
+
+/** Everything about one trip: what day it is, what comes next, and the plans per day or per kind. */
+export default function Trip({ data, done, now, send, open, openList, adding, added, newTrip }: {
+  data: Data; done: Set<string>; now: string; send: Send; open: (i: Item) => void; openList: (id: string) => void
+  /** Set when Add is tapped in the bar. */
+  adding: boolean; added: () => void; newTrip: () => void
+}) {
+  const [at, setAt] = useState(Date.now)
+  useEffect(() => { const t = setInterval(() => setAt(Date.now()), 30_000); return () => clearInterval(t) }, [])
+  const all = trips(data.items, now)
+  const [id, setId] = useState('')
+  const [who, setWho] = useState('')
+  const [view, setView] = useState<View>('days')
+  const [edit, setEdit] = useState<Edit | null>(null)
+  const [showing, setShowing] = useState<Plan | null>(null)
+  const trip = all.find(t => t.id === id) ?? all[0]
+  useEffect(() => {
+    if (!adding) return
+    added()
+    if (trip) setEdit({ plan: blankPlan(trip, 'activity', now), isNew: true }); else newTrip()
+  })
+  if (!trip) return <main><header className="month"><h1>Trip</h1></header><p className="empty">No trip planned. A trip is an event of the kind Trip.</p><button className="chip new" onClick={newTrip}>+ Plan a trip</button></main>
+
+  const plans = plansFor(trip, who), next = nextTravel(plans, at), end = trip.endDate ?? trip.date!
+  const person = data.people.find(p => p.id === trip.personId)
+  const where = now < trip.date! ? diffDays(now, trip.date!) === 1 ? 'Starts tomorrow' : `Starts in ${diffDays(now, trip.date!)} days` : now > end ? 'This trip is over' : `Day ${diffDays(trip.date!, now) + 1} of ${diffDays(trip.date!, end) + 1}`
+  const props = { trip, data, at, open: (plan: Plan) => setEdit({ plan, isNew: false }), show: setShowing }
+  const add = (kind: PlanKind, day = now) => setEdit({ plan: blankPlan(trip, kind, day), isNew: true })
+  const here = hereZone(), abroad = here !== HOME_ZONE
+  return (
+    <main className="trip">
+      <header className="today"><div><h1>{fmt(now, { weekday: 'long' })}</h1><p>{fmt(now, { day: 'numeric', month: 'long', year: 'numeric' })}{abroad && `, ${clockIn(here, at).time} here and ${clockIn(HOME_ZONE, at).time} at home`}</p></div></header>
+      {all.length > 1 && <div className="chips" role="group" aria-label="Which trip?">{all.map(t => <button key={t.id} className="chip" aria-pressed={t.id === trip.id} onClick={() => setId(t.id)}>{t.title}</button>)}</div>}
+      <div className="triphead c-red"><i aria-hidden /><div><h2>{trip.title}</h2><p>{where}. {short(trip.date!)} to {short(end)}</p>
+        <div className="placelinks">{trip.extras.length > 0 && <DetailsButton item={trip} show={() => setShowing({ ...blankPlan(trip, 'activity', now), id: trip.id, title: trip.title, extras: trip.extras })} />}<ListLabels data={data} done={done} now={now} openList={openList} item={trip} leadId={null} start={trip.date!} /></div></div>
+        {person && <span className={`who c-${person.color}`}>{person.name}</span>}<button className="link" onClick={() => open(trip)}>Edit</button></div>
+      <Switch label="Show plans of" value={who} options={[['', 'All'], ...data.people.map(x => [x.id, x.name] as [string, string])]} onPick={setWho} />
+
+      {next && <NextUp {...props} plan={next} />}
+
+      <div className="viewpick"><Switch label="Show" value={view} options={[['days', 'Timeline'], ['travel', 'Travel'], ['stay', 'Stays'], ['activity', 'Activities']]} onPick={v => setView(v as View)} /></div>
+      {view === 'days' ? <ol className="days">{daysOf(trip, plans).map(({ day, n, stay, list }) => (
+        <li key={day} data-now={day === now} data-past={day < now}>
+          <h3><b>{fmt(day, { weekday: 'short', day: 'numeric', month: 'short' })}</b>{day === now ? <span className="tag">Today</span> : n > 0 && <span>Day {n}</span>}<button className="link" aria-label={`Add something on ${short(day)}`} onClick={() => add('activity', day)}>+ Add</button></h3>
+          {stay.map(p => <button key={p.id} className="staying" onClick={() => props.open(p)}><Icon kind="stay" /><span>{p.date === day ? 'Check in at' : 'Staying at'} <b>{p.title}</b>{p.date === day && p.time && `, from ${p.time}`}</span></button>)}
+          {list.length > 0 ? <ul>{list.map(p => <PlanRow key={p.id} {...props} plan={p} />)}</ul> : !stay.length && <p className="empty">Nothing planned.</p>}
+        </li>))}</ol>
+        : <section>{sorted(plans.filter(p => p.kind === view)).length ? <ul>{sorted(plans.filter(p => p.kind === view)).map(p => <PlanRow key={p.id} {...props} plan={p} dated />)}</ul> : <p className="empty">No {view === 'travel' ? 'travel' : view === 'stay' ? 'stays' : 'activities'} yet.</p>}
+          <button className="chip new" onClick={() => add(view)}>+ Add {view === 'activity' ? 'an activity' : view === 'stay' ? 'a stay' : 'travel'}</button></section>}
+      {edit && <PlanSheet key={edit.plan.id} {...edit} trip={trip} data={data} send={send} close={() => setEdit(null)} />}
+      {showing && <DetailsSheet item={showing} close={() => setShowing(null)} edit={() => { const plan = plans.find(p => p.id === showing.id); setShowing(null); if (plan) setEdit({ plan, isNew: false }); else open(trip) }} />}
+    </main>
+  )
+}
+
+type RowProps = { trip: Item; data: Data; at: number; plan: Plan; open: (p: Plan) => void; show: (p: Plan) => void }
+const Who = ({ trip, data, plan }: Pick<RowProps, 'trip' | 'data' | 'plan'>) => {
+  // Only worth saying when it is not simply for whoever is on the trip.
+  const p = plan.personId && planFor(trip, plan) !== trip.personId ? data.people.find(x => x.id === plan.personId) : null
+  return p ? <span className={`who c-${p.color}`}>{p.name}</span> : null
+}
+/** "13:15 Amsterdam to 15:30 New York, 8 h 15 min". The cities only show when the clock changes on the way. */
+function route(p: Plan) {
+  const moves = p.zone !== p.endZone, later = p.endDate && p.endDate !== p.date ? ` ${fmt(p.endDate, { weekday: 'short' })}` : ''
+  const from = p.time && `${p.time}${moves ? ` ${cityOf(p.zone)}` : ''}`, to = p.endTime && `${p.endTime}${later}${moves ? ` ${cityOf(p.endZone)}` : ''}`
+  return [[from, to].filter(Boolean).join(' to '), p.kind === 'travel' && p.time && p.endTime && lasting(endsAt(p) - startsAt(p))].filter(Boolean).join(', ')
+}
+function PlanRow({ trip, data, at, plan: p, open, show, dated }: RowProps & { dated?: boolean }) {
+  const where = place(p.place), to = place(p.toPlace)
+  const nights = p.kind === 'stay' && p.endDate ? diffDays(p.date, p.endDate) : 0
+  const bits = p.kind === 'stay' ? [`${short(p.date)} to ${p.endDate ? short(p.endDate) : ''}, ${nights} night${nights > 1 ? 's' : ''}`, [p.time && `in from ${p.time}`, p.endTime && `out by ${p.endTime}`].filter(Boolean).join(', ')] : [dated && short(p.date), route(p)]
+  return <li className="row plan" data-past={endsAt(p) < at}>
+    <Icon kind={p.kind} />
+    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span>{bits.filter(Boolean).map(b => <span key={String(b)} className="sub">{b}</span>)}</button>
+      {[where, to].map((w, i) => w && <a key={i} className="where" href={w.url} target="_blank" rel="noreferrer"><Pin /><span>{w.label || 'Open in Google Maps'}</span></a>)}
+      {p.extras.length > 0 && <DetailsButton item={p} show={() => show(p)} />}</div>
+    <Who trip={trip} data={data} plan={p} />
+  </li>
+}
+/** The next journey, with everything to show at the gate. A code shows by itself from a day before. */
+function NextUp({ trip, data, at, plan: p, open, show }: RowProps) {
+  const left = startsAt(p) - at, under = left <= 0
+  const code = left < 864e5 ? p.extras.find(x => x.file && x.file.type !== 'application/pdf') : undefined, rest = p.extras.filter(x => x !== code)
+  const from = place(p.place)
+  return <section className="nextup" aria-label="Next travel">
+    <p className="when">{under ? 'On the way' : 'Next travel'}<b>{under ? `${lasting(endsAt(p) - at)} to go` : `in ${lasting(left)}`}</b></p>
+    <button className="body" onClick={() => open(p)}><Icon kind="travel" /><span><span className="title">{p.title}</span><span className="sub">{short(p.date)}</span></span><Who trip={trip} data={data} plan={p} /></button>
+    <dl><div><dt>Leaves</dt><dd>{p.time ?? 'No time yet'}</dd><dd>{cityOf(p.zone)} time</dd></div>{(p.endTime || p.endDate) && <div><dt>Arrives</dt><dd>{p.endTime ?? '?'}</dd><dd>{cityOf(p.endZone)} time{p.endDate && p.endDate !== p.date ? `, ${fmt(p.endDate, { weekday: 'long' })}` : ''}</dd></div>}</dl>
+    {rest.filter(x => !x.file).map(x => <p key={x.id} className="fact"><span>{x.label || 'Note'}</span><b>{x.text.split('\n')[0]}</b></p>)}
+    {code && <div className="code"><FileView x={code} /></div>}
+    {from && <a className="where" href={from.url} target="_blank" rel="noreferrer"><Pin /><span>{from.label || 'Open in Google Maps'}</span></a>}
+    {p.extras.length > 0 && <button className="link" onClick={() => show(p)}>All tickets and details</button>}
+  </section>
+}
+
+function blankPlan(trip: Item, kind: PlanKind, day: string): Plan {
+  const before = sorted(trip.plans ?? []).filter(p => p.date <= day).at(-1), zone = before?.endZone ?? HOME_ZONE
+  const inside = day < trip.date! ? trip.date! : day > (trip.endDate ?? trip.date!) ? trip.date! : day
+  return { id: newId().slice(0, 8), kind, title: '', date: inside, time: null, zone, endDate: kind === 'stay' ? addDays(inside, 1) : null, endTime: null, endZone: zone, place: '', toPlace: '', notes: '', personId: null, extras: [] }
+}
+function Zone({ label, value, set }: { label: string; value: string; set: (z: string) => void }) {
+  return <label>{label}<select value={value} onChange={e => set(e.target.value)}>
+    {!CITIES.some(c => c[1] === value) && <option value={value}>{cityOf(value)}</option>}
+    {[...CITIES].sort((a, b) => a[0].localeCompare(b[0])).map(([name, zone]) => <option key={name} value={zone}>{name} time</option>)}
+  </select></label>
+}
+function PlanSheet({ plan, isNew, trip, data, send, close }: Edit & { trip: Item; data: Data; send: Send; close: () => void }) {
+  const [p, setP] = useState(plan)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [sure, setSure] = useState(false)
+  const set = (x: Partial<Plan>) => { setP(o => ({ ...o, ...x })); setError('') }
+  const travel = p.kind === 'travel', stay = p.kind === 'stay'
+  const setKind = (kind: PlanKind) => set({ kind, endDate: kind === 'stay' ? p.endDate ?? addDays(p.date, 1) : null, ...(kind !== 'travel' && { endZone: p.zone, toPlace: '' }) })
+  const setDate = (date: string) => date && set({ date, endDate: p.endDate && p.endDate <= date ? (stay ? addDays(date, 1) : null) : p.endDate })
+  async function run(body: Record<string, unknown>) { setBusy(true); const e = await send(body); if (e) { setError(e); setBusy(false) } else close() }
+  return <Sheet title={`${isNew ? 'New' : 'Edit'} ${NAMES[p.kind].toLowerCase()}`} close={close}>
+    <form noValidate onSubmit={e => { e.preventDefault(); if (busy) return; if (!p.title.trim()) return setError('Give it a name first.'); run({ action: 'savePlan', tripId: trip.id, plan: p }) }}>
+      <Switch label="What is it?" value={p.kind} options={(Object.keys(NAMES) as PlanKind[]).map(k => [k, NAMES[k]])} onPick={v => setKind(v as PlanKind)} />
+      <input className="name" data-focus={isNew || undefined} value={p.title} maxLength={200} aria-label="Name" placeholder={travel ? 'Like KL641 to New York' : stay ? 'Name of the hotel' : 'What are you going to do?'} onChange={e => set({ title: e.target.value })} />
+      <div className="pair"><label>{travel ? 'Leaves on' : stay ? 'Check-in' : 'Date'}<input type="date" value={p.date} onChange={e => setDate(e.target.value)} /></label>
+        <label>{stay ? 'From' : 'Time'}<input type="time" value={p.time ?? ''} onChange={e => set({ time: e.target.value || null })} /></label></div>
+      <Zone label={travel ? 'Time zone where you leave' : 'Time zone'} value={p.zone} set={zone => set({ zone, ...(!travel || p.endZone === p.zone ? { endZone: zone } : {}) })} />
+      <div className="pair">{(travel || stay) && <label>{travel ? 'Arrives on' : 'Check-out'}<input type="date" min={p.date} value={p.endDate ?? p.date} onChange={e => set({ endDate: e.target.value > p.date ? e.target.value : stay ? addDays(p.date, 1) : null })} /></label>}
+        <label>{travel ? 'Time' : stay ? 'Before' : 'Ends at'}<input type="time" value={p.endTime ?? ''} onChange={e => set({ endTime: e.target.value || null })} /></label></div>
+      {travel && <Zone label="Time zone where you arrive" value={p.endZone} set={endZone => set({ endZone })} />}
+      {travel && p.time && p.endTime && <p className="explain">{endsAt(p) > startsAt(p) ? `Takes ${lasting(endsAt(p) - startsAt(p))}.` : 'This arrives before it leaves. Check the dates and time zones.'}</p>}
+      <fieldset><legend>For</legend><div className="chips"><button type="button" className="chip" aria-pressed={!p.personId} onClick={() => set({ personId: null })}>Everyone on the trip</button>
+        {data.people.map(x => <button type="button" key={x.id} className="chip" aria-pressed={p.personId === x.id} onClick={() => set({ personId: x.id })}><i className={`c-${x.color}`} aria-hidden />{x.name}</button>)}</div></fieldset>
+      <PlaceField value={p.place} set={v => set({ place: v })} places={data.places} send={send} />
+      <DetailsField extras={p.extras} change={f => setP(o => ({ ...o, extras: f(o.extras) }))} setBusy={setBusy} />
+      <label>Notes<textarea rows={2} value={p.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="primary" disabled={busy}>{isNew ? 'Add' : 'Save'}</button>
+      {!isNew && <div className="danger"><button type="button" className="link red" disabled={busy} onClick={() => (sure ? run({ action: 'deletePlan', tripId: trip.id, planId: p.id }) : setSure(true))}>{sure ? 'Yes, delete it' : 'Delete'}</button></div>}
+    </form>
+  </Sheet>
+}

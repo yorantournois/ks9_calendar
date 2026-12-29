@@ -23,17 +23,19 @@ import { Pin } from './Places.tsx'
 import PriorSheet from './PriorSheet.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Settings from './Settings.tsx'
+import Trip from './Trip.tsx'
 import Versions from './Versions.tsx'
 import StatusIcon, { BundleIcon, Repeats, TypeIcon } from './StatusIcon.tsx'
 
 export type Send = (body: Record<string, unknown>, optimistic?: (d: Data) => Data) => Promise<string | null>
-type Tab = 'home' | 'calendar' | 'todo' | 'board' | 'lists'
+type Tab = 'home' | 'calendar' | 'todo' | 'board' | 'lists' | 'trip'
 
 export default function App() {
   const [data, setData] = useState<Data | null>(null)
   const [tab, setTab] = useState<Tab>('home')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [settings, setSettings] = useState(false)
+  const [planning, setPlanning] = useState(false)
   // Posteriors whose turn has come and that need details, one form after the other.
   const [waiting, setWaiting] = useState<Draft[]>([])
   useEffect(() => { if (!draft && waiting.length) { setDraft(waiting[0]); setWaiting(waiting.slice(1)) } }, [draft, waiting])
@@ -160,6 +162,7 @@ export default function App() {
   const lists = { data: shown, done, now, send, openList: setListId, tick }
   // A new item starts with what is being looked at: the day, the person, or the one chosen category.
   const add = () => {
+    if (tab === 'trip') return setPlanning(true)
     if (tab === 'lists') { const box = document.getElementById('newlist'); box?.scrollIntoView({ block: 'center' }); return box?.focus() }
     const f = tab === 'todo' ? todoFilter : tab === 'calendar' ? calFilter : tab === 'board' ? boardFilter : noFilter
     const [only, more] = chosen(f, data)
@@ -177,6 +180,7 @@ export default function App() {
       {tab === 'todo' && !completed && <Todo {...ctx} send={send} goCompleted={() => { setCompleted(true); window.scrollTo(0, 0) }} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
       {tab === 'board' && <Board data={data} done={done} now={now} filter={boardFilter} setFilter={setBoardFilter} tick={tick} setStatus={setStatus} open={openDraft} say={setToast} />}
       {tab === 'lists' && <Lists {...lists} />}
+      {tab === 'trip' && <Trip data={shown} done={done} now={now} send={send} open={item => openDraft({ item, isNew: false })} openList={setListId} adding={planning} added={() => setPlanning(false)} newTrip={() => setDraft({ item: { ...blank('event', now), type: 'holiday' }, isNew: true })} />}
       <nav aria-label="Main">
         <NavButton on={tab === 'home'} label="Home" onClick={() => setTab('home')} d="M4 11 12 4l8 7v9h-5.5v-5.5h-5V20H4z" />
         <NavButton on={tab === 'calendar'} label="Calendar" onClick={() => setTab('calendar')} d="M4 6h16v14H4zM4 10.5h16M8.5 3.5V7M15.5 3.5V7" />
@@ -184,6 +188,7 @@ export default function App() {
         <NavButton on={tab === 'board'} label="Board" onClick={() => setTab('board')} d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z" />
         <NavButton on={tab === 'lists'} label="Lists" onClick={() => setTab('lists')} d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
         <button className="add" onClick={add}><svg viewBox="0 0 24 24" aria-hidden><path d="M12 5v14M5 12h14" /></svg>Add</button>
+        <NavButton on={tab === 'trip'} label="Trip" onClick={() => setTab('trip')} d="M4 8h16v11H4zM9 8V5h6v3M9 8v11M15 8v11" />
       </nav>
       {draft?.priorId && <PriorSheet key={draft.item.id + draft.priorId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, priorId: undefined })} />}
       {draft?.followId && <FollowSheet key={draft.item.id + draft.followId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, followId: undefined })} startNow={startNow} />}
@@ -204,7 +209,7 @@ const details = (item: Item, after?: string): Draft => ({
 type Ctx = { data: Data; done: Set<string>; now: string; tick: (i: Item, key: string, on: boolean) => unknown; open: (d: Draft) => void; openList: (id: string) => void; show: (i: Item) => void }
 
 function NavButton({ on, label, onClick, d }: { on: boolean; label: string; onClick: () => void; d: string }) {
-  return <button aria-current={on ? 'page' : undefined} onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>{label}</button>
+  return <button aria-current={on ? 'page' : undefined} onClick={e => { e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); onClick() }}><svg viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>{label}</button>
 }
 const find = (tags: Tag[], id: string | null) => tags.find(t => t.id === id)
 

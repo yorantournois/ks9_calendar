@@ -99,7 +99,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
 
   const holds = !draft.isNew && partsOf(data.items, it.id).length > 0
   const bundled = holds || (!draft.isNew && !!bundleOf(data.items, lists.done, data.items.find(i => i.id === it.id) ?? it))
-  const canMove = !holds && it.repeat === 'none' && !lists.done.has(`${it.id}#${it.date ?? ''}`) && data.items.some(i => i.id !== it.id)
+  const canMove = !holds && !it.plans?.length && it.repeat === 'none' && !lists.done.has(`${it.id}#${it.date ?? ''}`) && data.items.some(i => i.id !== it.id)
   const canNest = canMove && !event && !it.follows.length
   const under = canMove && into && (into.as === 'after' || canNest) ? data.items.find(i => i.id === into.id) : undefined
   const target = under && into ? { i: under, start: into.start, as: into.as } : null

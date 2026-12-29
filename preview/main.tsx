@@ -2,7 +2,7 @@
 import { createRoot } from 'react-dom/client'
 import App from '../components/App.tsx'
 import { addDays, today, weekStart } from '../lib/dates.ts'
-import { PEOPLE, type Data, type Follow, type Item, type List } from '../lib/types.ts'
+import { PEOPLE, type Plan, type Data, type Follow, type Item, type List } from '../lib/types.ts'
 import { endOfDay, tickLists } from '../lib/lists.ts'
 import { dueFollows, spawn, type Moment } from '../lib/follow.ts'
 import { nest, nestAfter, unnest } from '../lib/nest.ts'
@@ -10,7 +10,7 @@ import { doneSet } from '../lib/occurrences.ts'
 import { finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { pickupItem } from '../lib/pickups.ts'
 import { sniff } from '../lib/files.ts'
-import { cleanEntry, cleanItem, cleanList, cleanSpot, cleanCategory, COLORS, Invalid } from '../lib/validate.ts'
+import { cleanEntry, cleanItem, cleanList, cleanSpot, cleanPlan, cleanCategory, COLORS, Invalid } from '../lib/validate.ts'
 
 const KEY = 'ks9-preview-3'
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -22,6 +22,34 @@ function sampleLists(link = true): List[] {
   return [of('Groceries', ['Eggs', 'Milk', 'Coffee', 'Dishwasher tablets', 'Bananas', 'Rice', 'Butter', 'Apples', 'Olive oil'], link ? { itemId: GROCERIES, leadId: 'a' } : {}), of('Questions for the landlord', ['When is the boiler check?', 'Can we paint the hallway?'])]
 }
 const sampleWords = [{ id: id(960), name: 'Errands', color: 'purple' }, { id: id(961), name: 'Returns', color: 'pink' }, { id: id(962), name: 'Cooking', color: 'sand' }]
+const NY = 'America/New_York', AMS = 'Europe/Amsterdam', TICKET = { type: 'image/png', size: 4200 }
+function sampleTrip(): Item {
+  const [su] = PEOPLE.map(p => p.id), D = (n: number) => addDays(today(), n)
+  const plan = (p: Partial<Plan> & Pick<Plan, 'id' | 'kind' | 'title' | 'date'>): Plan => ({ time: null, zone: NY, endDate: null, endTime: null, endZone: p.zone ?? NY, place: '', toPlace: '', notes: '', personId: null, extras: [], ...p })
+  const text = (n: number, label: string, t: string) => ({ id: id(n), label, text: t, file: null }), code = (n: number, label: string) => ({ id: id(n), label, text: '', file: TICKET })
+  return { id: id(990), kind: 'event', title: 'New York and Boston', type: 'holiday', notes: '', place: '', extras: [text(991, 'Travel insurance', 'Policy 88-1203')], categoryId: null, personId: PEOPLE[2].id, date: D(-1), endDate: D(6), time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', plans: [
+    plan({ id: 'fly1', kind: 'travel', title: 'Flight to New York', date: D(-1), time: '13:15', zone: AMS, endTime: '15:30', endZone: NY, extras: [text(9001, 'Booking', 'X7K2PQ'), code(9002, 'Boarding pass')] }),
+    plan({ id: 'hotel1', kind: 'stay', title: 'Hotel in Brooklyn', date: D(-1), time: '16:00', endDate: D(1), endTime: '11:00', place: 'Brooklyn Bridge Park, New York', extras: [text(9003, 'Confirmation', '40921')] }),
+    plan({ id: 'museum', kind: 'activity', title: 'Museum of Modern Art', date: D(0), time: '10:30', place: 'MoMA, New York', extras: [code(9004, 'Tickets')] }),
+    plan({ id: 'walk', kind: 'activity', title: 'Walk over the Brooklyn Bridge', date: D(0) }),
+    plan({ id: 'train', kind: 'travel', title: 'Train to Boston', date: D(1), time: '11:00', endTime: '14:55', place: 'Moynihan Train Hall, New York', extras: [text(9005, 'Seats', 'Coach 4, 12A and 12B'), code(9006, 'Train tickets')] }),
+    plan({ id: 'hotel2', kind: 'stay', title: 'Apartment in Boston', date: D(1), time: '15:00', endDate: D(5), endTime: '10:00', place: 'Beacon Hill, Boston', extras: [text(9007, 'Door code', '7714')] }),
+    plan({ id: 'dinner', kind: 'activity', title: 'Dinner with an old classmate', date: D(3), time: '19:00', personId: su }),
+    plan({ id: 'whales', kind: 'activity', title: 'Boat trip', date: D(4), time: '12:00', endTime: '15:30', place: 'Long Wharf, Boston' }),
+    plan({ id: 'fly2', kind: 'travel', title: 'Flight home', date: D(5), time: '18:10', endDate: D(6), endTime: '07:20', endZone: AMS, place: 'Logan Airport, Boston', extras: [text(9008, 'Booking', 'X7K2PQ')] }),
+  ] }
+}
+/** A picture that looks like a code but holds nothing. */
+async function fakeCode() {
+  const c = document.createElement('canvas'), n = 29, z = 12
+  c.width = c.height = (n + 4) * z
+  const g = c.getContext('2d')!
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'
+  const eye = (x: number, y: number) => (x < 8 && y < 8) || (x > n - 9 && y < 8) || (x < 8 && y > n - 9)
+  for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) if (!eye(x, y) && (x * 7 + y * 13 + x * y * 3) % 5 < 2) g.fillRect((x + 2) * z, (y + 2) * z, z, z)
+  for (const [x, y] of [[0, 0], [n - 7, 0], [0, n - 7]]) { g.fillRect((x + 2) * z, (y + 2) * z, 7 * z, 7 * z); g.fillStyle = '#fff'; g.fillRect((x + 3) * z, (y + 3) * z, 5 * z, 5 * z); g.fillStyle = '#000'; g.fillRect((x + 4) * z, (y + 4) * z, 3 * z, 3 * z) }
+  return new Response(await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/png')), { headers: { 'Content-Type': 'image/png' } })
+}
 const samplePlaces = () => [{ id: id(950), name: 'Garden centre', place: 'Hoofdweg 12, Utrecht' }, { id: id(951), name: 'IKEA Utrecht', place: '' }, { id: id(952), name: 'Vet', place: 'Kerkstraat 3, Utrecht' }]
 const samplePickups = () => ([[3, 'Rest+pmd'], [10, 'GFE+T'], [17, 'Rest+pmd'], [21, 'Papier en karton'], [31, 'Rest+pmd']] as const).map(([n, what], i) => pickupItem({ key: '', date: addDays(today(), n), what }, id(970 + i)))
 function sample(): Data {
@@ -36,14 +64,14 @@ function sample(): Data {
     people: PEOPLE,
     done: [],
     lists: sampleLists(),
-    items: [...samplePickups(),
+    items: [sampleTrip(), ...samplePickups(),
       it({ kind: 'event', title: 'Dentist', place: 'Dam 1, Amsterdam', date: D(0), time: '16:30', endTime: '17:00', personId: su }),
       it({ kind: 'event', title: "Mum's birthday", type: 'birthday', date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null, place: 'Bookshop, Oudegracht 20, Utrecht' }] }),
       it({ title: 'Groceries delivered', date: saturday, time: '11:00', repeat: 'weekly', categoryId: house, leads: [{ id: 'a', text: 'Fill the order up to the minimum', amount: 48, unit: 'hours', personId: su }] }),
       it({ title: 'Put the bins out', date: D(1), repeat: 'weekly', personId: yoran, categoryId: house }),
       it({ title: 'Pay the plumber', date: D(-2), categoryId: house }),
       it({ kind: 'event', title: 'Dinner with the neighbours', date: D(2), time: '19:00' }),
-      it({ kind: 'event', title: 'Weekend in Ghent', type: 'holiday', date: D(4), endDate: D(6), time: '10:00', personId: yoran, extras: [{ id: id(900), label: 'Booking number', text: 'GH-48213', file: null }, { id: id(901), label: 'Check-in', text: 'From 15:00. The key is in the box next to the door.', file: null }], leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', personId: su }] }),
+      it({ kind: 'event', title: 'Weekend in Ghent', type: 'holiday', date: D(19), endDate: D(21), time: '10:00', personId: yoran, extras: [{ id: id(900), label: 'Booking number', text: 'GH-48213', file: null }, { id: id(901), label: 'Check-in', text: 'From 15:00. The key is in the box next to the door.', file: null }], leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', personId: su }] }),
       it({ title: 'Change the water filter', date: D(1), repeat: 'every:6:weeks', categoryId: house }),
       it({ title: 'Cavity wall insulation', categoryId: house, leads: [{ id: 'a', text: 'Prune the branches', amount: 0, unit: 'none', personId: yoran }] }),
       it({ title: 'Do the tax return', startDate: D(2), date: D(12), deadline: true, personId: yoran, categoryId: house }),
@@ -77,6 +105,12 @@ try {
       data.items = [...data.items, ...fresh.items.filter(i => i.id === id(980) || i.bundleId === id(980)).map((i, n) => (i.id === id(980) ? i : { ...i, id: id(981 + n) }))]
       data.categories = [...data.categories.map(c => ({ ...c, words: c.words })), ...sampleWords]
     }
+  }
+} catch {}
+try {
+  if (!localStorage.getItem(KEY + '-trip')) {
+    localStorage.setItem(KEY + '-trip', '1')
+    if (!data.items.some(i => i.id === id(990))) data.items = [...data.items.map(i => (i.title === 'Weekend in Ghent' ? { ...i, date: addDays(today(), 19), endDate: addDays(today(), 21) } : i)), sampleTrip()]
   }
 } catch {}
 try { const day = localStorage.getItem(KEY + '-day'); if (day && day < today()) data.lists = endOfDay(data.lists, data.items) } catch {}
@@ -115,7 +149,7 @@ function apply(b: any) {
     data.items = data.items.map(i => (i.id === parent.id ? { ...i, follows: i.follows.filter(f => f.id !== b.followId) } : i))
   } else if (b.action === 'save') {
     born.delete(b.item?.id)
-    const old = data.items.find(i => i.id === b.item?.id), item = { ...cleanItem(b.item), synced: old?.synced, bundleId: b.item.kind === 'todo' && b.item.repeat === 'none' ? old?.bundleId : null }
+    const old = data.items.find(i => i.id === b.item?.id), item = { ...cleanItem(b.item), synced: old?.synced, bundleId: b.item.kind === 'todo' && b.item.repeat === 'none' ? old?.bundleId : null, plans: old?.plans ?? [] }
     if (old && old.date !== item.date && old.repeat === 'none' && item.repeat === 'none')
       data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith((old.date ?? '') + '|') ? { ...d, key: (item.date ?? '') + d.key.slice((old.date ?? '').length) } : d))
     data.lists = data.lists.map(l => (l.itemId === item.id && l.leadId && ![...item.leads, ...item.follows].some(x => x.id === l.leadId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l))
@@ -126,6 +160,11 @@ function apply(b: any) {
     data.items = data.items.map(i => (b.ids.includes(i.id) && i.id !== b.id ? { ...i, bundleId: b.id } : i))
   } else if (b.action === 'skip') {
     data.items = data.items.map(i => (i.id === b.id ? { ...i, skips: [...i.skips.filter(d => d !== b.date), ...(b.on ? [b.date] : [])] } : i))
+  } else if (b.action === 'savePlan') {
+    const plan = cleanPlan(b.plan)
+    data.items = data.items.map(i => (i.id === b.tripId ? { ...i, plans: [...(i.plans ?? []).filter(p => p.id !== plan.id), plan] } : i))
+  } else if (b.action === 'deletePlan') {
+    data.items = data.items.map(i => (i.id === b.tripId ? { ...i, plans: (i.plans ?? []).filter(p => p.id !== b.planId) } : i))
   } else if (b.action === 'unbundle') {
     data.items = data.items.map(i => (b.ids.includes(i.id) ? { ...i, bundleId: null } : i))
   } else if (b.action === 'nest') {
@@ -186,10 +225,12 @@ function keep() {
 }
 /** Files stay in this browser, as far as they fit; otherwise only until the page is reloaded. */
 const files = new Map<string, string>()
+const sampleId = (n: number) => sampleTrip().plans!.flatMap(p => p.extras).find(x => x.id.endsWith(String(n)))?.id
 async function pretendFiles(id: string, init?: RequestInit) {
   if (init?.method !== 'POST') {
     let kept = files.get(id)
     try { kept ??= localStorage.getItem(`${KEY}-file-${id}`) ?? undefined } catch {}
+    if (!kept && [9002, 9004, 9006].some(n => id === sampleId(n))) return fakeCode()
     if (!kept) return Response.json({ error: 'The preview did not keep this file.' }, { status: 404 })
     const [head, body] = kept.split(',')
     return new Response(Uint8Array.from(atob(body), c => c.charCodeAt(0)), { headers: { 'Content-Type': head.slice(5, -7) } })

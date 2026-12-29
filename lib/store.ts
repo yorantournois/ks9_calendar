@@ -26,7 +26,7 @@ export async function sweep() {
   const files = await everything()
   if (!files.length) return
   // Asked for after the files, so whatever was saved in between counts. follows holds the details of items that still wait their turn.
-  const { rows } = await q<{ t: string }>(`select extras::text || follows::text t from items where extras <> '[]' or follows <> '[]'`)
+  const { rows } = await q<{ t: string }>(`select extras::text || follows::text || plans::text t from items where extras <> '[]' or follows <> '[]' or plans <> '[]'`)
   const gone = unused(files, rows.map(r => r.t).join(' '), Date.now())
   if (gone.length) await del(gone)
 }

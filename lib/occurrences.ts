@@ -16,6 +16,8 @@ export type Entry = {
 /** The day, and for hours also the time, on which a prior is due. The day is '' for a prior without a date. Clock time is kept across summer time changes. */
 export function leadMoment(start: string, time: string | null, l: Pick<Lead, 'amount' | 'unit'>): { day: string; time: string | null } {
   if (l.unit === 'none' || !start) return { day: '', time: null }
+  // A whole day starts at midnight, so 8 hours before it is 16:00 the day before.
+  if (!time && l.unit === 'hours' && l.amount > 0 && l.amount < 24) time = '00:00'
   if (l.unit === 'days' || !time) return { day: addDays(start, -(l.unit === 'days' ? l.amount : Math.floor(l.amount / 24))), time: null }
   const [h, m] = time.split(':')
   const hours = Number(h) - l.amount, shift = Math.floor(hours / 24)

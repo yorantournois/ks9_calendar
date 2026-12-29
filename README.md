@@ -19,7 +19,7 @@ A shared calendar and to-do list for our home, made for phones. Next.js on Verce
 2. In the project, open **Storage**, create a **Neon** Postgres database in Frankfurt and connect it. This sets `DATABASE_URL`.
 3. Under **Settings > Environment Variables**, add `HOUSE_PASSWORD`. Use a long one: the app is on the public internet.
 4. For photos and PDFs: open **Storage** again, create a **Blob** store with access set to **Private**, and connect it to the project. Files are deleted within a few days after their to-do or event is gone. Without a store everything else works.
-5. Optional: set `PICKUPS_URL` to the iCal link of your waste calendar (GAD). Pick-up days then appear by themselves, checked every six hours while the app is used.
+5. Optional: set `PICKUPS_URL` to the iCal link of your waste calendar (GAD). Pick-up days then appear by themselves, checked every night, and every six hours while the app is used.
 6. Redeploy. The tables are created on first use.
 
 Changing `HOUSE_PASSWORD` and redeploying signs every phone out.

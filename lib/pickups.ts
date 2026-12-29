@@ -1,4 +1,4 @@
-import type { Item } from './types.ts'
+import { PEOPLE, type Item } from './types.ts'
 
 /** One day on which the municipality collects something. key says which, because the ids in the feed change with every download. */
 export type Pickup = { key: string; date: string; what: string }
@@ -21,11 +21,11 @@ const NAMES: [RegExp, string][] = [
   [/^gf/i, 'food and garden waste'], [/papier/i, 'paper and cardboard'], [/rest.*pmd/i, 'rest and plastic'], [/kerstbo/i, 'Christmas trees'],
   [/pmd|plastic/i, 'plastic'], [/rest/i, 'rest waste'],
 ]
-/** An event on the day itself, with a prior to put it outside the day before. */
+/** An external event on the day itself, with a prior for Yoran to take it outside. */
 export function pickupItem(p: Pickup, id: string): Item {
   const what = NAMES.find(([r]) => r.test(p.what))?.[1] ?? p.what
   return {
     id, kind: 'event', title: `Pick-up: ${what}`, notes: '', place: '', extras: [], categoryId: null, personId: null, date: p.date, endDate: null, time: null, endTime: null, repeat: 'none',
-    leads: [{ id: 'out', text: `Put out the ${what}`, amount: 1, unit: 'days', personId: null }], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', synced: true,
+    leads: [{ id: 'out', text: `Take out the trash: ${what}`, amount: 8, unit: 'hours', personId: PEOPLE[1].id }], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', synced: true,
   }
 }

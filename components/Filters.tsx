@@ -12,6 +12,8 @@ export type Filter = {
   hide: string[]; repeatToday: boolean
 }
 export const EVENTS = 'events'
+/** Events from a calendar outside the app. */
+export const EXTERNAL = 'external'
 export const noFilter: Filter = { cats: [], who: '', when: '', statuses: [], hide: [], repeatToday: false }
 
 /** The Home filter is kept on the phone itself, so Su and Yoran can each have their own. */
@@ -23,9 +25,9 @@ export function loadHomeFilter(): Filter {
   } catch { return noFilter }
 }
 export function saveHomeFilter(f: Filter) { try { localStorage.setItem(KEY, JSON.stringify(f)) } catch {} }
-export const groupOf = (i: Item) => (i.kind === 'event' ? EVENTS : i.categoryId ?? '')
+export const groupOf = (i: Item) => (i.synced ? EXTERNAL : i.kind === 'event' ? EVENTS : i.categoryId ?? '')
 /** A category that was removed stops counting. */
-export const chosen = (f: Filter, data: Data) => f.cats.filter(c => !c || c === EVENTS || data.categories.some(x => x.id === c))
+export const chosen = (f: Filter, data: Data) => f.cats.filter(c => !c || c === EVENTS || c === EXTERNAL || data.categories.some(x => x.id === c))
 export function passes(f: Filter, item: Item, data: Data) {
   const on = chosen(f, data)
   return (!on.length || on.includes(groupOf(item))) && (!f.when || (f.when === 'dated') === !!item.date) && (!f.statuses.length || item.kind === 'event' || f.statuses.includes(item.status))
@@ -40,7 +42,8 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
   const calendar = on === 'calendar', home = on === 'home', board = on === 'board'
   const withStatus = home || calendar || on === 'todo', withRepeat = home || board
   const options = [
-    ...(board ? [] : [{ id: EVENTS, name: on === 'todo' || on === 'done' ? 'For events' : 'Events', color: 'red' }]), ...data.categories,
+    ...(board ? [] : [{ id: EVENTS, name: on === 'todo' || on === 'done' ? 'For events' : 'Events', color: 'red' },
+      ...(data.items.some(i => i.synced) ? [{ id: EXTERNAL, name: on === 'todo' || on === 'done' ? 'For external events' : 'External events', color: 'white' }] : [])]), ...data.categories,
     ...(!calendar && data.items.some(i => i.kind === 'todo' && !i.categoryId) ? [{ id: '', name: 'No category', color: 'grey' }] : []),
   ]
   const flip = (id: string) => set({ ...filter, cats: cats.includes(id) ? cats.filter(x => x !== id) : [...cats, id] })

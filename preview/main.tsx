@@ -63,7 +63,7 @@ function upgrade(d: Data): Data {
 }
 let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }
-try { if (!localStorage.getItem(KEY + '-pickups')) { localStorage.setItem(KEY + '-pickups', '1'); if (!data.items.some(i => i.synced)) data.items = [...data.items, ...samplePickups()] } } catch {}
+try { if (localStorage.getItem(KEY + '-pickups') !== '2') { localStorage.setItem(KEY + '-pickups', '2'); data.items = [...data.items.filter(i => !i.synced), ...samplePickups()] } } catch {}
 
 const change = (listId: string, f: (l: List) => List) => { data.lists = data.lists.map(l => (l.id === listId ? f(l) : l)) }
 try { const day = localStorage.getItem(KEY + '-day'); if (day && day < today()) data.lists = endOfDay(data.lists, data.items) } catch {}

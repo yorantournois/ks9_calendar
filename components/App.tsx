@@ -9,8 +9,9 @@ import { STATUSES, type Data, type Follow, type Item, type Status, type Tag } fr
 import { picked, spawn, type Moment } from '../lib/follow.ts'
 import Board from './Board.tsx'
 import { DetailsButton, DetailsSheet } from './Details.tsx'
+import ExternalSheet from './ExternalSheet.tsx'
 import FollowSheet, { FollowRow } from './Follow.tsx'
-import useFilters, { chosen, EVENTS, groupOf, loadHomeFilter, noFilter, passes, saveHomeFilter, Switch, type Filter } from './Filters.tsx'
+import useFilters, { chosen, EVENTS, EXTERNAL, groupOf, loadHomeFilter, noFilter, passes, saveHomeFilter, Switch, type Filter } from './Filters.tsx'
 import ItemSheet, { blank, newId, type Draft } from './ItemSheet.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import { Pin } from './Places.tsx'
@@ -135,7 +136,7 @@ export default function App() {
     if (tab === 'lists') { const box = document.getElementById('newlist'); box?.scrollIntoView({ block: 'center' }); return box?.focus() }
     const f = tab === 'todo' ? todoFilter : tab === 'calendar' ? calFilter : tab === 'board' ? boardFilter : noFilter
     const [only, more] = chosen(f, data)
-    const categoryId = !more && only && only !== EVENTS ? only : null
+    const categoryId = !more && only && only !== EVENTS && only !== EXTERNAL ? only : null
     const item = blank(tab === 'todo' || tab === 'board' || categoryId ? 'todo' : 'event', tab === 'todo' || tab === 'board' ? null : tab === 'calendar' ? day : now)
     setDraft({ item: { ...item, categoryId, personId: f.who || null }, isNew: true, fixed: tab === 'todo' || tab === 'board' })
     setCompleted(false)
@@ -159,7 +160,8 @@ export default function App() {
       </nav>
       {draft?.priorId && <PriorSheet key={draft.item.id + draft.priorId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, priorId: undefined })} />}
       {draft?.followId && <FollowSheet key={draft.item.id + draft.followId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, followId: undefined })} startNow={startNow} />}
-      {draft && !draft.priorId && !draft.followId && <ItemSheet key={draft.item.id} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} />}
+      {draft?.item.synced && !draft.priorId && <ExternalSheet key={draft.item.id} item={draft.item} data={data} send={send} close={() => setDraft(null)} openPrior={priorId => setDraft({ ...draft, start: draft.item.date!, priorId })} />}
+      {draft && !draft.item.synced && !draft.priorId && !draft.followId && <ItemSheet key={draft.item.id} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} />}
       {listId && <ListSheet key={listId} {...lists} id={listId} close={() => setListId(null)} />}
       {showing && <DetailsSheet key={showing.id} item={showing} close={() => setShowing(null)} edit={() => { openDraft({ item: showing, isNew: false }); setShowing(null) }} />}
       {settings && <Settings data={data} send={send} close={() => setSettings(false)} />}
@@ -183,7 +185,7 @@ const find = (tags: Tag[], id: string | null) => tags.find(t => t.id === id)
 const personOf = (e: Pick<Entry, 'item' | 'lead'>) => e.lead?.personId ?? e.item.personId
 
 /** Red is only for events themselves. To-dos have the colour of their category; a prior of an event is a plain to-do. */
-const colorOf = (e: Entry, data: Data) => (e.item.kind === 'event' && !e.lead ? 'red' : find(data.categories, e.item.categoryId)?.color ?? 'grey')
+const colorOf = (e: Entry, data: Data) => (e.item.synced && !e.lead ? 'white' : e.item.kind === 'event' && !e.lead ? 'red' : find(data.categories, e.item.categoryId)?.color ?? 'grey')
 
 function Who({ data, id }: { data: Data; id: string | null }) {
   const p = find(data.people, id)
@@ -211,6 +213,7 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested }
     bits.push(day ? `${bits.length ? 'deadline' : 'Deadline'} ${day}` : bits.length ? 'deadline' : 'Deadline')
   } else if (day) bits.push(day)
   if (lead && !nested) bits.push(`For ${item.title}${!e.start ? '' : e.start === now ? ', today' : `, ${fmt(e.start, { weekday: 'short', day: 'numeric', month: 'short' })}`}`)
+  else if (!lead && item.synced) bits.push('External')
   else if (!lead && item.endDate) bits.push(`${bits.length ? 'until' : 'Until'} ${fmt(addDays(e.start, (Date.parse(item.endDate) - Date.parse(item.date!)) / 864e5), { weekday: 'short', day: 'numeric', month: 'short' })}`)
   return (
     <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-lead={!!lead} data-nested={!!nested} data-deadline={e.role === 'deadline'}>
@@ -340,13 +343,14 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
   const filters = useFilters({ data, filter, set: setFilter, on: 'todo', onCategories })
   const mine = (e: Pick<Entry, 'item' | 'lead'>) => !who || personOf(e) === who
   // Someone's own item comes with all its priors. A prior for them on another's item brings only itself, under its parent.
-  const lines = data.items.filter(i => passes(filter, i, data) && !(filter.statuses.length && i.kind === 'event')).map(i => line(i, done, now)).filter(l => l !== null)
+  // Of the external events only the coming week, since there can be many.
+  const lines = data.items.filter(i => (!i.synced || i.date! <= addDays(now, 7)) && passes(filter, i, data) && !(filter.statuses.length && i.kind === 'event')).map(i => line(i, done, now)).filter(l => l !== null)
     .map(l => (mine({ item: l.item, lead: null }) ? { ...l, after: l.item.follows } : { ...l, priors: l.priors.filter(mine), after: l.item.follows.filter(f => (f.personId ?? l.item.personId) === who) }))
     .filter(l => l.priors.length || l.after.length || (l.item.kind === 'todo' && mine({ item: l.item, lead: null })))
     .sort((a, b) => a.sort.localeCompare(b.sort))
   const on = chosen(filter, data)
   const groups: { id: string; name: string; color: string }[] = [
-    { id: EVENTS, name: 'For upcoming events', color: 'red' }, ...data.categories, { id: '', name: data.categories.length ? 'No category' : 'To-dos', color: 'grey' },
+    { id: EVENTS, name: 'For upcoming events', color: 'red' }, { id: EXTERNAL, name: 'For external events', color: 'white' }, ...data.categories, { id: '', name: data.categories.length ? 'No category' : 'To-dos', color: 'grey' },
   ]
   return (
     <main>
@@ -357,7 +361,7 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
         const list = lines.filter(l => groupOf(l.item) === c.id)
         // An empty category stays visible to add to; the two other groups only show when they hold something.
         if (on.length && !on.includes(c.id)) return null
-        if (!list.length && !on.includes(c.id) && (c.id === EVENTS || (!c.id && data.categories.length > 0))) return null
+        if (!list.length && !on.includes(c.id) && (c.id === EVENTS || c.id === EXTERNAL || (!c.id && data.categories.length > 0))) return null
         return (
           <section key={c.id} className={`group c-${c.color}`}>
             <h2><i aria-hidden />{c.name}</h2>
@@ -366,7 +370,7 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
               {l.priors.map(e => <Row key={e.id} {...p} e={e} showDay nested />)}
               {l.after.map(f => <FollowRow key={f.id} item={l.item} follow={f} start={l.start} data={data} open={p.open} label={<ListLabels data={data} done={done} now={now} openList={p.openList} item={l.item} leadId={f.id} start={l.start} />} />)}
             </Fragment>)}</ul>
-            {c.id === EVENTS ? !list.length && <p className="empty">Nothing to do for events.</p>
+            {c.id === EVENTS || c.id === EXTERNAL ? !list.length && <p className="empty">Nothing to do for events.</p>
               : filter.when !== 'dated' ? <QuickAdd label={c.id ? c.name : 'to-dos'} add={title => {
                 const item: Item = { ...blank('todo', null), title, categoryId: c.id || null, personId: who || null, status: filter.statuses.length === 1 ? filter.statuses[0] as Status : 'open' }
                 return send({ action: 'save', item, isNew: true }, d => ({ ...d, items: [...d.items, item] }))

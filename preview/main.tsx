@@ -50,7 +50,7 @@ function sample(): Data {
       it({ title: 'Paint the guest room', categoryId: house, status: 'blocked', leads: [{ id: 'a', text: 'Choose a colour', amount: 0, unit: 'none', personId: su }] }),
       it({ title: 'Plan the boiler check', categoryId: house, personId: yoran, follows: [{ id: 'f', kind: 'event', text: 'Boiler check', personId: null, when: 'ask', amount: 0, since: D(0) }] }),
       it({ title: 'Fix the bathroom tap', categoryId: house }),
-      it({ title: 'Hang the hallway mirror', categoryId: house, personId: yoran }),
+      it({ title: 'Hang the hallway mirror', categoryId: house, personId: PEOPLE[2].id }),
       it({ title: 'Prune the roses', date: D(5), categoryId: id(3) }), it({ title: 'Ask for a new library card', personId: su }), it({ title: 'Order dishwasher tablets', categoryId: house }),
     ],
   }
@@ -59,7 +59,7 @@ function sample(): Data {
 function upgrade(d: Data): Data {
   const categories = d.categories.filter(c => c.id !== id(2)).map(c => (COLORS.includes(c.color) ? c : { ...c, color: 'purple' }))
   const lists = d.lists ?? sampleLists(d.items.some(i => i.id === GROCERIES && i.leads.some(l => l.id === 'a')))
-  return { ...d, places: d.places ?? samplePlaces(), lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, place: i.place ?? '', extras: i.extras ?? [], follows: i.follows ?? [], awaiting: i.awaiting ?? null, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open', type: i.type !== undefined ? i.type : i.title === "Mum's birthday" ? 'birthday' as const : i.title === 'Weekend in Ghent' ? 'holiday' as const : null })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
+  return { ...d, people: PEOPLE, places: d.places ?? samplePlaces(), lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, place: i.place ?? '', extras: i.extras ?? [], follows: i.follows ?? [], awaiting: i.awaiting ?? null, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open', type: i.type !== undefined ? i.type : i.title === "Mum's birthday" ? 'birthday' as const : i.title === 'Weekend in Ghent' ? 'holiday' as const : null })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
 }
 let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }

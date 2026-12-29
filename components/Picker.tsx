@@ -3,6 +3,7 @@ import { Fragment, useState } from 'react'
 import { relative } from '../lib/dates.ts'
 import { listTurn } from '../lib/lists.ts'
 import { priors, type Entry } from '../lib/occurrences.ts'
+import { isFor } from '../lib/types.ts'
 import type { Data, Item } from '../lib/types.ts'
 import { followName } from './Follow.tsx'
 import useFilters, { EVENTS, groupOf, noFilter, passes, Switch } from './Filters.tsx'
@@ -24,9 +25,9 @@ export default function Picker({ data, done, now, title, withPriors, without, cl
     const start = item.id === without || !passes(filter, item, data) ? null : listTurn(item, null, done, now)
     if (start === null) return []
     // An item that fits comes with all its priors; otherwise only the priors that fit, under their parent.
-    const fits = (!who || item.personId === who) && found(item.title)
-    const open = withPriors ? priors(item, start, done).filter(e => !e.done && (fits || ((!who || (e.lead!.personId ?? item.personId) === who) && found(nameOf(e))))) : []
-    const after = withPriors ? item.follows.filter(f => fits || ((!who || (f.personId ?? item.personId) === who) && found(followName(f, item)))) : []
+    const fits = isFor(item.personId, who) && found(item.title)
+    const open = withPriors ? priors(item, start, done).filter(e => !e.done && (fits || (isFor(e.lead!.personId ?? item.personId, who) && found(nameOf(e))))) : []
+    const after = withPriors ? item.follows.filter(f => fits || (isFor(f.personId ?? item.personId, who) && found(followName(f, item)))) : []
     return fits || open.length || after.length ? [{ item, start, open, after }] : []
   }).sort((a, b) => (a.start || '9999').localeCompare(b.start || '9999') || (a.item.time ?? '99').localeCompare(b.item.time ?? '99'))
 

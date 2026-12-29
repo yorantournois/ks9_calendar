@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { relative } from '../lib/dates.ts'
 import { currentTurn, line } from '../lib/occurrences.ts'
-import { STATUSES, type Data, type Item, type Status } from '../lib/types.ts'
+import { isFor, STATUSES, type Data, type Item, type Status } from '../lib/types.ts'
 import { DAY, KEEP_DAYS } from '../lib/wipe.ts'
 import useFilters, { passes, Switch, type Filter } from './Filters.tsx'
 import type { Draft } from './ItemSheet.tsx'
@@ -23,7 +23,7 @@ const HOLD = 280
 export default function Board({ data, done, now, filter, setFilter, tick, setStatus, open, say }: Props) {
   const filters = useFilters({ data, filter, set: setFilter, on: 'board' })
   const { who } = filter
-  const fits = (i: Item) => i.kind === 'todo' && passes(filter, i, data) && (!who || i.personId === who)
+  const fits = (i: Item) => i.kind === 'todo' && passes(filter, i, data) && isFor(i.personId, who)
   const cards: Card[] = [
     ...data.items.filter(fits).flatMap(item => {
       const l = line(item, done, now)

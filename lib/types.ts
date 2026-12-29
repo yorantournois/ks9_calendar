@@ -60,11 +60,15 @@ export type Item = {
 }
 export type Tag = { id: string; name: string; color: string }
 /** key identifies what was ticked: '' (undated), 'DATE' or 'DATE|PRIOR' for a prior ('|PRIOR' when the parent has no date). */
-/** The two people who live here. Fixed on purpose: there is no way to add others. */
+/** The two people who live here, and the two of them together. Fixed on purpose: there is no way to add others. */
 export const PEOPLE: Tag[] = [
   { id: '5e000000-0000-4000-8000-000000000001', name: 'Su', color: 'teal' },
   { id: '5e000000-0000-4000-8000-000000000002', name: 'Yoran', color: 'orange' },
+  { id: '5e000000-0000-4000-8000-000000000003', name: 'Both', color: 'both' },
 ]
+export const BOTH = PEOPLE[2].id
+/** Whether something assigned to `id` belongs in the view of `who`: what is for both is in everyone's. No `who` shows everything. */
+export const isFor = (id: string | null, who: string) => !who || id === who || id === BOTH
 export type Done = { itemId: string; key: string; at: string }
 /** late: added after the list was closed, so it is meant for next time. */
 export type ListEntry = { id: string; text: string; checked: boolean; late: boolean }

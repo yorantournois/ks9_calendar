@@ -5,7 +5,7 @@ import { tickLists } from '../lib/lists.ts'
 import { place } from '../lib/place.ts'
 import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { doneSet, entriesBetween, leadMoment, line, overdue, priors, runUp, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
-import { STATUSES, type Data, type Follow, type Item, type Status, type Tag } from '../lib/types.ts'
+import { isFor, STATUSES, type Data, type Follow, type Item, type Status, type Tag } from '../lib/types.ts'
 import { picked, spawn, type Moment } from '../lib/follow.ts'
 import { partyOf } from '../lib/birthdays.ts'
 import Board from './Board.tsx'
@@ -307,7 +307,7 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
   const [month, setMonth] = useState(monthStart(day))
   const first = weekStart(month)
   const filters = useFilters({ data, filter, set: setFilter, on: 'calendar' })
-  const entries = useMemo(() => entriesBetween(data.items.filter(i => passes(filter, i, data)), done, first, addDays(first, 41)).filter(e => !e.done).filter(e => !filter.who || personOf(e) === filter.who), [data, done, first, filter])
+  const entries = useMemo(() => entriesBetween(data.items.filter(i => passes(filter, i, data)), done, first, addDays(first, 41)).filter(e => !e.done).filter(e => isFor(personOf(e), filter.who)), [data, done, first, filter])
   const weeks = weekStart(addDays(addMonths(month, 1), -1)) >= addDays(first, 35) ? 6 : 5
   const byDay = new Map<string, Entry[]>()
   for (const e of entries) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e])
@@ -315,7 +315,7 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
   const list = byDay.get(day) ?? []
   const [more, setMore] = useState(false)
   // Pick-up days are in the calendar itself; here they would push everything else away.
-  const events = upcomingEvents(data.items.filter(i => !i.synced), now).filter(x => (!filter.who || x.item.personId === filter.who)
+  const events = upcomingEvents(data.items.filter(i => !i.synced), now).filter(x => isFor(x.item.personId, filter.who)
     // A filter on birthdays or holidays counts here too; one on to-do categories says nothing about events.
     && (!filter.cats.some(c => c === 'birthday' || c === 'holiday') || passes(filter, x.item, data)))
   return (
@@ -354,11 +354,11 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
   const { data, done, now } = p
   const { who } = filter
   const filters = useFilters({ data, filter, set: setFilter, on: 'todo', onCategories })
-  const mine = (e: Pick<Entry, 'item' | 'lead'>) => !who || personOf(e) === who
+  const mine = (e: Pick<Entry, 'item' | 'lead'>) => isFor(personOf(e), who)
   // Someone's own item comes with all its priors. A prior for them on another's item brings only itself, under its parent.
   // Of the external events only the coming week, since there can be many.
   const lines = data.items.filter(i => (!i.synced || i.date! <= addDays(now, 7)) && passes(filter, i, data) && !(filter.statuses.length && i.kind === 'event')).map(i => line(i, done, now)).filter(l => l !== null)
-    .map(l => (mine({ item: l.item, lead: null }) ? { ...l, after: l.item.follows } : { ...l, priors: l.priors.filter(mine), after: l.item.follows.filter(f => (f.personId ?? l.item.personId) === who) }))
+    .map(l => (mine({ item: l.item, lead: null }) ? { ...l, after: l.item.follows } : { ...l, priors: l.priors.filter(mine), after: l.item.follows.filter(f => isFor(f.personId ?? l.item.personId, who)) }))
     .filter(l => l.priors.length || l.after.length || (l.item.kind === 'todo' && mine({ item: l.item, lead: null })))
     .sort((a, b) => a.sort.localeCompare(b.sort))
   const on = chosen(filter, data)
@@ -408,7 +408,7 @@ function Completed({ filter, setFilter, back, ...p }: Ctx & Filtered & { back: (
     const lead = item.leads.find(l => l.id === leadId)
     if (leadId ? !lead : item.kind !== 'todo') return []
     const e: Entry = lead ? { ...parent(item, start, true), ...leadMoment(start, item.time, lead), id: item.id + d.key, lead, key: d.key, tickable: true } : { ...parent(item, start, true), id: item.id + d.key }
-    return !who || personOf(e) === who ? [{ e, on: localDay(new Date(d.at)) }] : []
+    return isFor(personOf(e), who) ? [{ e, on: localDay(new Date(d.at)) }] : []
   })
   const days = [...new Set(list.map(x => x.on))]
   return (

@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import StatusIcon from './StatusIcon.tsx'
-import { STATUSES, type Data, type Item } from '../lib/types.ts'
+import { BOTH, STATUSES, type Data, type Item } from '../lib/types.ts'
 
 /** cats holds category ids, EVENTS, or '' for to-dos without a category. Choosing nothing shows everything. */
 export type Filter = {
@@ -52,7 +52,7 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
   const hide = (id: string) => set({ ...filter, hide: filter.hide.includes(id) ? filter.hide.filter(x => x !== id) : [...filter.hide, id] })
   const people = [...data.people, { id: '', name: 'Unassigned', color: 'grey' }]
   const active = [
-    ...(home ? people.filter(p => filter.hide.includes(p.id)).map(p => ({ key: 'h' + p.id, label: `Without ${p.name}`, off: () => hide(p.id) })) : []),
+    ...(home ? people.filter(p => filter.hide.includes(p.id)).map(p => ({ key: 'h' + p.id, label: p.id === BOTH ? 'Without shared' : `Without ${p.name}`, off: () => hide(p.id) })) : []),
     ...(withRepeat && filter.repeatToday ? [{ key: 'repeat', label: 'Repeats today only', off: () => set({ ...filter, repeatToday: false }) }] : []),
     ...(calendar && filter.who ? [{ key: 'who', label: data.people.find(p => p.id === filter.who)?.name, off: () => set({ ...filter, who: '' }) }] : []),
     ...(filter.when ? [{ key: 'when', label: filter.when === 'dated' ? 'With a date' : 'No date', off: () => set({ ...filter, when: '' }) }] : []),
@@ -71,7 +71,7 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
       {home && <>
         <h3>Hide</h3>
         <div className="chips" role="group" aria-label="Hide items of">
-          {people.map(p => <button key={p.id} className={`chip c-${p.color}`} aria-pressed={filter.hide.includes(p.id)} onClick={() => hide(p.id)}><i aria-hidden />{p.id ? `${p.name}'s` : p.name}</button>)}
+          {people.map(p => <button key={p.id} className={`chip c-${p.color}`} aria-pressed={filter.hide.includes(p.id)} onClick={() => hide(p.id)}><i aria-hidden />{p.id === BOTH ? 'For both' : p.id ? `${p.name}'s` : p.name}</button>)}
           <button className="chip" aria-pressed={filter.repeatToday} onClick={() => set({ ...filter, repeatToday: !filter.repeatToday })}>Repeating to-dos after today</button>
         </div>
       </>}
@@ -99,5 +99,5 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
   return { button, panel, active: active.length > 0 }
 }
 export function Switch({ label, value, options, onPick }: { label: string; value: string; options: [string, string][]; onPick: (v: string) => void }) {
-  return <div className={options.length === 3 ? 'switch three' : 'switch'} role="group" aria-label={label}>{options.map(([v, l]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onPick(v)}>{l}</button>)}</div>
+  return <div className={options.length > 2 ? 'switch three' : 'switch'} style={options.length > 3 ? { gridTemplateColumns: `repeat(${options.length}, 1fr)` } : undefined} role="group" aria-label={label}>{options.map(([v, l]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onPick(v)}>{l}</button>)}</div>
 }

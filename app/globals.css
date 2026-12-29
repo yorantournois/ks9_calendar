@@ -175,3 +175,4 @@ button.where { text-align: left } .filekind { color: var(--soft); font-size: .93
 .value { font-size: 1.5rem; font-weight: 700; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; -webkit-user-select: text } .value[data-long=true] { font-size: 1.0625rem; font-weight: 500 } .value a { color: var(--link) }
 .shot { display: block; width: 100%; max-height: 70dvh; object-fit: contain; background: #fff; border-radius: 8px }
 .placefield { display: grid; gap: 8px } .placefield .placelinks { flex-wrap: wrap; gap: 0 20px } .spot { display: grid; gap: 14px } ul + .chip.new { margin-top: 10px } .empty + .chip.new { margin-top: 8px } .row.place { padding-left: 14px }
+.prior .placelinks .link { margin-left: 0 } .prior .placelinks .link.red { margin-left: auto }

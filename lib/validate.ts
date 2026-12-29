@@ -1,6 +1,7 @@
 import { addDays, diffDays, isDate } from './dates.ts'
 import { tidy } from './repeat.ts'
-import { STATUSES, type Follow, type Item, type Lead, type ListKind, type Tag } from './types.ts'
+import { MAX_FILE, TYPES } from './files.ts'
+import { STATUSES, type Extra, type Follow, type Item, type Lead, type ListKind, type Spot, type Tag } from './types.ts'
 
 /** Colours for to-do categories. Red is left out: it always means an event. Teal and orange are Su and Yoran. */
 export const COLORS = ['blue', 'green', 'purple', 'lime', 'pink', 'sand']
@@ -24,6 +25,20 @@ function cleanLeads(v: any, date: string | null): Lead[] {
   }
   return [...leads.values()]
 }
+export const MAX_EXTRAS = 10
+/** Lines that were left empty are dropped. */
+export function cleanExtras(v: any): Extra[] {
+  const extras = new Map<string, Extra>()
+  if (Array.isArray(v)) for (const x of v) {
+    if (!isId(x?.id)) throw new Invalid('This detail has no valid id.')
+    const file = x.file ? { type: String(x.file.type), size: Number(x.file.size) } : null
+    if (file && (!TYPES.includes(file.type) || !Number.isInteger(file.size) || file.size < 1 || file.size > MAX_FILE)) throw new Invalid('This file cannot be used.')
+    const extra = { id: x.id, label: text(x.label, 80), text: file ? '' : text(x.text, 4000), file }
+    if (file || extra.text) extras.set(x.id, extra)
+  }
+  if (extras.size > MAX_EXTRAS) throw new Invalid(`There is room for ${MAX_EXTRAS} details at most.`)
+  return [...extras.values()]
+}
 /** How many steps can follow each other in one chain. */
 export const MAX_STEPS = 10
 export function cleanFollows(v: any, depth = 0): Follow[] {
@@ -40,7 +55,7 @@ export function cleanFollows(v: any, depth = 0): Follow[] {
     follows.set(f.id, {
       id: f.id, kind, text: text(f.text, 200), personId: isId(f.personId) ? f.personId : null, when, amount: counted ? f.amount : 0, since: f.since,
       // What it brought along still counts from the date it is going to get, so that is not checked here.
-      ...(f.rest && { rest: { notes: text(f.rest.notes, 4000), place: text(f.rest.place, 1000), categoryId: isId(f.rest.categoryId) ? f.rest.categoryId : null, leads: cleanLeads(f.rest.leads, 'later'), follows: cleanFollows(f.rest.follows, depth + 1) } }),
+      ...(f.rest && { rest: { notes: text(f.rest.notes, 4000), place: text(f.rest.place, 1000), extras: cleanExtras(f.rest.extras), categoryId: isId(f.rest.categoryId) ? f.rest.categoryId : null, leads: cleanLeads(f.rest.leads, 'later'), follows: cleanFollows(f.rest.follows, depth + 1) } }),
     })
   }
   return [...follows.values()]
@@ -67,7 +82,7 @@ export function cleanItem(v: any): Item {
   if (shifted && shifted > date!) throw new Invalid('The start must be before the deadline.')
   if (!event && v.deadline === true && !date) throw new Invalid('Pick a deadline first.')
   return {
-    id: v.id, kind, title, notes: text(v.notes, 4000), place: text(v.place, 1000),
+    id: v.id, kind, title, notes: text(v.notes, 4000), place: text(v.place, 1000), extras: cleanExtras(v.extras),
     categoryId: !event && isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,
     date, endDate, time, endTime,
     repeat: pattern?.repeat ?? 'none',
@@ -88,6 +103,12 @@ export function cleanEntry(v: any) {
   const t = text(v?.text, 200)
   if (!isId(v?.id) || !t) throw new Invalid('Type something to add first.')
   return { id: v.id, text: t }
+}
+export function cleanSpot(v: any): Spot {
+  if (!isId(v?.id)) throw new Invalid('This place has no valid id.')
+  const name = text(v.name, 60)
+  if (!name) throw new Invalid('Give the place a name first.')
+  return { id: v.id, name, place: text(v.place, 900) }
 }
 export function cleanTag(v: any): Tag {
   if (!isId(v?.id)) throw new Invalid('This category has no valid id.')

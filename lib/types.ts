@@ -6,6 +6,8 @@ export type Repeat = string
  */
 export type Lead = { id: string; text: string; amount: number; unit: 'hours' | 'days' | 'none'; personId: string | null }
 export type Kind = 'event' | 'todo'
+/** Something to have at hand, under "Details": a text such as a booking number, or a file. The id of a file is also its name in storage. */
+export type Extra = { id: string; label: string; text: string; file: { type: string; size: number } | null }
 /**
  * A "posterior": a to-do or event that starts once its parent is done (a to-do ticked, an event over). 'ask' means the
  * details are picked at that moment. hours and days count from when the parent was done. No personId: same as the parent.
@@ -13,7 +15,7 @@ export type Kind = 'event' | 'todo'
  */
 export type Follow = {
   id: string; kind: Kind; text: string; personId: string | null; when: 'ask' | 'hours' | 'days' | 'none'; amount: number; since: string
-  rest?: { notes: string; place: string; categoryId: string | null; leads: Lead[]; follows: Follow[] }
+  rest?: { notes: string; place: string; extras?: Extra[]; categoryId: string | null; leads: Lead[]; follows: Follow[] }
 }
 /** Where an open to-do stands. Closed is not one of these: that is simply being ticked. Events do not use it. */
 export type Status = 'open' | 'progress' | 'blocked' | 'scheduled'
@@ -27,6 +29,7 @@ export type Item = {
   notes: string
   /** An address, a name or a link, as it was typed; see lib/place.ts. */
   place: string
+  extras: Extra[]
   /** Only to-dos have a category. */
   categoryId: string | null
   personId: string | null
@@ -65,4 +68,6 @@ export type ListKind = 'list' | 'checklist'
  * emptied for the next turn, and any other list is removed. A checklist is only unticked, and let go of a one-time item. Unticking before that opens it again.
  */
 export type List = { id: string; name: string; kind: ListKind; itemId: string | null; leadId: string | null; closedKey: string | null; entries: ListEntry[] }
-export type Data = { items: Item[]; categories: Tag[]; people: Tag[]; done: Done[]; lists: List[] }
+/** A favourite place, to pick as a location. place is an address or a link, or empty when the name alone finds it. */
+export type Spot = { id: string; name: string; place: string }
+export type Data = { places: Spot[]; items: Item[]; categories: Tag[]; people: Tag[]; done: Done[]; lists: List[] }

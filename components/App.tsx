@@ -8,10 +8,12 @@ import { doneSet, entriesBetween, leadMoment, line, overdue, priors, runUp, upco
 import { STATUSES, type Data, type Follow, type Item, type Status, type Tag } from '../lib/types.ts'
 import { picked, spawn, type Moment } from '../lib/follow.ts'
 import Board from './Board.tsx'
+import { DetailsButton, DetailsSheet } from './Details.tsx'
 import FollowSheet, { FollowRow } from './Follow.tsx'
 import useFilters, { chosen, EVENTS, groupOf, loadHomeFilter, noFilter, passes, saveHomeFilter, Switch, type Filter } from './Filters.tsx'
 import ItemSheet, { blank, newId, type Draft } from './ItemSheet.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
+import { Pin } from './Places.tsx'
 import PriorSheet from './PriorSheet.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Settings from './Settings.tsx'
@@ -29,6 +31,7 @@ export default function App() {
   const [waiting, setWaiting] = useState<Draft[]>([])
   useEffect(() => { if (!draft && waiting.length) { setDraft(waiting[0]); setWaiting(waiting.slice(1)) } }, [draft, waiting])
   const [listId, setListId] = useState<string | null>(null)
+  const [showing, setShowing] = useState<Item | null>(null)
   const [toast, setToast] = useState('')
   const [now, setNow] = useState(today)
   const [day, setDay] = useState(now)
@@ -125,7 +128,7 @@ export default function App() {
 
   // Completed to-dos are kept for a week, but after a day they only show under Completed.
   const shown = { ...data, items: data.items.filter(i => !finished(i, data.done, now, Date.now())) }
-  const ctx: Ctx = { data: shown, done, now, tick, open: openDraft, openList: setListId }
+  const ctx: Ctx = { data: shown, done, now, tick, open: openDraft, openList: setListId, show: setShowing }
   const lists = { data: shown, done, now, send, openList: setListId, tick }
   // A new item starts with what is being looked at: the day, the person, or the one chosen category.
   const add = () => {
@@ -158,6 +161,7 @@ export default function App() {
       {draft?.followId && <FollowSheet key={draft.item.id + draft.followId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, followId: undefined })} startNow={startNow} />}
       {draft && !draft.priorId && !draft.followId && <ItemSheet key={draft.item.id} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} />}
       {listId && <ListSheet key={listId} {...lists} id={listId} close={() => setListId(null)} />}
+      {showing && <DetailsSheet key={showing.id} item={showing} close={() => setShowing(null)} edit={() => { openDraft({ item: showing, isNew: false }); setShowing(null) }} />}
       {settings && <Settings data={data} send={send} close={() => setSettings(false)} />}
       <div className="toast" role="status" data-on={!!toast}>{toast}</div>
     </div>
@@ -168,7 +172,7 @@ const details = (item: Item, after?: string): Draft => ({
   item: picked(item), isNew: false,
   intro: `${after ? `${after} is done, so this is next. ` : ''}${item.awaiting === 'todo' ? 'Pick a date, or leave it at Any time.' : 'Fill in when it is.'} If you close this, it stays in your to-dos as something to pick a date for.`,
 })
-type Ctx = { data: Data; done: Set<string>; now: string; tick: (i: Item, key: string, on: boolean) => unknown; open: (d: Draft) => void; openList: (id: string) => void }
+type Ctx = { data: Data; done: Set<string>; now: string; tick: (i: Item, key: string, on: boolean) => unknown; open: (d: Draft) => void; openList: (id: string) => void; show: (i: Item) => void }
 
 function NavButton({ on, label, onClick, d }: { on: boolean; label: string; onClick: () => void; d: string }) {
   return <button aria-current={on ? 'page' : undefined} onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>{label}</button>
@@ -188,14 +192,14 @@ function Who({ data, id }: { data: Data; id: string | null }) {
 /** Opens the location. With an address or name it shows the start of that; a bare link is only the pin, at the end of the line. */
 function PlaceLink({ label, url }: { label: string; url: string }) {
   return <a className="where" data-bare={!label} href={url} target="_blank" rel="noreferrer" aria-label={label ? undefined : 'Open location'}>
-    <svg viewBox="0 0 24 24" aria-hidden><path d="M12 21s6.5-6.2 6.5-11a6.5 6.5 0 0 0-13 0c0 4.800 6.500 11 6.500 11z" /><circle cx="12" cy="10" r="2.300" /></svg>{label && <span>{label}</span>}
+    <Pin />{label && <span>{label}</span>}
   </a>
 }
 function Check({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) {
   return <label className="check"><input type="checkbox" checked={on} onChange={e => onChange(e.target.checked)} aria-label={label} /><span aria-hidden /></label>
 }
 
-function Row({ e, data, done, now, tick, open, openList, showDay, nested }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean }) {
+function Row({ e, data, done, now, tick, open, openList, show, showDay, nested }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean }) {
   const { item, lead } = e, where = lead || e.done ? null : place(item.place)
   const title = lead ? lead.text || `Get ready for ${item.title}` : item.title
   const bits: string[] = []
@@ -217,6 +221,7 @@ function Row({ e, data, done, now, tick, open, openList, showDay, nested }: Ctx 
         {!lead && !e.done && item.kind === 'todo' && item.status !== 'open' && <span className="status"><StatusIcon status={item.status} />{STATUSES.find(s => s.id === item.status)?.name}</span>}
       </button>
       {where?.label && <PlaceLink {...where} />}
+      {!lead && !e.done && item.extras.length > 0 && <DetailsButton item={item} show={show} />}
       {(!item.endDate || e.lead || e.day === (e.start < now ? now : e.start)) && <ListLabels data={data} done={done} now={now} openList={openList} item={item} leadId={lead?.id ?? null} start={e.start} />}</div>
       {where && !where.label && <PlaceLink {...where} />}
       <Who data={data} id={personOf(e)} />

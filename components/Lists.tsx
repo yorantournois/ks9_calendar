@@ -9,6 +9,7 @@ import { Switch } from './Filters.tsx'
 import { followName } from './Follow.tsx'
 import { newId } from './ItemSheet.tsx'
 import Picker from './Picker.tsx'
+import Places from './Places.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Sheet from './Sheet.tsx'
 
@@ -84,6 +85,7 @@ export default function Lists(p: Base) {
           return e
         }} />
       </section>
+      <Places data={data} send={send} />
     </main>
   )
 }

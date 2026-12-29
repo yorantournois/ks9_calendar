@@ -8,7 +8,8 @@ import { dueFollows, spawn, type Moment } from '../lib/follow.ts'
 import { nest, nestAfter, unnest } from '../lib/nest.ts'
 import { doneSet } from '../lib/occurrences.ts'
 import { finished, KEEP_DAYS } from '../lib/wipe.ts'
-import { cleanEntry, cleanItem, cleanList, cleanTag, COLORS, Invalid } from '../lib/validate.ts'
+import { sniff } from '../lib/files.ts'
+import { cleanEntry, cleanItem, cleanList, cleanSpot, cleanTag, COLORS, Invalid } from '../lib/validate.ts'
 
 const KEY = 'ks9-preview-3'
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -19,13 +20,15 @@ function sampleLists(link = true): List[] {
   const of = (name: string, texts: string[], to: Partial<List> = {}): List => ({ id: id(n++), name, kind: 'list', itemId: null, leadId: null, closedKey: null, entries: texts.map(text => ({ id: id(n++), text, checked: false, late: false })), ...to })
   return [of('Groceries', ['Eggs', 'Milk', 'Coffee', 'Dishwasher tablets', 'Bananas', 'Rice', 'Butter', 'Apples', 'Olive oil'], link ? { itemId: GROCERIES, leadId: 'a' } : {}), of('Questions for the landlord', ['When is the boiler check?', 'Can we paint the hallway?'])]
 }
+const samplePlaces = () => [{ id: id(950), name: 'Garden centre', place: 'Hoofdweg 12, Utrecht' }, { id: id(951), name: 'IKEA Utrecht', place: '' }, { id: id(952), name: 'Vet', place: 'Kerkstraat 3, Utrecht' }]
 function sample(): Data {
   const D = (n: number) => addDays(today(), n)
   const house = id(1), [su, yoran] = PEOPLE.map(p => p.id)
   let n = 100
   const thisWeek = addDays(weekStart(today()), 5), saturday = thisWeek > D(2) ? thisWeek : addDays(thisWeek, 7)
-  const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', place: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
+  const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', place: '', extras: [], categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
   return {
+    places: samplePlaces(),
     categories: [{ id: house, name: 'House', color: 'blue' }, { id: id(3), name: 'Garden', color: 'green' }],
     people: PEOPLE,
     done: [],
@@ -37,7 +40,7 @@ function sample(): Data {
       it({ title: 'Put the bins out', date: D(1), repeat: 'weekly', personId: yoran, categoryId: house }),
       it({ title: 'Pay the plumber', date: D(-2), categoryId: house }),
       it({ kind: 'event', title: 'Dinner with the neighbours', date: D(2), time: '19:00' }),
-      it({ kind: 'event', title: 'Weekend in Ghent', date: D(4), endDate: D(6), time: '10:00', personId: yoran, leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', personId: su }] }),
+      it({ kind: 'event', title: 'Weekend in Ghent', date: D(4), endDate: D(6), time: '10:00', personId: yoran, extras: [{ id: id(900), label: 'Booking number', text: 'GH-48213', file: null }, { id: id(901), label: 'Check-in', text: 'From 15:00. The key is in the box next to the door.', file: null }], leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', personId: su }] }),
       it({ title: 'Change the water filter', date: D(1), repeat: 'every:6:weeks', categoryId: house }),
       it({ title: 'Cavity wall insulation', categoryId: house, leads: [{ id: 'a', text: 'Prune the branches', amount: 0, unit: 'none', personId: yoran }] }),
       it({ title: 'Do the tax return', startDate: D(2), date: D(12), deadline: true, personId: yoran, categoryId: house }),
@@ -54,7 +57,7 @@ function sample(): Data {
 function upgrade(d: Data): Data {
   const categories = d.categories.filter(c => c.id !== id(2)).map(c => (COLORS.includes(c.color) ? c : { ...c, color: 'purple' }))
   const lists = d.lists ?? sampleLists(d.items.some(i => i.id === GROCERIES && i.leads.some(l => l.id === 'a')))
-  return { ...d, lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, place: i.place ?? '', follows: i.follows ?? [], awaiting: i.awaiting ?? null, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open' })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
+  return { ...d, places: d.places ?? samplePlaces(), lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, place: i.place ?? '', extras: i.extras ?? [], follows: i.follows ?? [], awaiting: i.awaiting ?? null, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open' })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
 }
 let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }
@@ -138,6 +141,8 @@ function apply(b: any) {
     data.categories = data.categories.filter(c => c.id !== b.id)
     data.items = data.items.map(i => (i.categoryId === b.id ? { ...i, categoryId: null } : i))
   }
+  else if (b.action === 'savePlace') { const p = cleanSpot(b.place); data.places = b.isNew ? [...data.places, p] : data.places.map(x => (x.id === p.id ? p : x)) }
+  else if (b.action === 'deletePlace') data.places = data.places.filter(p => p.id !== b.id)
   else if (b.action === 'saveList') {
     const l = cleanList(b.list)
     if (b.isNew) data.lists = [...data.lists, { ...l, closedKey: null, entries: [] }]
@@ -154,7 +159,25 @@ function keep() {
   try { localStorage.setItem(KEY + '-day', today())
     localStorage.setItem(KEY, JSON.stringify(data)) } catch {}
 }
-window.fetch = async (_url, init) => {
+/** Files stay in this browser, as far as they fit; otherwise only until the page is reloaded. */
+const files = new Map<string, string>()
+async function pretendFiles(id: string, init?: RequestInit) {
+  if (init?.method !== 'POST') {
+    let kept = files.get(id)
+    try { kept ??= localStorage.getItem(`${KEY}-file-${id}`) ?? undefined } catch {}
+    if (!kept) return Response.json({ error: 'The preview did not keep this file.' }, { status: 404 })
+    const [head, body] = kept.split(',')
+    return new Response(Uint8Array.from(atob(body), c => c.charCodeAt(0)), { headers: { 'Content-Type': head.slice(5, -7) } })
+  }
+  const body = init.body as Blob, type = sniff(new Uint8Array(await body.arrayBuffer()))
+  if (!type) return Response.json({ error: 'Only photos, screenshots and PDFs can be added.' }, { status: 415 })
+  const text = await new Promise<string>(ok => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.readAsDataURL(body) })
+  files.set(id, text)
+  try { localStorage.setItem(`${KEY}-file-${id}`, text) } catch {}
+  return Response.json({ type, size: body.size })
+}
+window.fetch = async (url, init) => {
+  if (String(url).startsWith('/api/files')) return pretendFiles(String(url).split('id=')[1], init)
   try { if (init?.method === 'POST') apply(JSON.parse(String(init.body))) } catch (e) {
     return Response.json({ error: e instanceof Invalid ? e.message : 'Something went wrong in the preview.' }, { status: 400 })
   }

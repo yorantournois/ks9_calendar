@@ -66,6 +66,10 @@ async function setup(pool: pg.Pool) {
     // Once: locations.
     const v8 = await c.query(`insert into meta values ('places') on conflict do nothing`)
     if (v8.rowCount) await c.query(`alter table items add column if not exists place text not null default ''`)
+    // Once: details, such as booking numbers. Files themselves are not in the database; see lib/store.ts.
+    const v9 = await c.query(`insert into meta values ('extras') on conflict do nothing`)
+    if (v9.rowCount) await c.query(`alter table items add column if not exists extras jsonb not null default '[]'`)
+    await c.query(`create table if not exists places (id uuid primary key, name text not null, place text not null default '')`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }

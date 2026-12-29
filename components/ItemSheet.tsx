@@ -3,15 +3,16 @@ import { useState } from 'react'
 import { addDays, fmt, today, weekday } from '../lib/dates.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
-import { place } from '../lib/place.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
 import { STATUSES, type Data, type Follow, type Item, type Lead, type Repeat, type Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
+import { DetailsField } from './Details.tsx'
 import { Switch } from './Filters.tsx'
 import { FollowSteps, newFollow, next } from './Follow.tsx'
 import { createList, LinkedLists, NewLists, type NewLink } from './Lists.tsx'
 import Picker from './Picker.tsx'
+import { PlaceField } from './Places.tsx'
 import Sheet from './Sheet.tsx'
 import StatusIcon from './StatusIcon.tsx'
 
@@ -25,7 +26,7 @@ export function newId() {
   return [...b].map(x => x.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
 }
 export const blank = (kind: Item['kind'], date: string | null): Item => ({
-  id: newId(), kind, title: '', notes: '', place: '', categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open',
+  id: newId(), kind, title: '', notes: '', place: '', extras: [], categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open',
 })
 /** Priors that events often need, one tap away. */
 const SUGGESTED: Pick<Lead, 'text' | 'amount' | 'unit'>[] = [{ text: 'Plan dogsitter', amount: 14, unit: 'days' }]
@@ -192,7 +193,8 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
             hint={`It waits under ${target.i.title}${it.date ? ' and loses its date' : ''}. When that is ${target.i.kind === 'event' ? 'over' : 'done'}, you pick the date.${target.i.repeat !== 'none' ? ' That repeats, so this comes after it every time.' : ''}`} />}
         </fieldset>
         {draft.isNew ? <NewLists data={data} links={links} setLinks={setLinks} /> : <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
-        <PlaceField value={it.place} set={place => set({ place })} />
+        <PlaceField value={it.place} set={place => set({ place })} places={data.places} send={send} />
+        <DetailsField extras={it.extras} change={f => { setIt(x => ({ ...x, extras: f(x.extras) })); setError('') }} setBusy={setBusy} />
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{target ? `Add as ${target.as === 'prior' ? 'prior' : 'posterior'}` : draft.isNew || draft.intro ? 'Add' : 'Save'}</button>
@@ -203,28 +205,6 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
       {picking && <Picker data={data} done={lists.done} now={now} title={picking === 'prior' ? 'Add as prior to' : 'Add as posterior of'} without={it.id} close={() => setPicking(null)} onPick={x => { setInto({ id: x.itemId, start: x.start, as: picking }); setError('') }} />}
     </Sheet>
   )
-}
-/** A location to type, or to find in Google Maps and bring back as a copied link. */
-function PlaceField({ value, set }: { value: string; set: (v: string) => void }) {
-  const [hint, setHint] = useState('')
-  const found = place(value), linked = /https?:\/\//i.test(value)
-  async function paste() {
-    try {
-      const text = (await navigator.clipboard.readText()).trim()
-      if (!text) return setHint('Nothing is copied yet. In Google Maps, tap Share and then Copy link.')
-      // What was typed stays as the name in front of a bare link.
-      const name = value.replace(/https?:\/\/\S+/gi, '').trim()
-      set((/^https?:\/\/\S+$/i.test(text) && name ? `${name} ${text}` : text).slice(0, 1000)); setHint('')
-    } catch { setHint('Pasting is not allowed here. Hold the field and choose Paste instead.') }
-  }
-  return <div>
-    <label>Location<input value={value} maxLength={1000} onChange={e => { set(e.target.value); setHint('') }} placeholder="Address, name or Google Maps link" autoComplete="off" /></label>
-    <div className="placelinks">
-      <a className="link maplink" href={found?.url ?? 'https://www.google.com/maps'} target="_blank" rel="noreferrer">{linked ? 'Open link' : 'Find in Google Maps'}</a>
-      <button type="button" className="link" onClick={paste}>Paste link</button>
-    </div>
-    {hint && <p className="explain" role="status">{hint}</p>}
-  </div>
 }
 function Under({ text, title, hint, change, cancel }: { text: string; title: string; hint: string; change: () => void; cancel: () => void }) {
   return <div className="prior">
@@ -240,7 +220,7 @@ function nestHint(todo: Item, parent: Item, start: string, done: Set<string>) {
     const { parent: p, ids } = nest({ ...todo, title: todo.title || 'This' }, parent, start, done, newId)
     const lead = p.leads.find(l => l.id === ids[''])!, at = leadMoment(start, parent.time, lead)
     const when = at.day ? `${lead.amount} ${lead.unit === 'days' ? (lead.amount === 1 ? 'day' : 'days') : lead.amount === 1 ? 'hour' : 'hours'} before, on ${fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })}${at.time ? ` at ${at.time}` : ''}` : 'any time before'
-    return [`It moves under ${parent.title}: ${when}.`, Object.keys(ids).length > 1 && 'Its own priors move along.', (todo.notes || todo.place) && 'Its notes and location move to the notes there.', parent.repeat !== 'none' && `${parent.title} repeats, so this comes back every time.`].filter(Boolean).join(' ')
+    return [`It moves under ${parent.title}: ${when}.`, Object.keys(ids).length > 1 && 'Its own priors move along.', (todo.notes || todo.place) && 'Its notes and location move to the notes there.', todo.extras.length > 0 && 'Its details move along.', parent.repeat !== 'none' && `${parent.title} repeats, so this comes back every time.`].filter(Boolean).join(' ')
   } catch (e) { return (e as Error).message }
 }
 /** "Every 6 weeks", with a choice of weekdays when it counts in weeks. */

@@ -7,7 +7,7 @@ import { line, priors } from '../lib/occurrences.ts'
 import type { Follow, Item, List } from '../lib/types.ts'
 import { cleanFollows, cleanItem } from '../lib/validate.ts'
 
-const item = (p: Partial<Item> = {}): Item => ({ id: 'a', kind: 'todo', title: 'Plan', notes: '', place: '', categoryId: 'house', personId: 'su', date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
+const item = (p: Partial<Item> = {}): Item => ({ id: 'a', kind: 'todo', title: 'Plan', notes: '', place: '', extras: [], categoryId: 'house', personId: 'su', date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
 const f = (p: Partial<Follow> = {}): Follow => ({ id: 'f', kind: 'event', text: 'Dentist', personId: null, when: 'ask', amount: 0, since: '2026-12-01', ...p })
 const at = { day: '2026-12-29', time: '22:30' }, none = new Set<string>()
 

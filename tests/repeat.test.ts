@@ -6,7 +6,7 @@ import { dates, parse, tidy } from '../lib/repeat.ts'
 import type { Item } from '../lib/types.ts'
 import { cleanItem } from '../lib/validate.ts'
 
-const item = (p: Partial<Item>): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', place: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
+const item = (p: Partial<Item>): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', place: '', extras: [], categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
 const list = (first: string, repeat: string, from: string, to: string) => [...dates(first, parse(repeat)!, from, to)]
 
 test('custom patterns give the expected dates', () => {

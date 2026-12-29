@@ -170,3 +170,8 @@ section > .switch { background: var(--white); margin: 8px 0 } section > .explain
 nav button svg { box-sizing: content-box; width: 22px; height: 22px; padding: 3px 13px; border-radius: 14px } nav [aria-current=page] { color: var(--ink); font-weight: 700 } nav [aria-current=page] svg { background: var(--link); color: var(--on-yellow) }
 .placelinks { display: flex; gap: 20px }
 .where { max-width: min(100%, 13.5rem) } .where[data-bare=true] { width: 44px; min-height: 44px; margin: 0 -8px 0 0; padding: 0; align-self: center; justify-content: center; flex: none } .where[data-bare=true] svg { width: 22px; height: 22px; margin: 0 }
+button.where { text-align: left } .filekind { color: var(--soft); font-size: .9375rem; align-self: center } .prior textarea { width: 100% }
+.details { display: grid; gap: 20px } .details h3 { font-size: 1rem; color: var(--soft); margin-bottom: 4px } .details > .link { justify-self: start }
+.value { font-size: 1.5rem; font-weight: 700; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; -webkit-user-select: text } .value[data-long=true] { font-size: 1.0625rem; font-weight: 500 } .value a { color: var(--link) }
+.shot { display: block; width: 100%; max-height: 70dvh; object-fit: contain; background: #fff; border-radius: 8px }
+.placefield { display: grid; gap: 8px } .placefield .placelinks { flex-wrap: wrap; gap: 0 20px } .spot { display: grid; gap: 14px } ul + .chip.new { margin-top: 10px } .empty + .chip.new { margin-top: 8px } .row.place { padding-left: 14px }

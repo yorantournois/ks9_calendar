@@ -4,7 +4,7 @@ import type { Item } from '../lib/types.ts'
 import { finished } from '../lib/wipe.ts'
 
 const now = Date.parse('2026-12-28T18:00:00Z'), today = '2026-12-28'
-const item = (p: Partial<Item> = {}): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', place: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
+const item = (p: Partial<Item> = {}): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', place: '', extras: [], categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
 const tick = (key: string, hours: number) => [{ itemId: 'a', key, at: new Date(now - hours * 36e5).toISOString() }]
 
 test('only finished one-time things are wiped, and only after a day', () => {

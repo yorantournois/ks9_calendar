@@ -10,6 +10,7 @@ A shared calendar and to-do list for our home, made for phones. Next.js on Verce
 - **Posteriors**: a to-do or event that waits under its parent and starts when that is done; by default the app then asks for the date and details
 - To-dos can have a deadline, with or without a start day
 - **Lists**: groceries and other lists, loose or linked to a to-do, event or prior; a linked list clears at the end of the day it is ticked
+- **Details**: booking numbers, codes, photos and PDFs on a to-do or event, and favourite **places** (in the Lists tab) to pick as a location
 - Events and to-dos can have priors: linked to-dos that must happen some hours or days before ("Charge the car", 24 hours before)
 
 ## Put it online
@@ -17,7 +18,8 @@ A shared calendar and to-do list for our home, made for phones. Next.js on Verce
 1. In Vercel, import this GitHub repository as a project.
 2. In the project, open **Storage**, create a **Neon** Postgres database in Frankfurt and connect it. This sets `DATABASE_URL`.
 3. Under **Settings > Environment Variables**, add `HOUSE_PASSWORD`. Use a long one: the app is on the public internet.
-4. Redeploy. The tables are created on first use.
+4. For photos and PDFs: open **Storage** again, create a **Blob** store with access set to **Private**, and connect it to the project. Files are deleted within a few days after their to-do or event is gone. Without a store everything else works.
+5. Redeploy. The tables are created on first use.
 
 Changing `HOUSE_PASSWORD` and redeploying signs every phone out.
 

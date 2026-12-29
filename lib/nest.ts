@@ -2,7 +2,7 @@ import { diffDays } from './dates.ts'
 import { picked } from './follow.ts'
 import { leadMoment } from './occurrences.ts'
 import type { Follow, Item, Lead } from './types.ts'
-import { Invalid, MAX_LEADS } from './validate.ts'
+import { Invalid, MAX_EXTRAS, MAX_LEADS } from './validate.ts'
 
 /** How long before the parent something is, as close as a prior can say it. Without a date, or not before it: any time. */
 function before(day: string, time: string | null, start: string, parentTime: string | null): Pick<Lead, 'amount' | 'unit'> {
@@ -16,7 +16,7 @@ function before(day: string, time: string | null, start: string, parentTime: str
 }
 
 /**
- * Moves a to-do under another item as a prior. Its own open priors move along beside it, and its notes go to the parent.
+ * Moves a to-do under another item as a prior. Its own open priors move along beside it, and its notes and details go to the parent.
  * start is the turn of the parent to count back from. ids tells which prior took over from what ('' is the to-do itself).
  */
 export function nest(todo: Item, parent: Item, start: string, done: Set<string>, newId: () => string): { parent: Item; ids: Record<string, string> } {
@@ -38,7 +38,9 @@ export function nest(todo: Item, parent: Item, start: string, done: Set<string>,
   if (leads.length > MAX_LEADS) throw new Invalid(`${parent.title} would get more than ${MAX_LEADS} priors.`)
   const notes = [parent.notes, (todo.notes || todo.place) && `${todo.title}: ${[todo.place, todo.notes].filter(Boolean).join('\n')}`].filter(Boolean).join('\n')
   if (notes.length > 4000) throw new Invalid('The notes of the two together are too long.')
-  return { parent: { ...parent, leads, notes }, ids }
+  const extras = [...parent.extras, ...todo.extras]
+  if (extras.length > MAX_EXTRAS) throw new Invalid(`${parent.title} would get more than ${MAX_EXTRAS} details.`)
+  return { parent: { ...parent, leads, notes, extras }, ids }
 }
 
 /** The way back: turns a prior into a to-do of its own, on the day it was due. The parent loses it, for every repeat. */
@@ -49,7 +51,7 @@ export function unnest(parent: Item, leadId: string, start: string, id: string):
   return {
     parent: { ...parent, leads: parent.leads.filter(l => l.id !== leadId) },
     todo: {
-      id, kind: 'todo', title: lead.text || `Get ready for ${parent.title}`.slice(0, 200), notes: '', place: '', categoryId: parent.categoryId, personId: lead.personId ?? parent.personId,
+      id, kind: 'todo', title: lead.text || `Get ready for ${parent.title}`.slice(0, 200), notes: '', place: '', extras: [], categoryId: parent.categoryId, personId: lead.personId ?? parent.personId,
       date: day || null, endDate: null, time, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open',
     },
   }
@@ -62,6 +64,6 @@ export function nestAfter(item: Item, parent: Item, since: string, done: Set<str
   if (done.has(`${item.id}#${item.date ?? ''}`)) throw new Invalid('This to-do is already done.')
   if (parent.follows.length >= MAX_LEADS) throw new Invalid(`${parent.title} would get more than ${MAX_LEADS} posteriors.`)
   const leads = item.leads.filter(l => !done.has(`${item.id}#${item.date ?? ''}|${l.id}`))
-  const follow: Follow = { id, kind: picked(item).kind, text: picked(item).title, personId: item.personId, when: 'ask', amount: 0, since, rest: { notes: item.notes, place: item.place, categoryId: item.categoryId, leads, follows: item.follows } }
+  const follow: Follow = { id, kind: picked(item).kind, text: picked(item).title, personId: item.personId, when: 'ask', amount: 0, since, rest: { notes: item.notes, place: item.place, extras: item.extras, categoryId: item.categoryId, leads, follows: item.follows } }
   return { parent: { ...parent, follows: [...parent.follows, follow] }, follow }
 }

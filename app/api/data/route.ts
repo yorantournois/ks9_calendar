@@ -251,6 +251,11 @@ export const POST = (req: Request) => guarded(async () => {
       await q('insert into list_entries (id, list_id, text) values ($1, $2, $3) on conflict (id) do nothing', [e.id, b.listId, e.text])
       break
     }
+    case 'editEntry': {
+      const e = cleanEntry(b.entry)
+      await q('update list_entries set text = $2 where id = $1', [e.id, e.text])
+      break
+    }
     case 'checkEntry':
       if (!isId(b.id)) throw new Invalid('Unknown list item.')
       await q('update list_entries set checked = $2 where id = $1', [b.id, b.checked === true])

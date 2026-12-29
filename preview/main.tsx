@@ -152,6 +152,7 @@ function apply(b: any) {
     else change(l.id, x => ({ ...x, ...l, closedKey: x.itemId === l.itemId && x.leadId === l.leadId ? x.closedKey : null }))
   } else if (b.action === 'deleteList') data.lists = data.lists.filter(l => l.id !== b.id)
   else if (b.action === 'addEntry') change(b.listId, l => ({ ...l, entries: [...l.entries, { ...cleanEntry(b.entry), checked: false, late: l.closedKey !== null }] }))
+  else if (b.action === 'editEntry') { const n = cleanEntry(b.entry); data.lists = data.lists.map(l => ({ ...l, entries: l.entries.map(e => (e.id === n.id ? { ...e, text: n.text } : e)) })) }
   else if (b.action === 'checkEntry') data.lists = data.lists.map(l => ({ ...l, entries: l.entries.map(e => (e.id === b.id ? { ...e, checked: b.checked } : e)) }))
   else if (b.action === 'uncheckAll') change(b.id, l => ({ ...l, entries: l.entries.map(e => ({ ...e, checked: false })) }))
   else if (b.action === 'deleteEntries') data.lists = data.lists.map(l => ({ ...l, entries: l.entries.filter(e => !b.ids.includes(e.id)) }))

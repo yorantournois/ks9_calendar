@@ -31,6 +31,6 @@ Copy `.env.example` to `.env.local`, fill it in, then run `npm install` and `npm
 ## Versions
 
 - `main` is what is live. Every push to it updates the app.
-- `v0` (28 December 2026) and `v1` (29 December 2026: deadlines, statuses, board, posteriors) are saved copies that do not change.
+- `v0` (28 December 2026), `v1` (29 December 2026: deadlines, statuses, board, posteriors) and `v2` (29 December 2026: locations, favourite places, details with files, repeat symbol, pick-up days) are saved copies that do not change.
 
 To go back, deploy one of those branches to production. Newer versions only add to the database, so an older one keeps working on it and nothing gets lost when moving forward again.

@@ -14,22 +14,37 @@ const store = (send: Send, spot: Spot, isNew: boolean) => send({ action: 'savePl
 export function PlaceField({ value, set, places, send }: { value: string; set: (v: string) => void; places: Spot[]; send: Send }) {
   const [hint, setHint] = useState('')
   const [saving, setSaving] = useState<Spot | null>(null)
+  const [picking, setPicking] = useState(false)
   const found = place(value), linked = /https?:\/\//i.test(value)
   const mine = places.find(s => spotText(s) === value.trim())
   return <div className="placefield">
     <label>Location<input value={value} maxLength={1000} onChange={e => { set(e.target.value); setHint('') }} placeholder="Address, name or Google Maps link" autoComplete="off" /></label>
-    {places.length > 0 && <div className="chips" role="group" aria-label="Favourite places">
-      {byName(places).map(s => <button key={s.id} type="button" className="chip" aria-pressed={mine?.id === s.id} onClick={() => { set(mine?.id === s.id ? '' : spotText(s)); setHint('') }}>{s.name}</button>)}
-    </div>}
     <div className="placelinks">
+      <button type="button" className="chip" onClick={() => setPicking(true)}><Star />Favourites</button>
       <a className="link maplink" href={found?.url ?? 'https://www.google.com/maps'} target="_blank" rel="noreferrer">{linked ? 'Open link' : 'Find in Google Maps'}</a>
       <PasteLink value={value} set={set} say={setHint} />
       {found && !mine && <button type="button" className="link" onClick={() => setSaving({ id: newId(), ...toSpot(value) })}>Add to favourites</button>}
     </div>
     {hint && <p className="explain" role="status">{hint}</p>}
+    {picking && <Favourites places={places} current={mine?.id} close={() => setPicking(false)} pick={s => { set(spotText(s)); setHint(''); setPicking(false) }} add={() => { setPicking(false); setSaving({ id: newId(), name: '', place: '' }) }} />}
     {saving && <SpotSheet spot={saving} isNew send={send} close={() => setSaving(null)} saved={s => set(spotText(s))} />}
   </div>
 }
+/** The popup to pick a favourite from. Searching only shows once there are enough to need it. */
+function Favourites({ places, current, pick, add, close }: { places: Spot[]; current?: string; pick: (s: Spot) => void; add: () => void; close: () => void }) {
+  const [find, setFind] = useState('')
+  const list = byName(places).filter(s => `${s.name} ${s.place}`.toLowerCase().includes(find.trim().toLowerCase()))
+  return <Sheet title="Favourites" close={close}>
+    <div className="spot">
+      {places.length > 8 && <input data-own-enter type="search" value={find} placeholder="Search" aria-label="Search your favourites" onChange={e => setFind(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (list.length === 1) pick(list[0]) } }} />}
+      {list.length > 0 && <ul className="favs">{list.map(s => <li key={s.id} className="row place"><button type="button" className="body" aria-current={s.id === current || undefined} onClick={() => pick(s)}>
+        <span className="title">{s.name}</span>{s.place && !/^https?:/i.test(s.place) && <span className="sub">{s.place}</span>}</button></li>)}</ul>}
+      {!list.length && <p className="empty">{places.length ? 'No favourite with that name.' : 'No favourites yet.'}</p>}
+      <button type="button" className="chip new" onClick={add}>+ Add a place</button>
+    </div>
+  </Sheet>
+}
+const Star = () => <svg className="sicon" viewBox="0 0 24 24" aria-hidden><path d="m12 4 2.500 5.100 5.600.8-4 4 .9 5.600-5-2.700-5 2.700.9-5.600-4-4 5.600-.8z" /></svg>
 function PasteLink({ value, set, say }: { value: string; set: (v: string) => void; say: (hint: string) => void }) {
   async function paste() {
     try {

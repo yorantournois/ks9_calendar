@@ -179,3 +179,4 @@ button.where { text-align: left } .filekind { color: var(--soft); font-size: .93
 .repeats { position: relative; white-space: nowrap } .repeats svg { display: inline-block; width: 16px; height: 16px; margin-left: 6px; vertical-align: -1px; color: var(--soft); stroke-width: 2.2 }
 /* White: events that come from outside the app. The bar is striped, so it also differs without colour. */
 .c-white { --c: #f2f5fc } .row.c-white .bar { background: repeating-linear-gradient(var(--c) 0 5px, transparent 5px 9px) }
+.favs { background: var(--sky); border-radius: 8px; overflow: hidden } .favs [aria-current] .title { color: var(--yellow) } .spot > .chip.new { justify-self: start } .placefield .placelinks { align-items: center }

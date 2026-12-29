@@ -53,7 +53,7 @@ function sample(): Data {
       it({ title: 'Fix the bathroom tap', categoryId: house }),
       it({ title: 'Hang the hallway mirror', categoryId: house, personId: PEOPLE[2].id }),
       it({ title: 'Prune the roses', date: D(5), categoryId: id(3) }), it({ title: 'Ask for a new library card', personId: su }), it({ title: 'Order dishwasher tablets', categoryId: house }),
-      it({ id: id(980), title: 'Errands in town', date: D(1), personId: yoran }), it({ title: 'Retour schoenen', categoryId: id(961), bundleId: id(980) }), it({ title: 'Buy light bulbs', categoryId: id(960), bundleId: id(980) }), it({ title: 'Return library books', categoryId: id(961), bundleId: id(980), date: D(4), deadline: true }),
+      it({ id: id(980), title: 'Errands in town', date: D(1), personId: yoran }), it({ title: 'Retour schoenen', categoryId: id(961), bundleId: id(980) }), it({ title: 'Buy light bulbs', categoryId: id(960), bundleId: id(980), leads: [{ id: 'a', text: 'Check which size fits', amount: 0, unit: 'none', personId: null }] }), it({ title: 'Return library books', categoryId: id(961), bundleId: id(980), date: D(4), deadline: true }),
     ],
   }
 }
@@ -69,8 +69,9 @@ try { if (localStorage.getItem(KEY + '-pickups') !== '3') { localStorage.setItem
 
 const change = (listId: string, f: (l: List) => List) => { data.lists = data.lists.map(l => (l.id === listId ? f(l) : l)) }
 try {
-  if (!localStorage.getItem(KEY + '-bundles')) {
-    localStorage.setItem(KEY + '-bundles', '1')
+  if (localStorage.getItem(KEY + '-bundles') !== '2') {
+    localStorage.setItem(KEY + '-bundles', '2')
+    data.items = data.items.map(i => (i.title === 'Buy light bulbs' && i.bundleId === id(980) && !i.leads.length ? { ...i, leads: [{ id: 'a', text: 'Check which size fits', amount: 0, unit: 'none' as const, personId: null }] } : i))
     if (!data.items.some(i => i.id === id(980))) {
       const fresh = sample()
       data.items = [...data.items, ...fresh.items.filter(i => i.id === id(980) || i.bundleId === id(980)).map((i, n) => (i.id === id(980) ? i : { ...i, id: id(981 + n) }))]

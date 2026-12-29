@@ -8,7 +8,7 @@ import { doneSet, entriesBetween, leadMoment, line, overdue, priors, runUp, upco
 import { isFor, STATUSES, type Data, type Follow, type Item, type Status, type Tag } from '../lib/types.ts'
 import { picked, spawn, type Moment } from '../lib/follow.ts'
 import { partyOf } from '../lib/birthdays.ts'
-import { bundleOf, canBundle, covered, openParts, together } from '../lib/bundle.ts'
+import { bundleOf, covered, openParts, together } from '../lib/bundle.ts'
 import { guess } from '../lib/guess.ts'
 import Board from './Board.tsx'
 import { BundleSheet } from './Bundle.tsx'
@@ -232,13 +232,12 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, 
   } else if (day) bits.push(day)
   if (parts) bits.push(`${parts} to-do${parts > 1 ? 's' : ''}`)
   if (inside) bits.push(`${bits.length ? 'in' : 'In'} ${inside.title}`)
-  if (lead && deep) bits.push(`First, for ${item.title}`)
   if (lead && !nested) bits.push(`For ${item.title}${!e.start ? '' : e.start === now ? ', today' : `, ${fmt(e.start, { weekday: 'short', day: 'numeric', month: 'short' })}`}`)
   else if (!lead && item.synced) bits.push('External')
   else if (!lead && item.type === 'birthday') { const p = partyOf(data, item.id); if (p?.date) bits.push(`${bits.length ? 'party' : 'Party'} ${p.date === e.start ? 'the same day' : fmt(p.date, { weekday: 'short', day: 'numeric', month: 'short' })}`) }
   else if (!lead && item.endDate) bits.push(`${bits.length ? 'until' : 'Until'} ${fmt(addDays(e.start, (Date.parse(item.endDate) - Date.parse(item.date!)) / 864e5), { weekday: 'short', day: 'numeric', month: 'short' })}`)
   return (
-    <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-lead={!!lead} data-nested={!!nested} data-deadline={e.role === 'deadline'}>
+    <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-lead={!!lead} data-nested={!!nested} data-deep={!!deep} data-deadline={e.role === 'deadline'}>
       {e.tickable ? <Check on={e.done} label={`Done: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}
       <div className="cellbody"><button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
         <span className="title">{!lead && item.type && <TypeIcon type={item.type} />}{parts > 0 && <BundleIcon />}{title}{item.repeat !== 'none' && !nested && <Repeats />}</span>
@@ -392,10 +391,9 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
   ]
   return (
     <main>
-      <header className="month"><h1>To-do</h1><button className="filterbtn" onClick={goCompleted}><svg viewBox="0 0 24 24" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>Completed</button>{filters.button}</header>
+      <header className="month tight"><h1>To-do</h1><button className="filterbtn" onClick={() => setBundling(true)}><svg viewBox="0 0 24 24" aria-hidden><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8" /></svg>Bundle</button><button className="filterbtn" onClick={goCompleted}><svg viewBox="0 0 24 24" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>Completed</button>{filters.button}</header>
       <Switch label="Show to-dos of" value={who} options={[['', 'All'], ...data.people.map(x => [x.id, x.name] as [string, string])]} onPick={w => setFilter({ ...filter, who: w })} />
       {filters.panel}
-      {data.items.filter(i => canBundle(data.items, done, i)).length > 1 && <button className="chip new bundler" onClick={() => setBundling(true)}>+ Bundle to-dos</button>}
       {bundling && <BundleSheet data={data} done={done} now={now} send={send} close={() => setBundling(false)} />}
       {groups.map(c => {
         const list = lines.filter(l => under(l.item) === c.id)

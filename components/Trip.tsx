@@ -65,7 +65,7 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
       {view === 'days' ? <ol className="days">{daysOf(trip, plans).map(({ day, n, leaving, landing, stay, list }) => (
         <li key={day} data-now={day === now} data-past={day < now}>
           <h3><b>{fmt(day, { weekday: 'short', day: 'numeric', month: 'short' })}</b>{day === now ? <span className="tag">Today</span> : n > 0 && <span>Day {n}</span>}<button className="link" aria-label={`Add something on ${short(day)}`} onClick={() => add('activity', day)}>+ Add</button></h3>
-          {landing.map(p => <button key={p.id} className="staying out" onClick={() => props.open(p)}><Icon kind="travel" by={p.leg?.by} /><span>Arrive {p.leg?.to && `at ${cityAt(p.leg, 'to') || p.leg.to} `}{p.endTime && <b>{p.endTime}</b>}, {p.title}</span></button>)}
+          {landing.map(p => <button key={p.id} className="staying out" onClick={() => props.open(p)}><Icon kind="travel" by={p.leg?.by} /><span>Arrive {p.leg?.to && `in ${cityAt(p.leg, 'to') || p.leg.to} `}{p.endTime && <b>{p.endTime}</b>}, {p.title}</span></button>)}
           {leaving.map(p => <button key={p.id} className="staying out" onClick={() => props.open(p)}><Icon kind="stay" /><span>Check out of <b>{p.title}</b>{p.endTime && ` before ${p.endTime}`}</span></button>)}
           {list.length > 0 && <ul>{list.map(p => <PlanRow key={p.id} {...props} plan={p} />)}</ul>}
           {stay.map(p => <Night key={p.id} {...props} plan={p} day={day} />)}

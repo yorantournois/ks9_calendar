@@ -1,19 +1,12 @@
 # Ideas for later
 
-## To build
+What still has to be done is kept in two Claude documents, so that Yoran can read and change them on his phone. Read them before starting on something new, and take things off when they are done.
 
+- "KS9 Home: what's next": everything, https://claude.ai/artifact/39qGh2pdCh3ZGTg2BWLyLH
+- "Trips in KS9 Home": what is left for trips (V3, on branch `v3`), https://claude.ai/artifact/UnR77xwp5eGSMuR58dLZrU
 
-- [ ] Trips, now still called Holiday in the app (Yoran, 29 Dec 2026, not yet): an itinerary with travel, locations and files per day; repeating to-dos pause while a holiday is going on, except the ones marked to keep going, like allergy medicine; any other task or event can be put on hold, skipped or removed. Skipped may become a status of to-dos. A holiday holds travel, stays and activities, each with documents, in a separate Trip tab (after Add, in a bottom bar that scrolls) with today, the next travel with its QR codes, and a timeline. A trip is for Su, Yoran or both, with a filter. Times need time zones (the app now assumes Europe/Amsterdam). Collected in the doc "Trips in KS9 Home"; read that first
+## Notes for building
 
-## Suggested, not decided
-
-- [ ] "Paste a list" box: every line becomes a to-do
-- [ ] Phone notifications (parked by Yoran on 28 Dec 2026): morning overview around 8:00, plus a message when a timed item is due; exact times need a timer service such as Upstash QStash. To decide: minutes before an event, and who gets unassigned items
-- [ ] Suggest things often added to a list ("mi" gives "milk")
-- [ ] Address search inside the app (skipped on 29 Dec 2026): Photon for places and PDOK Locatieserver for Dutch addresses are free, but could not be tested from here
-- [ ] Layout for a laptop screen
-
-## Already there
-
-- [x] Priors for events (open or add an event, then "+ Add a prior")
-- [x] Priors without a date, also for to-dos without a date
+- Phone notifications: exact times need a timer service such as Upstash QStash, as the free Vercel plan only runs a job once a day. Web push on the iPhone needs the app on the Home Screen
+- Address search: Photon for places and PDOK Locatieserver for Dutch addresses are free, but could not be tested from here
+- V3: merge `main` into `v3` after each change to V2. Test it with a separate database: the test copies on Vercel use the live one

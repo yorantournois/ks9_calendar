@@ -162,3 +162,5 @@ section > .switch { background: var(--white); margin: 8px 0 } section > .explain
 .sicon { width: 18px; height: 18px; flex: none; margin-top: -3px; stroke-width: 2.2 } .status { display: inline-flex; align-items: center; gap: 5px; padding-left: 6px } .status .sicon { width: 15px; height: 15px; margin-top: -2px } .col h2 { display: flex; align-items: center; gap: 7px } .goal { display: flex; align-items: center; gap: 7px }
 .row[data-after=true] .title { color: var(--soft) } .row[data-after=true] .sub { opacity: .85 } .arrow { width: 44px; margin-right: -8px; display: grid; place-items: center; color: var(--soft); flex: none } .arrow svg { width: 20px; height: 20px }
 .prior .switch { background: var(--white) } .prior.plain .switch { background: var(--sky) } .prior .when[data-loose=true] select:only-child { grid-column: 1 / -1 }
+.step { display: grid; gap: 10px; padding: 12px 0 0 12px; border-left: 2px solid var(--edge) } .step .step { margin-left: -14px } .step .explain b { color: var(--ink) } .prior > .chip.new, .step > .chip.new { justify-self: start }
+.row[data-after=true] { margin-left: calc(33px + var(--depth, 0) * 18px) }

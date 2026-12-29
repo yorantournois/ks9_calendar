@@ -24,9 +24,12 @@ function cleanLeads(v: any, date: string | null): Lead[] {
   }
   return [...leads.values()]
 }
+/** How many steps can follow each other in one chain. */
+export const MAX_STEPS = 10
 export function cleanFollows(v: any, depth = 0): Follow[] {
+  if (depth >= MAX_STEPS && Array.isArray(v) && v.length) throw new Invalid(`A chain can have ${MAX_STEPS} steps at most.`)
   const follows = new Map<string, Follow>()
-  if (Array.isArray(v) && depth < 6) for (const f of v.slice(0, MAX_LEADS)) {
+  if (Array.isArray(v)) for (const f of v.slice(0, MAX_LEADS)) {
     if (!isLeadId(f?.id)) throw new Invalid('This posterior has no valid id.')
     const kind = f.kind === 'event' ? 'event' : 'todo'
     const when: Follow['when'] = f.when === 'hours' || f.when === 'days' || (f.when === 'none' && kind === 'todo') ? f.when : 'ask'

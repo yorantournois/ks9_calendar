@@ -165,7 +165,7 @@ export default function App() {
 /** The form of an item that waits for its details. Closing it leaves the to-do to pick a date. */
 const details = (item: Item, after?: string): Draft => ({
   item: picked(item), isNew: false,
-  intro: `${after ? `${after} is done, so this is next. ` : ''}Fill in when it is. If you close this, it stays in your to-dos until you pick a date.`,
+  intro: `${after ? `${after} is done, so this is next. ` : ''}${item.awaiting === 'todo' ? 'Pick a date, or leave it at Any time.' : 'Fill in when it is.'} If you close this, it stays in your to-dos as something to pick a date for.`,
 })
 type Ctx = { data: Data; done: Set<string>; now: string; tick: (i: Item, key: string, on: boolean) => unknown; open: (d: Draft) => void; openList: (id: string) => void }
 

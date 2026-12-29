@@ -8,7 +8,7 @@ import { STATUSES, type Data, type Follow, type Item, type Lead, type Repeat, ty
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import { Switch } from './Filters.tsx'
-import { FollowFields, newFollow } from './Follow.tsx'
+import { FollowSteps, newFollow, next } from './Follow.tsx'
 import { createList, LinkedLists, NewLists, type NewLink } from './Lists.tsx'
 import Picker from './Picker.tsx'
 import Sheet from './Sheet.tsx'
@@ -107,7 +107,7 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
     close()
     if (tick) lists.tick(body.item, key, closed)
   }
-  const setFollow = (id: string, p: Partial<Follow>) => set({ follows: it.follows.map(f => (f.id === id ? { ...f, ...p } : f)) })
+  const setFollow = (id: string, to: Follow) => set({ follows: it.follows.map(f => (f.id === id ? to : f)) })
   const setLead = (id: string, p: Partial<Lead>) => set({ leads: it.leads.map(l => (l.id === id ? { ...l, ...p } : l)) })
   const addLead = () => set({ leads: [...it.leads, { id: newId().slice(0, 8), text: '', personId: null, ...(!it.date ? { amount: 0, unit: 'none' } : it.time ? { amount: 24, unit: 'hours' } : { amount: 1, unit: 'days' }) } as Lead] })
 
@@ -179,16 +179,16 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
         <fieldset><legend>Posteriors</legend>
           {!it.follows.length && <p className="explain">{event ? 'Something that comes after this event.' : 'What this turns into when it is done, like the appointment you are planning.'}</p>}
           {it.follows.map((f, n) => <div className="prior" key={f.id} role="group" aria-label={`Posterior ${n + 1}`}>
-            <FollowFields follow={f} parentIsEvent={event} people={data.people} focus={!f.text && !draft.item.follows.some(x => x.id === f.id)} set={p => setFollow(f.id, p)}>
-              <button type="button" className="link red" onClick={() => set({ follows: it.follows.filter(x => x.id !== f.id) })}>Remove</button>
-            </FollowFields>
+            <FollowSteps follow={f} parentIsEvent={event} people={data.people} focus={!f.text && !draft.item.follows.some(x => x.id === f.id)} set={to => setFollow(f.id, to)}>
+              <button type="button" className="link red" onClick={() => set({ follows: it.follows.flatMap(x => (x.id === f.id ? next(x) : [x])) })}>Remove</button>
+            </FollowSteps>
           </div>)}
           <div className="chips">
             <button type="button" className="chip new" onClick={() => set({ follows: [...it.follows, newFollow(newId(), now)] })}>+ Add a posterior</button>
             {canMove && !target && <button type="button" className="chip new" onClick={() => setPicking('after')}>+ Add as posterior</button>}
           </div>
           {target?.as === 'after' && <Under text="Comes after" title={target.i.title} change={() => setPicking('after')} cancel={() => setInto(null)}
-            hint={`It waits under ${target.i.title}${it.date ? ' and leaves the calendar' : ''}. When that is ${target.i.kind === 'event' ? 'over' : 'done'}, you ${it.date ? 'pick a new date' : 'fill in the date and details'}.${target.i.repeat !== 'none' ? ' That repeats, so this comes after it every time.' : ''}`} />}
+            hint={`It waits under ${target.i.title}${it.date ? ' and loses its date' : ''}. When that is ${target.i.kind === 'event' ? 'over' : 'done'}, you pick the date.${target.i.repeat !== 'none' ? ' That repeats, so this comes after it every time.' : ''}`} />}
         </fieldset>
         {draft.isNew ? <NewLists data={data} links={links} setLinks={setLinks} /> : <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>

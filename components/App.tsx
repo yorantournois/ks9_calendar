@@ -35,6 +35,8 @@ export default function App() {
   const [listId, setListId] = useState<string | null>(null)
   const [showing, setShowing] = useState<Item | null>(null)
   const [toast, setToast] = useState('')
+  /** What was ticked last. It disappears at once, so a slip can be put right from the message at the bottom. */
+  const [ticked, setTicked] = useState<{ item: Item; key: string; title: string } | null>(null)
   const [now, setNow] = useState(today)
   const [day, setDay] = useState(now)
   const [todoFilter, setTodoFilter] = useState(noFilter)
@@ -69,6 +71,7 @@ export default function App() {
     document.addEventListener('visibilitychange', visible)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', visible) }
   }, [load])
+  useEffect(() => { if (ticked) { const t = setTimeout(() => setTicked(null), 6000); return () => clearTimeout(t) } }, [ticked])
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 5000); return () => clearTimeout(t) } }, [toast])
 
   /** Saves a change. Returns an error message, or null when it worked. */
@@ -108,11 +111,15 @@ export default function App() {
   const tick = async (item: Item, key: string, on: boolean) => {
     const next = on && !key.includes('|') && item.kind === 'todo' ? item.follows : []
     const at = clock(), made = Object.fromEntries(next.map(f => [f.id, newId()]))
+    // With posteriors something else comes up already, and those would stay after an undo.
+    setTicked(on && !next.length ? { item, key, title: item.leads.find(l => l.id === key.split('|')[1])?.text ?? item.title } : null)
+    if (on) setToast('')
     const failed = await send({ action: 'tick', id: item.id, key, done: on, at, made }, d => ({
       ...d, done: on ? [{ itemId: item.id, key, at: new Date().toISOString() }, ...d.done] : d.done.filter(x => !(x.itemId === item.id && x.key === key)),
       lists: tickLists(d.lists, item.id, key, on, item.follows.map(f => f.id)),
       items: on && !key.includes('|') && item.repeat !== 'none' ? d.items.map(i => (i.id === item.id ? { ...i, status: 'open' } : i)) : d.items,
     }))
+    if (failed) setTicked(null)
     if (!failed && next.length) begin(item, next, at, made)
     return failed
   }
@@ -166,7 +173,7 @@ export default function App() {
       {listId && <ListSheet key={listId} {...lists} id={listId} close={() => setListId(null)} />}
       {showing && <DetailsSheet key={showing.id} item={showing} close={() => setShowing(null)} edit={() => { openDraft({ item: showing, isNew: false }); setShowing(null) }} />}
       {settings && <Settings data={data} send={send} close={() => setSettings(false)} />}
-      <div className="toast" role="status" data-on={!!toast}>{toast}</div>
+      <div className="toast" role="status" data-on={!!(toast || ticked)}>{toast || (ticked && <><span>Done: {ticked.title}</span><button onClick={() => tick(ticked.item, ticked.key, false)}>Undo</button></>)}</div>
     </div>
   )
 }
@@ -249,7 +256,9 @@ function Home({ filter, setFilter, ...p }: Ctx & Filtered & { goTodo: () => void
   const show = (e: Entry) => passes(filter, e.item, data) && (theirs(e) || (!e.lead && e.day === e.start && priors(e.item, e.start, done).some(x => !x.day && !x.done && theirs(x))))
   const later = (e: Entry) => !filter.repeatToday || e.day === now || e.item.kind === 'event' || e.item.repeat === 'none'
   const late = useMemo(() => overdue(data.items, done, now), [data, done, now]).filter(show)
-  const week = useMemo(() => entriesBetween(data.items, done, now, addDays(now, 6)), [data, done, now]).filter(e => show(e) && later(e))
+  const all = useMemo(() => entriesBetween(data.items, done, now, addDays(now, 6)), [data, done, now]).filter(e => show(e) && later(e))
+  // What is done is out of sight here; it is under Completed in the To-do tab.
+  const week = all.filter(e => !e.done)
   const todays = week.filter(e => e.day === now)
   // Deadlines after today have a section of their own, so they are left out of the days below it.
   const deadlines = useMemo(() => upcomingDeadlines(data.items, done, now), [data, done, now]).filter(e => show(e) && later(e))
@@ -266,7 +275,7 @@ function Home({ filter, setFilter, ...p }: Ctx & Filtered & { goTodo: () => void
       {filters.panel}
       {late.length > 0 && <section><h2 className="late">Still open</h2><ul>{late.map(e => <RowWithPriors key={e.id} {...p} e={e} only={theirs} showDay />)}</ul></section>}
       <section><h2>Today</h2>
-        {todays.length ? <ul>{todays.map(e => <RowWithPriors key={e.id} {...p} e={e} only={theirs} />)}</ul> : nothing('Nothing planned today.')}
+        {todays.length ? <ul>{todays.map(e => <RowWithPriors key={e.id} {...p} e={e} only={theirs} />)}</ul> : nothing(all.some(e => e.done && e.day === now) ? 'All done for today.' : 'Nothing planned today.')}
       </section>
       {deadlines.length > 0 && <section><h2>Upcoming deadlines</h2>
         <ul>{deadlines.slice(0, more ? undefined : 5).map(e => <RowWithPriors key={e.id} {...p} e={e} only={theirs} showDay />)}</ul>
@@ -298,7 +307,7 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
   const [month, setMonth] = useState(monthStart(day))
   const first = weekStart(month)
   const filters = useFilters({ data, filter, set: setFilter, on: 'calendar' })
-  const entries = useMemo(() => entriesBetween(data.items.filter(i => passes(filter, i, data)), done, first, addDays(first, 41)).filter(e => !filter.who || personOf(e) === filter.who), [data, done, first, filter])
+  const entries = useMemo(() => entriesBetween(data.items.filter(i => passes(filter, i, data)), done, first, addDays(first, 41)).filter(e => !e.done).filter(e => !filter.who || personOf(e) === filter.who), [data, done, first, filter])
   const weeks = weekStart(addDays(addMonths(month, 1), -1)) >= addDays(first, 35) ? 6 : 5
   const byDay = new Map<string, Entry[]>()
   for (const e of entries) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e])

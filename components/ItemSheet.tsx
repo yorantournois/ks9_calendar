@@ -39,7 +39,7 @@ const REPEATS: [Repeat, string][] = [['none', 'Never'], ['daily', 'Every day'], 
 
 export type ListTools = { data: Data; done: Set<string>; now: string; send: Send; openList: (id: string) => void; tick: (i: Item, key: string, on: boolean) => Promise<string | null> }
 
-export default function ItemSheet({ draft, lists, data, send, close, openItem }: { lists: ListTools; draft: Draft; data: Data; send: Send; close: () => void; openItem: (i: Item) => void }) {
+export default function ItemSheet({ draft, lists, data, send, skip, close, openItem }: { skip: (i: Item, date: string, on?: boolean) => Promise<string | null>; lists: ListTools; draft: Draft; data: Data; send: Send; close: () => void; openItem: (i: Item) => void }) {
   const [it, setIt] = useState(draft.item)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -92,9 +92,10 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
   const celebrates = it.partyOf ? data.items.find(i => i.id === it.partyOf) : undefined
   const repeating = !draft.isNew && draft.item.repeat !== 'none'
 
-  const from = draft.start && draft.start < now ? draft.start : now
-  const rule = parse(it.repeat)
-  const upcoming = !rule || !it.date ? [] : starts({ ...it, skips: [] }, from, addDays(from, Math.max(60, period(rule) * 9))).slice(0, period(rule) > 300 ? 3 : 8)
+  // One time of something that repeats can be skipped from here; the ones that are skipped can be brought back.
+  const live = data.items.find(i => i.id === it.id)
+  const thisTime = repeating && !was.type && draft.start && live && !live.skips.includes(draft.start) && !lists.done.has(`${it.id}#${draft.start}`) ? draft.start : null
+  const skipped = repeating && live ? live.skips.filter(d => d >= now).sort() : []
 
   const holds = !draft.isNew && partsOf(data.items, it.id).length > 0
   const bundled = holds || (!draft.isNew && !!bundleOf(data.items, lists.done, data.items.find(i => i.id === it.id) ?? it))
@@ -134,7 +135,7 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
     if (newCat?.trim() && !categoryId) return
     // Without a date there is nothing to count back from, as the form already shows.
     const leads = it.date ? it.leads : it.leads.map(l => ({ ...l, amount: 0, unit: 'none' as const }))
-    const body = { action: 'save', item: { ...it, categoryId, leads, date: firstTurn(was, it, now) }, isNew: draft.isNew }
+    const body = { action: 'save', item: { ...it, skips: it.type || it.repeat === 'none' ? [] : live?.skips ?? it.skips, categoryId, leads, date: firstTurn(was, it, now) }, isNew: draft.isNew }
     const key = turn(body.item), tick = !event && !draft.isNew && closed !== lists.done.has(`${it.id}#${key}`)
     setBusy(true)
     let failed = await send(body)
@@ -162,6 +163,7 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
           <button type="button" aria-pressed={!event} onClick={() => turnInto('todo')}>To-do</button>
         </div>}
         {lost.length > 0 && <p className="explain">{event ? 'An event' : 'A to-do'} has no {new Intl.ListFormat('en', { type: 'disjunction' }).format(lost)}, so that goes when you save.</p>}
+        {thisTime && <button type="button" className="chip skipone" disabled={busy} onClick={async () => { setBusy(true); const e = await skip(was, thisTime); if (e) { setError(e); setBusy(false) } else close() }}>Skip this time, {fmt(thisTime, { weekday: 'short', day: 'numeric', month: 'short' })}</button>}
         {celebrates && <button type="button" className="parentlink c-red" onClick={() => openItem(celebrates)}><i aria-hidden /><span>Celebrates <b>{celebrates.title}</b><small>{fmt(nextBirthday(celebrates, addDays(now, -60)), { weekday: 'short', day: 'numeric', month: 'short' })}</small></span><em>Edit</em></button>}
         {event && !it.partyOf && <Switch label="Kind of event" value={it.type ?? ''} options={[['', 'Regular'], ['birthday', 'Birthday'], ['holiday', 'Holiday']]} onPick={setType} />}
         <input className="name" data-focus={draft.isNew || undefined} value={it.title} maxLength={200} onChange={e => setTitle(e.target.value)} placeholder={birthday ? 'Whose birthday is it?' : holiday ? 'Where are you going?' : event ? 'What is happening?' : 'What needs doing?'} aria-label="Name" />
@@ -177,7 +179,7 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
           <Chip on={it.date === addDays(now, 1)} onClick={() => set({ date: addDays(now, 1), endDate: null })}>Tomorrow</Chip>
         </div>}
         <div className="pair">
-          <label>{birthday ? 'Birthday' : holiday ? 'First day' : 'Date'}<input type="date" value={it.date ?? ''} onChange={e => { const d = e.target.value || null; set({ date: d, endDate: d && it.endDate && it.endDate > d ? it.endDate : null }) }} /></label>
+          <label>{birthday ? 'Birthday' : holiday ? 'First day' : it.repeat !== 'none' ? 'Starts on' : 'Date'}<input type="date" value={it.date ?? ''} onChange={e => { const d = e.target.value || null; set({ date: d, endDate: d && it.endDate && it.endDate > d ? it.endDate : null }) }} /></label>
           {it.date && (!birthday || it.time) && <label>Time<input type="time" value={it.time ?? ''} onChange={e => set({ time: e.target.value || null, endTime: e.target.value ? it.endTime : null })} /></label>}
         </div></>}
         {birthday && <p className="explain">Comes back every year.</p>}
@@ -206,11 +208,13 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
             {REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}<option value="custom">Custom…</option>
           </select></label>
           {it.repeat.startsWith('every:') && <CustomRepeat date={it.date} repeat={it.repeat} set={repeat => set({ repeat })} />}
+          {it.repeat !== 'none' && <>
+            <Switch label="Until when" value={it.until ? 'date' : ''} options={[['', 'Forever'], ['date', 'Until a date']]} onPick={v => set({ until: v ? it.until ?? addDays(it.date! > now ? it.date! : now, 91) : null })} />
+            {it.until && <label>Last day<input type="date" min={it.date} value={it.until} onChange={e => set({ until: e.target.value || null })} /></label>}
+          </>}
         </div>}
-        {!draft.isNew && !it.type && upcoming.length > 0 && <fieldset><legend>Skip a time</legend>
-          <div className="chips">{upcoming.map(d => <button key={d} type="button" className="chip skip" aria-pressed={it.skips.includes(d)} onClick={() => set({ skips: it.skips.includes(d) ? it.skips.filter(x => x !== d) : [...it.skips, d] })}>{fmt(d, { day: 'numeric', month: 'short' })}</button>)}</div>
-          <p className="explain">{it.skips.some(d => upcoming.includes(d)) ? 'Crossed-out dates are skipped, with their priors. Tap again to bring one back.' : 'Away for a while? Tap the dates to skip.'}</p>
-        </fieldset>}
+        {skipped.length > 0 && <div className="learn"><p className="explain">Skipped. Tap one to bring it back.</p>
+          <div className="chips">{skipped.map(d => <button key={d} type="button" className="chip skip" aria-pressed onClick={async () => { const e = await skip(was, d, false); if (e) setError(e) }}>{fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}</button>)}</div></div>}
         {!draft.isNew && !event && it.repeat === 'none' && <BundleField item={data.items.find(i => i.id === it.id) ?? it} data={data} done={lists.done} now={now} send={send} open={openItem} />}
         <fieldset><legend>Priors</legend>
           {!it.leads.length && <p className="explain">Something that has to happen first, with or without a date.</p>}

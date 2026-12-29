@@ -44,6 +44,8 @@ export type Item = {
   repeat: Repeat
   leads: Lead[]
   skips: string[]
+  /** The last day a repeat can fall on; without it a repeat goes on forever. */
+  until?: string | null
   /** To-dos only: the date is a deadline, with possibly a day to start before it. */
   /** What comes after this, waiting inside it until it is done. */
   follows: Follow[]

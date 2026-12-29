@@ -11,7 +11,7 @@ import { STATUSES, type Follow, type Item } from '../../../lib/types.ts'
 import { KEEP_DAYS } from '../../../lib/wipe.ts'
 import { cleanEntry, cleanFollows, cleanItem, cleanList, cleanSpot, cleanCategory, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
 
-const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf", bundle_id "bundleId" from items`
+const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf", bundle_id "bundleId", until from items`
 const no = (error: string, status: number) => Response.json({ error }, { status })
 
 /** Closed lists last until the end of the day at home; see List in lib/types.ts for what happens then. */
@@ -104,13 +104,13 @@ export const POST = (req: Request) => guarded(async () => {
   switch (b?.action) {
     case 'save': {
       const i = cleanItem(b.item)
-      const vals = [i.id, i.kind, i.title, i.notes, i.categoryId, i.personId, i.date, i.endDate, i.time, i.endTime, i.repeat, JSON.stringify(i.leads), JSON.stringify(i.skips), i.deadline, i.startDate, i.status, b.item.follows === undefined ? null : JSON.stringify(i.follows), i.awaiting, b.item.place === undefined ? null : i.place, b.item.extras === undefined ? null : JSON.stringify(i.extras), i.type, i.partyOf]
-      if (b.isNew) await q(`insert into items (id, kind, title, notes, category_id, person_id, date, end_date, time, end_time, repeat, leads, skips, deadline, start_date, status, follows, awaiting, place, extras, type, party_of)
-        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,coalesce($17::jsonb, '[]'),$18,coalesce($19::text, ''), coalesce($20::jsonb, '[]'), $21, (select id from items where id = $22)) on conflict (id) do nothing`, vals)
+      const vals = [i.id, i.kind, i.title, i.notes, i.categoryId, i.personId, i.date, i.endDate, i.time, i.endTime, i.repeat, JSON.stringify(i.leads), JSON.stringify(i.skips), i.deadline, i.startDate, i.status, b.item.follows === undefined ? null : JSON.stringify(i.follows), i.awaiting, b.item.place === undefined ? null : i.place, b.item.extras === undefined ? null : JSON.stringify(i.extras), i.type, i.partyOf, i.until]
+      if (b.isNew) await q(`insert into items (id, kind, title, notes, category_id, person_id, date, end_date, time, end_time, repeat, leads, skips, deadline, start_date, status, follows, awaiting, place, extras, type, party_of, until)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,coalesce($17::jsonb, '[]'),$18,coalesce($19::text, ''), coalesce($20::jsonb, '[]'), $21, (select id from items where id = $22), $23) on conflict (id) do nothing`, vals)
       else {
         const old = (await q('select date, repeat from items where id = $1', [i.id])).rows[0]
         const r = await q(`update items set kind=$2, title=$3, notes=$4, category_id=$5, person_id=$6, date=$7, end_date=$8, time=$9, end_time=$10, repeat=$11, leads=$12, skips=$13, deadline=$14, start_date=$15, status=$16, follows=coalesce($17::jsonb, follows), awaiting=$18, place=coalesce($19::text, place), extras=coalesce($20::jsonb, extras),
-          type=case when $23 then $21 else type end, party_of=case when $23 then (select p.id from items p where p.id = $22) else party_of end, born=null where id=$1`, [...vals, b.item.type !== undefined])
+          type=case when $24 then $21 else type end, party_of=case when $24 then (select p.id from items p where p.id = $22) else party_of end, until=case when $25 or $11 = 'none' then $23 else until end, born=null where id=$1`, [...vals, b.item.type !== undefined, b.item.until !== undefined])
         if (!r.rowCount) return no('Someone just removed that. The list is now up to date.', 409)
         if (b.item.type !== undefined && i.type !== 'birthday') await q('update items set party_of = null where party_of = $1', [i.id])
         // Only one-time to-dos can be bundled.
@@ -137,6 +137,12 @@ export const POST = (req: Request) => guarded(async () => {
         return true
       })
       if (!found) return no('Someone just removed that. The list is now up to date.', 409)
+      break
+    }
+    case 'skip': {
+      if (!isId(b.id) || !isDate(b.date)) throw new Invalid('Unknown date.')
+      const r = await q(`update items set skips = case when $3 then (skips - $2::text) || to_jsonb($2::text) else skips - $2::text end where id = $1 and repeat <> 'none'`, [b.id, b.date, b.on === true])
+      if (!r.rowCount) return no('Someone just removed that. The list is now up to date.', 409)
       break
     }
     case 'unbundle':

@@ -4,6 +4,7 @@
  * only goes up (and the last one back to 0) when Yoran calls it a new version; that one also gets its own branch.
  */
 export const VERSIONS: { v: string; at: string; added: string[] }[] = [
+  { v: '2.7', at: '2026-12-29T17:20', added: ['Skip one time of something that repeats, from that to-do or event itself', 'Repeats go on forever, or until a date you choose'] },
   { v: '2.6', at: '2026-12-29T17:06', added: ['Tap the version number to see what was added, per version'] },
   { v: '2.5', at: '2026-12-29T16:52', added: ['Bundles: do several to-dos as one task and tick them off together', 'New to-dos get a category by themselves, from a built-in word list and your own words', 'A button to sort the to-dos without a category', 'Version number at the bottom of Home'] },
   { v: '2.4', at: '2026-12-29T16:22', added: ['Assign things to both of you, also in the filters'] },

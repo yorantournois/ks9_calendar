@@ -124,6 +124,8 @@ function apply(b: any) {
     if (item.type !== 'birthday') data.items = data.items.map(i => (i.partyOf === item.id ? { ...i, partyOf: null } : i))
   } else if (b.action === 'bundle') {
     data.items = data.items.map(i => (b.ids.includes(i.id) && i.id !== b.id ? { ...i, bundleId: b.id } : i))
+  } else if (b.action === 'skip') {
+    data.items = data.items.map(i => (i.id === b.id ? { ...i, skips: [...i.skips.filter(d => d !== b.date), ...(b.on ? [b.date] : [])] } : i))
   } else if (b.action === 'unbundle') {
     data.items = data.items.map(i => (b.ids.includes(i.id) ? { ...i, bundleId: null } : i))
   } else if (b.action === 'nest') {

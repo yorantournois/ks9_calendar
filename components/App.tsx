@@ -40,8 +40,8 @@ export default function App() {
   const [listId, setListId] = useState<string | null>(null)
   const [showing, setShowing] = useState<Item | null>(null)
   const [toast, setToast] = useState('')
-  /** What was ticked last. It disappears at once, so a slip can be put right from the message at the bottom. */
-  const [ticked, setTicked] = useState<{ all: { item: Item; key: string }[]; title: string } | null>(null)
+  /** What just disappeared, by ticking or skipping it, so that a slip can be put right from the message at the bottom. */
+  const [undo, setUndo] = useState<{ text: string; run: () => void } | null>(null)
   const [now, setNow] = useState(today)
   const [day, setDay] = useState(now)
   const [todoFilter, setTodoFilter] = useState(noFilter)
@@ -76,7 +76,7 @@ export default function App() {
     document.addEventListener('visibilitychange', visible)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', visible) }
   }, [load])
-  useEffect(() => { if (ticked) { const t = setTimeout(() => setTicked(null), 6000); return () => clearTimeout(t) } }, [ticked])
+  useEffect(() => { if (undo) { const t = setTimeout(() => setUndo(null), 6000); return () => clearTimeout(t) } }, [undo])
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 5000); return () => clearTimeout(t) } }, [toast])
 
   /** Saves a change. Returns an error message, or null when it worked. */
@@ -128,10 +128,18 @@ export default function App() {
   const tick = async (item: Item, key: string, on: boolean) => {
     const all = together(data!, done, data!.items.find(i => i.id === item.id) ?? item, key, on)
     // With posteriors something else comes up already, and those would stay after an undo.
-    setTicked(on && !all.some(t => t.item.kind === 'todo' && !t.key.includes('|') && t.item.follows.length) ? { all, title: item.leads.find(l => l.id === key.split('|')[1])?.text || item.title } : null)
+    setUndo(on && !all.some(t => t.item.kind === 'todo' && !t.key.includes('|') && t.item.follows.length) ? { text: `Done: ${item.leads.find(l => l.id === key.split('|')[1])?.text || item.title}`, run: () => { for (const t of all) tickOne(t.item, t.key, false) } } : null)
     if (on) setToast('')
     const failed = (await Promise.all(all.map(t => tickOne(t.item, t.key, on)))).find(Boolean) ?? null
-    if (failed) setTicked(null)
+    if (failed) setUndo(null)
+    return failed
+  }
+  /** Leaves out one time of something that repeats, or brings it back. */
+  const skip = async (item: Item, date: string, on = true) => {
+    setToast('')
+    setUndo(on ? { text: `Skipped ${fmt(date, { weekday: 'short', day: 'numeric', month: 'short' })}: ${item.title}`, run: () => skip(item, date, false) } : null)
+    const failed = await send({ action: 'skip', id: item.id, date, on }, d => ({ ...d, items: d.items.map(i => (i.id === item.id ? { ...i, skips: [...i.skips.filter(x => x !== date), ...(on ? [date] : [])] } : i)) }))
+    if (failed) setUndo(null)
     return failed
   }
   const startNow = async (parent: Item, f: Follow) => {
@@ -180,11 +188,11 @@ export default function App() {
       {draft?.priorId && <PriorSheet key={draft.item.id + draft.priorId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, priorId: undefined })} />}
       {draft?.followId && <FollowSheet key={draft.item.id + draft.followId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, followId: undefined })} startNow={startNow} />}
       {draft?.item.synced && !draft.priorId && <ExternalSheet key={draft.item.id} item={draft.item} data={data} send={send} close={() => setDraft(null)} openPrior={priorId => setDraft({ ...draft, start: draft.item.date!, priorId })} />}
-      {draft && !draft.item.synced && !draft.priorId && !draft.followId && <ItemSheet key={draft.item.id} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openItem={item => setDraft({ item, isNew: false })} />}
+      {draft && !draft.item.synced && !draft.priorId && !draft.followId && <ItemSheet key={draft.item.id} draft={draft} lists={lists} data={data} send={send} skip={skip} close={() => setDraft(null)} openItem={item => setDraft({ item, isNew: false })} />}
       {listId && <ListSheet key={listId} {...lists} id={listId} close={() => setListId(null)} />}
       {showing && <DetailsSheet key={showing.id} item={showing} close={() => setShowing(null)} edit={() => { openDraft({ item: showing, isNew: false }); setShowing(null) }} />}
       {settings && <Settings data={data} send={send} close={() => setSettings(false)} />}
-      <div className="toast" role="status" data-on={!!(toast || ticked)}>{toast || (ticked && <><span>Done: {ticked.title}</span><button onClick={() => { setTicked(null); for (const t of ticked.all) tickOne(t.item, t.key, false) }}>Undo</button></>)}</div>
+      <div className="toast" role="status" data-on={!!(toast || undo)}>{toast || (undo && <><span>{undo.text}</span><button onClick={() => { setUndo(null); undo.run() }}>Undo</button></>)}</div>
     </div>
   )
 }

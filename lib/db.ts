@@ -91,6 +91,9 @@ async function setup(pool: pg.Pool) {
     // Once: bundles.
     const v15 = await c.query(`insert into meta values ('bundles') on conflict do nothing`)
     if (v15.rowCount) await c.query(`alter table items add column if not exists bundle_id uuid references items on delete set null`)
+    // Once: repeats that end.
+    const v16 = await c.query(`insert into meta values ('until') on conflict do nothing`)
+    if (v16.rowCount) await c.query(`alter table items add column if not exists until text`)
     await c.query(`create table if not exists places (id uuid primary key, name text not null, place text not null default '')`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }

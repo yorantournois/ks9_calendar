@@ -85,11 +85,13 @@ export function cleanItem(v: any): Item {
   const shifted = deadline && isDate(v.startDate) ? addDays(v.startDate, diffDays(picked!, date!)) : null
   if (shifted && shifted > date!) throw new Invalid('The start must be before the deadline.')
   if (!event && v.deadline === true && !date) throw new Invalid('Pick a deadline first.')
+  const until = pattern && type !== 'birthday' && isDate(v.until) ? v.until : null
+  if (until && until < date!) throw new Invalid('The repeat ends before it starts.')
   return {
     id: v.id, kind, title, notes: text(v.notes, 4000), place: text(v.place, 1000), extras: cleanExtras(v.extras),
     categoryId: !event && isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,
     date, endDate, time, endTime,
-    repeat: pattern?.repeat ?? 'none',
+    repeat: pattern?.repeat ?? 'none', until,
     leads: cleanLeads(v.leads, date), follows: cleanFollows(v.follows), awaiting: !event && (v.awaiting === 'event' || v.awaiting === 'todo') ? v.awaiting : null,
     deadline, startDate: shifted === date ? null : shifted, status: event ? 'open' : STATUSES.find(s => s.id === v.status)?.id ?? 'open',
     type, partyOf: event && !type && isId(v.partyOf) ? v.partyOf : null,

@@ -33,7 +33,7 @@ export function horizon(it: Item) { const r = parse(it.repeat); return 800 + (r 
 export function starts(it: Item, from: string, to: string): string[] {
   if (!it.date) return []
   const rule = parse(it.repeat)
-  const all = rule ? [...dates(it.date, rule, from, to)] : it.date >= from && it.date <= to ? [it.date] : []
+  const all = rule ? [...dates(it.date, rule, from, it.until && it.until < to ? it.until : to)] : it.date >= from && it.date <= to ? [it.date] : []
   return all.filter(d => !it.skips.includes(d))
 }
 export const doneSet = (done: Done[]) => new Set(done.map(d => d.itemId + '#' + d.key))
@@ -84,6 +84,8 @@ export function overdue(items: Item[], done: Set<string>, now: string): Entry[] 
     if (from > yesterday) continue
     for (const e of entriesBetween([item], done, from, yesterday)) {
       if (!e.tickable || e.role === 'start' || (e.lead && e.start < now)) continue
+      // Skipping a later turn settles the ones before it, so that those do not come back up.
+      if (item.repeat !== 'none' && item.skips.some(d => d > e.start && d < now)) continue
       latest.set(item.id + (e.lead ? '|' + e.lead.id : ''), e)
     }
   }

@@ -5,7 +5,8 @@ export type Repeat = string
  * 'none' has no date and only comes first. Counted in hours it has a clock time; counted in days it is for the whole day. No personId means: same as the parent.
  * place is only there when it has a location of its own.
  */
-export type Lead = { id: string; text: string; amount: number; unit: 'hours' | 'days' | 'none'; personId: string | null; place?: string }
+/** deadline: it can be done any time up to that day, instead of on it, so it is listed with the deadlines well before. */
+export type Lead = { deadline?: true; id: string; text: string; amount: number; unit: 'hours' | 'days' | 'none'; personId: string | null; place?: string }
 export type Kind = 'event' | 'todo'
 /** What sort of event it is; without one it is a regular event. A birthday always comes back every year, a holiday never does.
  * People see a holiday as a trip; the old name stays in the data, so that earlier versions keep working. */

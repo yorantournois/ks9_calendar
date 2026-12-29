@@ -180,7 +180,7 @@ export default function App() {
       {tab === 'todo' && !completed && <Todo {...ctx} send={send} goCompleted={() => { setCompleted(true); window.scrollTo(0, 0) }} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
       {tab === 'board' && <Board data={data} done={done} now={now} filter={boardFilter} setFilter={setBoardFilter} tick={tick} setStatus={setStatus} open={openDraft} say={setToast} />}
       {tab === 'lists' && <Lists {...lists} />}
-      {tab === 'trip' && <Trip data={shown} done={done} now={now} send={send} open={item => openDraft({ item, isNew: false })} openList={setListId} adding={planning} added={() => setPlanning(false)} newTrip={() => setDraft({ item: { ...blank('event', now), type: 'holiday' }, isNew: true })} />}
+      {tab === 'trip' && <Trip data={shown} done={done} now={now} send={send} open={item => openDraft({ item, isNew: false })} openList={setListId} adding={planning} added={() => setPlanning(false)} before={(e: Entry) => <Row key={e.id} {...ctx} e={e} showDay nested />} addPrior={(item, start) => setDraft({ item, isNew: false, start, priorId: newId().slice(0, 8) })} newTrip={() => setDraft({ item: { ...blank('event', now), type: 'holiday' }, isNew: true })} />}
       <nav aria-label="Main">
         <NavButton on={tab === 'home'} label="Home" onClick={() => setTab('home')} d="M4 11 12 4l8 7v9h-5.5v-5.5h-5V20H4z" />
         <NavButton on={tab === 'calendar'} label="Calendar" onClick={() => setTab('calendar')} d="M4 6h16v14H4zM4 10.5h16M8.5 3.5V7M15.5 3.5V7" />
@@ -242,7 +242,7 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, 
   if (e.role === 'start') bits.push(`Starts, deadline ${fmt(e.start, { weekday: 'short', day: 'numeric', month: 'short' })}`)
   else if (e.role === 'deadline') {
     const first = addDays(e.start, -runUp(item))
-    if (first > now && first < e.start) bits.push(`Starts ${relative(first, now)}`)
+    if (!lead && first > now && first < e.start) bits.push(`Starts ${relative(first, now)}`)
     bits.push(day ? `${bits.length ? 'deadline' : 'Deadline'} ${day}` : bits.length ? 'deadline' : 'Deadline')
   } else if (day) bits.push(day)
   if (parts) bits.push(`${parts} to-do${parts > 1 ? 's' : ''}`)

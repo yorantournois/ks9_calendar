@@ -15,6 +15,9 @@ function before(day: string, time: string | null, start: string, parentTime: str
   return days >= 1 && days <= 365 ? { amount: days, unit: 'days' } : { amount: 0, unit: 'none' }
 }
 
+/** A deadline stays one, as long as there is a day to go with it. */
+const due = (at: Pick<Lead, 'amount' | 'unit'>, deadline: boolean) => ({ ...at, ...(deadline && at.unit !== 'none' && { deadline: true as const }) })
+
 /**
  * Moves a to-do under another item as a prior. Its own open priors move along beside it, it keeps its location, and its notes and details go to the parent.
  * start is the turn of the parent to count back from. ids tells which prior took over from what ('' is the to-do itself).
@@ -27,12 +30,12 @@ export function nest(todo: Item, parent: Item, start: string, done: Set<string>,
   if (done.has(own)) throw new Invalid('This to-do is already done.')
   if (todo.follows.length) throw new Invalid('A to-do with posteriors cannot become a prior. Take its posteriors out first.')
   const ids: Record<string, string> = { '': newId() }
-  const moved: Lead[] = [{ id: ids[''], text: todo.title, personId: todo.personId, ...(todo.place && { place: todo.place }), ...before(todo.date ?? '', todo.time, start, parent.time) }]
+  const moved: Lead[] = [{ id: ids[''], text: todo.title, personId: todo.personId, ...(todo.place && { place: todo.place }), ...due(before(todo.date ?? '', todo.time, start, parent.time), todo.deadline) }]
   for (const l of todo.leads) {
     if (done.has(`${own}|${l.id}`)) continue
     const at = todo.date ? leadMoment(todo.date, todo.time, l) : { day: '', time: null }
     ids[l.id] = newId()
-    moved.push({ id: ids[l.id], text: l.text || `Get ready for ${todo.title}`, personId: l.personId ?? todo.personId, ...(l.place && { place: l.place }), ...before(at.day, at.time, start, parent.time) })
+    moved.push({ id: ids[l.id], text: l.text || `Get ready for ${todo.title}`, personId: l.personId ?? todo.personId, ...(l.place && { place: l.place }), ...due(before(at.day, at.time, start, parent.time), !!l.deadline) })
   }
   const leads = [...parent.leads, ...moved]
   if (leads.length > MAX_LEADS) throw new Invalid(`${parent.title} would get more than ${MAX_LEADS} priors.`)
@@ -52,7 +55,7 @@ export function unnest(parent: Item, leadId: string, start: string, id: string):
     parent: { ...parent, leads: parent.leads.filter(l => l.id !== leadId) },
     todo: {
       id, kind: 'todo', title: lead.text || `Get ready for ${parent.title}`.slice(0, 200), notes: '', place: lead.place ?? '', extras: [], categoryId: parent.categoryId, personId: lead.personId ?? parent.personId,
-      date: day || null, endDate: null, time, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open',
+      date: day || null, endDate: null, time, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: !!lead.deadline && !!day, startDate: null, status: 'open',
     },
   }
 }

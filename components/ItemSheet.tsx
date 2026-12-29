@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { addDays, fmt, today, weekday } from '../lib/dates.ts'
+import { addDays, diffDays, fmt, today, weekday } from '../lib/dates.ts'
 import { nextBirthday, partyOf, partyTitle, saturdayAfter } from '../lib/birthdays.ts'
 import { candidates, guess, teach } from '../lib/guess.ts'
 import { firstTurn } from '../lib/kinds.ts'
@@ -330,6 +330,8 @@ export function PriorFields({ lead: l, date, time, people, places, send, focus, 
       </select>
       <span>before{at?.day && <b>{fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })}{at.time && ` ${at.time}`}</b>}</span>
     </div> : null}
+    {date && l.unit !== 'none' && <div className="chips"><Chip on={!l.deadline} onClick={() => set({ deadline: undefined })}>On that day</Chip><Chip on={!!l.deadline} onClick={() => set({ deadline: true })}>Deadline</Chip></div>}
+    {date && l.unit === 'days' && l.deadline && <label>Finish by<input type="date" value={at?.day ?? ''} min={addDays(date, -365)} max={addDays(date, -1)} onChange={e => { const n = e.target.value ? diffDays(e.target.value, date) : 0; if (n > 0 && n <= 365) set({ amount: n }) }} /></label>}
     <div className="chips">
       <Chip on={!l.personId} onClick={() => set({ personId: null })}>Same person</Chip>
       {people.map(p => <Chip key={p.id} on={l.personId === p.id} onClick={() => set({ personId: p.id })}><i className={`c-${p.color}`} aria-hidden />{p.name}</Chip>)}

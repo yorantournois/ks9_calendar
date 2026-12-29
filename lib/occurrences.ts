@@ -46,7 +46,7 @@ export function priors(item: Item, start: string, done: Set<string>): Entry[] {
   if (item.kind === 'todo' && done.has(`${item.id}#${start}`)) return []
   return item.leads.map((lead): Entry => {
     const key = `${start}|${lead.id}`
-    return { id: `${item.id}#${key}`, item, ...leadMoment(start, item.time, lead), start, lead, key, tickable: true, done: done.has(`${item.id}#${key}`) }
+    return { id: `${item.id}#${key}`, item, ...leadMoment(start, item.time, lead), start, lead, key, tickable: true, done: done.has(`${item.id}#${key}`), ...(lead.deadline && lead.unit !== 'none' && start && { role: 'deadline' as const }) }
   }).sort(byMoment)
 }
 
@@ -132,11 +132,17 @@ export function upcomingEvents(items: Item[], now: string): { item: Item; start:
   }).sort((a, b) => a.start.localeCompare(b.start) || (a.item.time ?? '').localeCompare(b.item.time ?? '') || a.item.title.localeCompare(b.item.title))
 }
 
-/** To-dos with a deadline after today, each once with its next open turn, soonest first. */
+/** To-dos and priors with a deadline after today, each once with its next open turn, soonest first. */
 export function upcomingDeadlines(items: Item[], done: Set<string>, now: string): Entry[] {
   return items.flatMap(item => {
-    if (item.kind !== 'todo' || !item.deadline || !item.date) return []
-    const start = currentTurn(item, done, now)
-    return start && start > now ? [{ id: item.id, item, day: start, start, lead: null, time: item.time, key: start, tickable: true, done: false, role: 'deadline' as const }] : []
+    if (!item.date) return []
+    const before = item.leads.some(l => l.deadline), todo = item.kind === 'todo'
+    if (!before && !(todo && item.deadline)) return []
+    const start = todo ? currentTurn(item, done, now) : starts(item, now, item.repeat === 'none' ? '9999-12-31' : addDays(now, horizon(item)))[0]
+    if (!start) return []
+    const own: Entry[] = todo && item.deadline && start > now ? [{ id: item.id, item, day: start, start, lead: null, time: item.time, key: start, tickable: true, done: false, role: 'deadline' }] : []
+    // Of something that repeats, the next turn can be a year away.
+    const soon = item.repeat === 'none' ? '9999-12-31' : addDays(now, 14)
+    return before ? [...own, ...priors(item, start, done).filter(e => e.role === 'deadline' && !e.done && e.day > now && e.day <= soon)] : own
   }).sort(byMoment)
 }

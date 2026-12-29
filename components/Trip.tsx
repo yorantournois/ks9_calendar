@@ -4,8 +4,9 @@ import { addDays, diffDays, fmt } from '../lib/dates.ts'
 import { place } from '../lib/place.ts'
 import { AIRPORTS } from '../lib/airports.ts'
 import { connection, daysOf, endsAt, nightsOf, planFor, plansFor, sorted, startsAt, trips } from '../lib/trips.ts'
-import { BOTH, type Data, type Item, type Leg, type Plan, type PlanKind } from '../lib/types.ts'
+import { BOTH, isFor, type Data, type Item, type Leg, type Plan, type PlanKind } from '../lib/types.ts'
 import { CITIES, cityOf, clockIn, hereZone, HOME_ZONE, lasting } from '../lib/zones.ts'
+import { priors, type Entry } from '../lib/occurrences.ts'
 import type { Send } from './App.tsx'
 import { DetailsButton, DetailsField, DetailsSheet, Extras, Tickets } from './Details.tsx'
 import { Switch } from './Filters.tsx'
@@ -23,10 +24,12 @@ type View = 'days' | PlanKind
 type Edit = { plan: Plan; isNew: boolean }
 
 /** Everything about one trip: what day it is, and the plans per day or per kind. */
-export default function Trip({ data, done, now, send, open, openList, adding, added, newTrip }: {
+export default function Trip({ data, done, now, send, open, openList, adding, added, newTrip, before, addPrior }: {
   data: Data; done: Set<string>; now: string; send: Send; open: (i: Item) => void; openList: (id: string) => void
   /** Set when Add is tapped in the bar. */
   adding: boolean; added: () => void; newTrip: () => void
+  /** Draws one prior, the same as everywhere else. */
+  before: (e: Entry) => React.ReactNode; addPrior: (trip: Item, start: string) => void
 }) {
   const [at, setAt] = useState(Date.now)
   useEffect(() => { const t = setInterval(() => setAt(Date.now()), 30_000); return () => clearInterval(t) }, [])
@@ -50,6 +53,7 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
   const where = now < trip.date! ? diffDays(now, trip.date!) === 1 ? 'Starts tomorrow' : `Starts in ${diffDays(now, trip.date!)} days` : now > end ? 'This trip is over' : `Day ${diffDays(trip.date!, now) + 1} of ${diffDays(trip.date!, end) + 1}`
   const props = { trip, data, at, plans, open: (plan: Plan) => setViewing(plan.id) }
   const add = (kind: PlanKind, day = now) => setEdit({ plan: blankPlan(trip, kind, day), isNew: true })
+  const first = priors(trip, trip.date!, done).filter(e => !e.done && (!who || isFor(e.lead!.personId ?? trip.personId, who)))
   const viewed = plans.find(p => p.id === viewing)
   const here = hereZone(), abroad = here !== HOME_ZONE
   return (
@@ -62,7 +66,10 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
       <Switch label="Show plans of" value={who} options={[['', 'All'], ...data.people.map(x => [x.id, x.name] as [string, string])]} onPick={setWho} />
 
       <div className="viewpick"><Switch label="Show" value={view} options={[['days', 'Timeline'], ['travel', 'Travel'], ['stay', 'Stays'], ['activity', 'Activities'], ['other', 'Other']]} onPick={v => setView(v as View)} /></div>
-      {view === 'days' ? <ol className="days">{daysOf(trip, plans).map(({ day, n, leaving, landing, stay, list }) => (
+      {view === 'days' ? <ol className="days">
+        {(first.length > 0 || now < trip.date!) && <li><h3><b>Before you go</b><button className="link" aria-label="Add something to do before the trip" onClick={() => addPrior(trip, trip.date!)}>+ Add</button></h3>
+          {first.length ? <ul className="before">{first.map(before)}</ul> : <p className="empty">Nothing to do before this trip.</p>}</li>}
+        {daysOf(trip, plans).map(({ day, n, leaving, landing, stay, list }) => (
         <li key={day} data-now={day === now} data-past={day < now}>
           <h3><b>{fmt(day, { weekday: 'short', day: 'numeric', month: 'short' })}</b>{day === now ? <span className="tag">Today</span> : n > 0 && <span>Day {n}</span>}<button className="link" aria-label={`Add something on ${short(day)}`} onClick={() => add('activity', day)}>+ Add</button></h3>
           {landing.map(p => <button key={p.id} className="staying out" onClick={() => props.open(p)}><Icon kind="travel" by={p.leg?.by} /><span>Arrive {p.leg?.to && `in ${cityAt(p.leg, 'to') || p.leg.to} `}{p.endTime && <b>{p.endTime}</b>}, {p.title}</span></button>)}

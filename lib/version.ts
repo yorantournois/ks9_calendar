@@ -4,6 +4,7 @@
  * only goes up (and the last one back to 0) when Yoran calls it a new version; that one also gets its own branch.
  */
 export const VERSIONS: { v: string; at: string; added: string[] }[] = [
+  { v: '2.9', at: '2026-12-29T19:10', added: ['The Trip tab: today, your next travel with its tickets, and a timeline', 'Travel, stays and activities, each with their own time zone and person', 'The bar at the bottom scrolls sideways'] },
   { v: '2.8', at: '2026-12-29T18:35', added: ['Holiday is now called Trip'] },
   { v: '2.7', at: '2026-12-29T17:50', added: ['Skip one time of something that repeats, from that to-do or event itself', 'Repeats go on forever, or until a date you choose'] },
   { v: '2.6', at: '2026-12-29T17:06', added: ['Tap the version number to see what was added, per version'] },

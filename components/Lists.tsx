@@ -18,8 +18,8 @@ type Base = { data: Data; done: Set<string>; now: string; send: Send; openList: 
 const PEEK = 5
 const KINDS: [string, string][] = [['list', 'List'], ['checklist', 'Checklist']]
 const EXPLAIN: Record<ListKind, string> = {
-  list: 'For things you deal with once, like groceries. Empties when it is done.',
-  checklist: 'For things you use again, like packing. Items stay, and you can untick them all for the next time.',
+  list: 'For things you deal with once, like groceries. Remove what you have. Empties when it is done.',
+  checklist: 'For things you use again, like packing. Items stay and can be ticked, and you can untick them all for the next time.',
 }
 export const count = (l: List) => {
   if (l.kind === 'checklist' && l.entries.length) return `${l.entries.filter(e => e.checked).length} of ${l.entries.length} done`
@@ -96,6 +96,8 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
   const [sure, setSure] = useState(false)
   const [picking, setPicking] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
+  /** What was removed last, to put back after a slip. */
+  const [gone, setGone] = useState<string | null>(null)
   if (!l) return <Sheet title="List" close={close}><p className="empty">This list is gone. It was cleared or removed.</p></Sheet>
   const t = target(l, p)
   const save = (c: Partial<List>) => {
@@ -115,12 +117,13 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
   }
   const row = (e: ListEntry) => (editing === e.id ? <EditEntry key={e.id} text={e.text} save={text => edit(e, text)} cancel={() => setEditing(null)} /> :
     <li key={e.id} className="row c-blue" data-done={e.checked}>
-      <label className="tickrow">
+      {check ? <label className="tickrow">
         <span className="check"><input type="checkbox" checked={e.checked} onChange={v => { const checked = v.target.checked; send({ action: 'checkEntry', id: e.id, checked }, d => patch(d, id, x => ({ ...x, entries: x.entries.map(y => (y.id === e.id ? { ...y, checked } : y)) }))) }} /><span aria-hidden /></span>
         <span className="title">{e.text}</span>
       </label>
+        : <button className="body" aria-label={`Edit ${e.text}`} onClick={() => setEditing(e.id)}><span className="title">{e.text}</span></button>}
       <button className="icon" aria-label={`Edit ${e.text}`} onClick={() => setEditing(e.id)}><svg viewBox="0 0 24 24" aria-hidden><path d="M5 19l1-4L16.500 4.500l3 3L9 18zM14 7l3 3" /></svg></button>
-      <button className="icon" aria-label={`Remove ${e.text}`} onClick={() => remove([e.id])}><svg viewBox="0 0 24 24" aria-hidden><path d="M7 7l10 10M17 7 7 17" /></svg></button>
+      <button className="icon" aria-label={`Remove ${e.text}`} onClick={() => { remove([e.id]); setGone(e.text) }}><svg viewBox="0 0 24 24" aria-hidden><path d="M7 7l10 10M17 7 7 17" /></svg></button>
     </li>
   )
   const ticked = current.filter(e => e.checked)
@@ -129,6 +132,7 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
       <div className="listsheet">
         {closed && <p className="explain">{t?.title ?? 'The to-do'} is done, so {check ? 'everything here is unticked tonight, ready for next time.' : t && t.item.repeat !== 'none' ? 'these items clear tonight. What you add now is for next time.' : 'this list goes away tonight.'} Ticked it by accident? Untick it under Completed in the To-do tab.</p>}
         <QuickAdd label={l.name} what="an item" focus={!l.entries.length} add={text => addEntry(send, l, text)} />
+        {gone && <p className="undo" role="status"><span>Removed {gone}</span><button type="button" className="link" onClick={() => { addEntry(send, l, gone); setGone(null) }}>Undo</button></p>}
         {current.length > 0 && <ul className="entries">{sorted(current).map(row)}</ul>}
         {check && ticked.length > 0 && <button className="link" onClick={() => send({ action: 'uncheckAll', id }, d => patch(d, id, x => ({ ...x, entries: x.entries.map(e => ({ ...e, checked: false })) })))}>Untick everything</button>}
         {!check && ticked.length > 0 && <button className="link" onClick={() => remove(ticked.map(e => e.id))}>Remove ticked items</button>}

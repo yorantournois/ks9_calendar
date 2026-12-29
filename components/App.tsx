@@ -22,7 +22,7 @@ import useFilters, { chosen, EVENTS, EXTERNAL, groupOf, loadHomeFilter, noFilter
 import ItemSheet, { blank, newId, type Draft } from './ItemSheet.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import { Pin } from './Places.tsx'
-import Notify from './Notify.tsx'
+import Preferences from './Preferences.tsx'
 import { Bell } from './Remind.tsx'
 import PriorSheet from './PriorSheet.tsx'
 import QuickAdd from './QuickAdd.tsx'
@@ -175,7 +175,7 @@ export default function App() {
 
   return (
     <div className="app">
-      {tab === 'home' && <Home {...ctx} all={data} filter={homeFilter} setFilter={f => { setHomeFilter(f); saveHomeFilter(f) }} goTodo={() => { setTab('todo'); setCompleted(false) }} />}
+      {tab === 'home' && <Home {...ctx} all={data} onCategories={() => setSettings(true)} filter={homeFilter} setFilter={f => { setHomeFilter(f); saveHomeFilter(f) }} goTodo={() => { setTab('todo'); setCompleted(false) }} />}
       {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} filter={calFilter} setFilter={setCalFilter} />}
       {tab === 'todo' && completed && <Completed {...ctx} data={data} filter={todoFilter} setFilter={setTodoFilter} back={() => setCompleted(false)} />}
       {tab === 'todo' && !completed && <Todo {...ctx} send={send} goCompleted={() => { setCompleted(true); window.scrollTo(0, 0) }} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
@@ -285,7 +285,7 @@ function Parts({ of, all, ...p }: Ctx & { of: Item; all?: boolean }) {
   })}</>
 }
 
-function Home({ filter, setFilter, all: everything, ...p }: Ctx & Filtered & { all: Data; goTodo: () => void }) {
+function Home({ filter, setFilter, all: everything, onCategories, ...p }: Ctx & Filtered & { all: Data; goTodo: () => void; onCategories: () => void }) {
   const { data, done, now } = p
   const filters = useFilters({ data, filter, set: setFilter, on: 'home' })
   const theirs = (e: Entry) => !filter.hide.includes(personOf(e) ?? '')
@@ -298,7 +298,7 @@ function Home({ filter, setFilter, all: everything, ...p }: Ctx & Filtered & { a
   // What is done is out of sight here; it is under Completed in the To-do tab.
   const week = all.filter(e => !e.done)
   const [news, setNews] = useState(false)
-  const [notify, setNotify] = useState(false)
+  const [prefs, setPrefs] = useState(false)
   const todays = week.filter(e => e.day === now)
   // Deadlines after today have a section of their own, so they are left out of the days below it.
   const deadlines = useMemo(() => upcomingDeadlines(data.items, done, now), [data, done, now]).filter(e => show(e) && later(e))
@@ -312,6 +312,7 @@ function Home({ filter, setFilter, all: everything, ...p }: Ctx & Filtered & { a
       <header className="today">
         <div><h1>{fmt(now, { weekday: 'long' })}</h1><p>{fmt(now, { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
         {filters.button}
+        <button className="filterbtn gear" onClick={() => setPrefs(true)} aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="3.200" /><path d="M12 3.500v2.300M12 18.200v2.300M3.500 12h2.300M18.200 12h2.300M6 6l1.600 1.600M16.400 16.400 18 18M6 18l1.600-1.600M16.400 7.600 18 6" /><circle cx="12" cy="12" r="6.200" /></svg></button>
       </header>
       <input className="searchbox" type="search" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} placeholder="Search everything" aria-label="Search everything" autoComplete="off" enterKeyHint="search" />
       {query.trim() ? <Results {...p} all={everything} query={query} /> : <>
@@ -336,9 +337,8 @@ function Home({ filter, setFilter, all: everything, ...p }: Ctx & Filtered & { a
         {loose.length > 5 && <button className="link" onClick={p.goTodo}>{filters.active ? 'Go to all to-dos' : `Show all ${loose.length} to-dos`}</button>}
       </section>
       </>}
-      <button className="version" onClick={() => setNotify(true)}>Notifications</button>
       <button className="version" onClick={() => setNews(true)} aria-label={`Version ${VERSION}, see what is new`}>KS9 Home v{VERSION}</button>
-      {notify && <Notify close={() => setNotify(false)} />}
+      {prefs && <Preferences close={() => setPrefs(false)} categories={onCategories} />}
       {news && <Versions close={() => setNews(false)} />}
     </main>
   )

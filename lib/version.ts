@@ -4,7 +4,7 @@
  * only goes up (and the last one back to 0) when Yoran calls it a new version; that one also gets its own branch.
  */
 export const VERSIONS: { v: string; at: string; added: string[] }[] = [
-  { v: '2.9', at: '2026-12-29T21:23', added: ['Search everything, at the top of Home', 'Priors can do what to-dos can: a deadline, start and time, category, status, details and notes', 'Priors have their own cards on the Board', 'Upcoming deadlines on Home include those of priors', 'Reminders: one per event, to-do or prior, so many minutes, hours or days before', 'Notifications: turn them on per phone at the bottom of Home, and say whose phone it is'] },
+  { v: '2.9', at: '2026-12-29T21:23', added: ['Search everything, at the top of Home', 'Priors can do what to-dos can: a deadline, start and time, category, status, details and notes', 'Priors have their own cards on the Board', 'Upcoming deadlines on Home include those of priors', 'Reminders: one per event, to-do or prior, so many minutes, hours or days before', 'Settings, at the top of Home: notifications for this phone, whose phone it is, and your usual reminder'] },
   { v: '2.8', at: '2026-12-29T20:13', added: ['Holiday is now called Trip', 'The Paste link button is gone, as it did not work on phones; paste a link into the location itself'] },
   { v: '2.7', at: '2026-12-29T17:50', added: ['Skip one time of something that repeats, from that to-do or event itself', 'Repeats go on forever, or until a date you choose'] },
   { v: '2.6', at: '2026-12-29T17:06', added: ['Tap the version number to see what was added, per version'] },

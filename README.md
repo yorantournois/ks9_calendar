@@ -42,7 +42,7 @@ To go back, deploy one of those branches to production. Newer versions only add 
 
 ## Notifications
 
-A phone turns them on at the bottom of Home. Its address is kept in the table `phones`; the keys to send with are made once and kept in `settings`, so nothing has to be set in Vercel. `public/sw.js` only shows notifications and keeps nothing of the app. On an iPhone it only works from the Home Screen.
+A phone turns them on in Settings, at the top of Home. Its address is kept in the table `phones`; the keys to send with are made once and kept in `settings`, so nothing has to be set in Vercel. `public/sw.js` only shows notifications and keeps nothing of the app. On an iPhone it only works from the Home Screen.
 
 ## Reminders
 

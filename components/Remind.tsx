@@ -1,37 +1,55 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { fmt } from '../lib/dates.ts'
-import { goesOff, MOST, NEW_DAY, NEW_TIMED, said } from '../lib/remind.ts'
+import { cleanRemind, goesOff, MOST, NEW_DAY, NEW_TIMED, said } from '../lib/remind.ts'
 import { clockIn, HOME_ZONE } from '../lib/zones.ts'
 
-const QUICK = [0, 10, 30, 60, 1440]
+/** The reminder that the form offers, for things with a time and without. Kept on the phone itself, so Su and Yoran can each have their own. */
+type Usual = { timed: number; day: number }
+const KEY = 'ks9-reminder'
+export function loadUsual(): Usual {
+  try { const u = JSON.parse(localStorage.getItem(KEY)!), timed = cleanRemind(u.timed), day = cleanRemind(u.day); return { timed: timed !== null && timed >= 0 ? timed : NEW_TIMED, day: day !== null && day <= 1440 ? day : NEW_DAY } } catch { return { timed: NEW_TIMED, day: NEW_DAY } }
+}
+export function saveUsual(u: Usual) { try { localStorage.setItem(KEY, JSON.stringify(u)) } catch {} }
+
 const UNITS: [number, string][] = [[1, 'minutes'], [60, 'hours'], [1440, 'days']]
 const unitOf = (n: number) => (n && n % 1440 === 0 ? 1440 : n && n % 60 === 0 ? 60 : 1)
 export const Bell = () => <svg className="bell" viewBox="0 0 24 24" role="img" aria-label="with a reminder"><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4" /></svg>
 
-/** At most one reminder: so long before the time, or without a time at a clock time on the day or before it. */
+/** So many minutes, hours or days before; 0 is at the time itself. */
+export function Before({ value, set }: { value: number; set: (v: number) => void }) {
+  const [unit, setUnit] = useState(unitOf(value)), [text, setText] = useState(String(value / unitOf(value)))
+  const put = (t: string, u: number) => { setText(t); setUnit(u); set(Math.min(MOST, Math.max(0, Math.trunc(Number(t)) || 0) * u)) }
+  return <div className="remindwhen">
+    <input type="number" inputMode="numeric" min={0} aria-label="How long before" value={text} onChange={e => put(e.target.value, unit)} />
+    <select aria-label="Minutes, hours or days" value={unit} onChange={e => put(text, Number(e.target.value))}>{UNITS.map(([n, l]) => <option key={n} value={n}>{l}</option>)}</select>
+    <span>before</span></div>
+}
+/** A clock time on the day itself or the day before. */
+export function OnDay({ value, set }: { value: number; set: (v: number) => void }) {
+  const early = value > 0, { time } = goesOff('2027-01-10', null, value)
+  const put = (t: string, before: boolean) => { const [h, m] = t.split(':').map(Number), n = h * 60 + m; set(before ? 1440 - n : -n) }
+  return <div className="remindwhen onday">
+    <select aria-label="Which day" value={early ? 'before' : 'day'} onChange={e => put(time, e.target.value === 'before')}><option value="day">On the day</option><option value="before">The day before</option></select>
+    <input type="time" aria-label="Time of the reminder" value={time} onChange={e => e.target.value && put(e.target.value, early)} /></div>
+}
+
+/** At most one reminder: none, the usual one from Settings, or another. */
 export function RemindField({ value, day, time, repeats, set }: { value: number | null; day: string; time: string | null; repeats?: boolean; set: (v: number | null) => void }) {
-  const timed = !!time, was = useRef(timed)
-  const [own, setOwn] = useState(value != null && timed && !QUICK.includes(value))
-  const [unit, setUnit] = useState(unitOf(value ?? 1))
+  const timed = !!time, was = useRef(timed), [both] = useState(loadUsual), usual = timed ? both.timed : both.day
+  const [own, setOwn] = useState(value != null && value !== usual)
   // The same number means something else once a time is added or taken off, so it starts again from the usual one.
-  useEffect(() => { if (was.current !== timed) { was.current = timed; setOwn(false); if (value != null) set(timed ? NEW_TIMED : NEW_DAY) } })
-  const chip = (label: string, on: boolean, pick: () => void) => <button key={label} type="button" className="chip" aria-pressed={on} onClick={pick}>{label}</button>
-  const now = clockIn(HOME_ZONE, Date.now())
-  const at = value == null ? null : goesOff(day, time, value), early = !timed && value != null && value > 0
-  const clock = (t: string, before: boolean) => { const [h, m] = t.split(':').map(Number), n = h * 60 + m; return before ? 1440 - n : -n }
+  useEffect(() => { if (was.current !== timed) { was.current = timed; setOwn(false); if (value != null) set(usual) } })
+  const now = clockIn(HOME_ZONE, Date.now()), at = value == null ? null : goesOff(day, time, value)
+  const chip = (label: string, on: boolean, pick: () => void) => <button type="button" className="chip" aria-pressed={on} onClick={pick}>{label}</button>
   return <fieldset><legend>Reminder</legend>
     <div className="chips">
       {chip('None', value == null, () => { set(null); setOwn(false) })}
-      {timed ? <>{QUICK.map(n => chip(n === 0 ? 'At the time' : said(n, true).replace('minutes', 'min'), !own && value === n, () => { set(n); setOwn(false) }))}{chip('Other…', own, () => { setOwn(true); const n = value || 45; setUnit(unitOf(n)); set(n) })}</>
-        : <>{chip('On the day', value != null && !early, () => set(NEW_DAY))}{chip('The day before', early, () => set(240))}</>}
+      {chip(said(usual, timed).replace(/^a/, 'A').replace('minutes', 'min'), !own && value === usual, () => { set(usual); setOwn(false) })}
+      {chip('Other…', own, () => { setOwn(true); if (value == null) set(usual) })}
     </div>
-    {own && timed && value != null && <div className="when remindwhen">
-      <input type="number" inputMode="numeric" min={1} aria-label="How long before" value={value ? value / unit : ''} onChange={e => set(Math.min(MOST, Math.max(0, Math.trunc(Number(e.target.value)) || 0) * unit))} />
-      <select aria-label="Minutes, hours or days" value={unit} onChange={e => { const u = Number(e.target.value); set(Math.min(MOST, (value / unit) * u)); setUnit(u) }}>{UNITS.map(([n, l]) => <option key={n} value={n}>{l}</option>)}</select>
-      <span>before</span></div>}
-    {!timed && at && <label>At<input type="time" value={at.time} onChange={e => e.target.value && set(clock(e.target.value, early))} /></label>}
+    {own && value != null && (timed ? <Before value={value} set={set} /> : <OnDay value={value} set={set} />)}
     {at && (`${at.day} ${at.time}` <= `${now.day} ${now.time}` ? <p className="explain">{fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })} at {at.time} has already passed, so nothing comes{repeats ? ' this time' : ''}.</p>
-      : <p className="explain">Comes {fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })} at {at.time}, on phones with notifications turned on (at the bottom of Home).</p>)}
+      : <p className="explain">Comes {fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })} at {at.time}, on phones with notifications turned on (in Settings, at the top of Home).</p>)}
   </fieldset>
 }

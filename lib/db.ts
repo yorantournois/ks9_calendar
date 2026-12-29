@@ -85,6 +85,9 @@ async function setup(pool: pg.Pool) {
     // Once: things can be for both.
     const v13 = await c.query(`insert into meta values ('both') on conflict do nothing`)
     if (v13.rowCount) await c.query('insert into people (id, name, color) values ($1, $2, $3) on conflict (id) do nothing', [PEOPLE[2].id, PEOPLE[2].name, PEOPLE[2].color])
+    // Once: words that pick a category.
+    const v14 = await c.query(`insert into meta values ('words') on conflict do nothing`)
+    if (v14.rowCount) await c.query(`alter table categories add column if not exists words text not null default ''`)
     await c.query(`create table if not exists places (id uuid primary key, name text not null, place text not null default '')`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }

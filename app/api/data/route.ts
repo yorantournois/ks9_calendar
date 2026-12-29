@@ -9,7 +9,7 @@ import { sweep } from '../../../lib/store.ts'
 import { syncPickups } from '../../../lib/sync.ts'
 import { STATUSES, type Follow, type Item } from '../../../lib/types.ts'
 import { KEEP_DAYS } from '../../../lib/wipe.ts'
-import { cleanEntry, cleanFollows, cleanItem, cleanList, cleanSpot, cleanTag, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
+import { cleanEntry, cleanFollows, cleanItem, cleanList, cleanSpot, cleanCategory, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
 
 const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf" from items`
 const no = (error: string, status: number) => Response.json({ error }, { status })
@@ -67,7 +67,7 @@ async function all() {
   await wipe()
   const [items, categories, people, done, lists, places] = await Promise.all([
     q(`${ITEMS} order by created_at, id`),
-    q('select id, name, color from categories order by created_at, id'),
+    q('select id, name, color, words from categories order by created_at, id'),
     q('select id, name, color from people order by created_at, id'),
     q('select item_id "itemId", key, at from done order by at desc'),
     q(`select l.id, l.name, l.kind, l.item_id "itemId", l.lead_id "leadId", l.closed_key "closedKey", coalesce((select jsonb_agg(jsonb_build_object(
@@ -224,9 +224,9 @@ export const POST = (req: Request) => guarded(async () => {
       await q(`update items set status = $2 where id = $1 and kind = 'todo'`, [b.id, b.status])
       break
     case 'saveCategory': {
-      const t = cleanTag(b.tag)
-      if (b.isNew) await q('insert into categories (id, name, color) values ($1, $2, $3) on conflict (id) do nothing', [t.id, t.name, t.color])
-      else await q('update categories set name = $2, color = $3 where id = $1', [t.id, t.name, t.color])
+      const t = cleanCategory(b.tag)
+      if (b.isNew) await q('insert into categories (id, name, color, words) values ($1, $2, $3, $4) on conflict (id) do nothing', [t.id, t.name, t.color, t.words])
+      else await q('update categories set name = $2, color = $3, words = coalesce($4, words) where id = $1', [t.id, t.name, t.color, b.tag.words === undefined ? null : t.words])
       break
     }
     case 'deleteCategory':

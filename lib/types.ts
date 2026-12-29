@@ -59,6 +59,8 @@ export type Item = {
   synced?: boolean
 }
 export type Tag = { id: string; name: string; color: string }
+/** words, with commas in between, pick this category for a new to-do; see lib/guess.ts. */
+export type Category = Tag & { words?: string }
 /** key identifies what was ticked: '' (undated), 'DATE' or 'DATE|PRIOR' for a prior ('|PRIOR' when the parent has no date). */
 /** The two people who live here, and the two of them together. Fixed on purpose: there is no way to add others. */
 export const PEOPLE: Tag[] = [
@@ -82,4 +84,4 @@ export type ListKind = 'list' | 'checklist'
 export type List = { id: string; name: string; kind: ListKind; itemId: string | null; leadId: string | null; closedKey: string | null; entries: ListEntry[] }
 /** A favourite place, to pick as a location. place is an address or a link, or empty when the name alone finds it. */
 export type Spot = { id: string; name: string; place: string }
-export type Data = { places: Spot[]; items: Item[]; categories: Tag[]; people: Tag[]; done: Done[]; lists: List[] }
+export type Data = { places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[] }

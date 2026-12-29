@@ -1,7 +1,7 @@
 import { addDays, diffDays, isDate } from './dates.ts'
 import { tidy } from './repeat.ts'
 import { MAX_FILE, TYPES } from './files.ts'
-import { STATUSES, type EventType, type Extra, type Follow, type Item, type Lead, type ListKind, type Spot, type Tag } from './types.ts'
+import { STATUSES, type Category, type EventType, type Extra, type Follow, type Item, type Lead, type ListKind, type Spot, type Tag } from './types.ts'
 
 /** Colours for to-do categories. Red is left out: it always means an event. Teal and orange are Su and Yoran. */
 export const COLORS = ['blue', 'green', 'purple', 'lime', 'pink', 'sand']
@@ -121,3 +121,4 @@ export function cleanTag(v: any): Tag {
   if (!name) throw new Invalid('Give it a name first.')
   return { id: v.id, name, color: COLORS.includes(v.color) ? v.color : 'blue' }
 }
+export const cleanCategory = (v: any): Category => ({ ...cleanTag(v), words: [...new Set(text(v?.words, 1000).split(/[,\n]/).map(w => w.trim()).filter(Boolean))].join(', ') })

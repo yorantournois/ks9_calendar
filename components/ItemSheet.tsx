@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { addDays, fmt, today, weekday } from '../lib/dates.ts'
 import { nextBirthday, partyOf, partyTitle, saturdayAfter } from '../lib/birthdays.ts'
+import { candidates, guess, teach } from '../lib/guess.ts'
 import { firstTurn } from '../lib/kinds.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
@@ -55,6 +56,13 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
   const [picking, setPicking] = useState<'prior' | 'after' | null>(null)
   const event = it.kind === 'event'
   const now = today()
+  // The words of the categories choose one while typing, until someone picks a category by hand.
+  const [byHand, setByHand] = useState(!draft.isNew || !!draft.item.categoryId)
+  const hit = guess(it.title, data.categories)
+  const guessed = !byHand && !event && hit && it.categoryId === hit.id ? hit : null
+  const setTitle = (title: string) => set({ title, ...(!byHand && !event && { categoryId: guess(title, data.categories)?.id ?? null }) })
+  const [picked, setPicked] = useState(false)
+  const learn = picked && !event && it.categoryId && hit?.id !== it.categoryId ? candidates(it.title) : []
   const birthday = event && it.type === 'birthday', holiday = event && it.type === 'holiday'
   const setType = (v: string) => set(v === 'birthday' ? { type: 'birthday', repeat: 'yearly', endDate: null, skips: [] } : { type: v === 'holiday' ? v : null, ...((v === 'holiday' || birthday) && { repeat: 'none', skips: [] }) })
   /** What only the other kind has, kept until saving so that switching back and forth loses nothing. */
@@ -63,7 +71,7 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
     if (kind === it.kind) return
     const { endDate, endTime, type, repeat, skips, categoryId, deadline, startDate, status } = it
     if (kind === 'todo') {
-      set({ kind, endDate: null, endTime: null, type: null, ...(birthday && { repeat: 'none', skips: [] }), ...kept })
+      set({ kind, endDate: null, endTime: null, type: null, ...(birthday && { repeat: 'none', skips: [] }), ...(!it.categoryId && { categoryId: hit?.id ?? null }), ...kept })
       setKept({ endDate, endTime, type, ...(birthday && { repeat, skips }) })
     } else {
       set({ kind, date: it.date ?? now, categoryId: null, deadline: false, startDate: null, status: 'open', ...kept })
@@ -107,7 +115,7 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
       setBusy(false)
       if (e) { setError(e); return null }
     }
-    set({ categoryId: id }); setNewCat(null)
+    set({ categoryId: id }); setNewCat(null); setByHand(true); setPicked(true)
     return id
   }
   async function save(e: React.FormEvent) {
@@ -152,7 +160,7 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
         {lost.length > 0 && <p className="explain">{event ? 'An event' : 'A to-do'} has no {new Intl.ListFormat('en', { type: 'disjunction' }).format(lost)}, so that goes when you save.</p>}
         {celebrates && <button type="button" className="parentlink c-red" onClick={() => openItem(celebrates)}><i aria-hidden /><span>Celebrates <b>{celebrates.title}</b><small>{fmt(nextBirthday(celebrates, addDays(now, -60)), { weekday: 'short', day: 'numeric', month: 'short' })}</small></span><em>Edit</em></button>}
         {event && !it.partyOf && <Switch label="Kind of event" value={it.type ?? ''} options={[['', 'Regular'], ['birthday', 'Birthday'], ['holiday', 'Holiday']]} onPick={setType} />}
-        <input className="name" data-focus={draft.isNew || undefined} value={it.title} maxLength={200} onChange={e => set({ title: e.target.value })} placeholder={birthday ? 'Whose birthday is it?' : holiday ? 'Where are you going?' : event ? 'What is happening?' : 'What needs doing?'} aria-label="Name" />
+        <input className="name" data-focus={draft.isNew || undefined} value={it.title} maxLength={200} onChange={e => setTitle(e.target.value)} placeholder={birthday ? 'Whose birthday is it?' : holiday ? 'Where are you going?' : event ? 'What is happening?' : 'What needs doing?'} aria-label="Name" />
         {!event && <Switch label="When" value={mode} options={[['any', 'Any time'], ['day', 'One day'], ['range', 'Deadline']]} onPick={m => set(
           m === 'any' ? { date: null, time: null, repeat: 'none', deadline: false, startDate: null } : m === 'day' ? { date: it.date ?? now, deadline: false, startDate: null } : { deadline: true })} />}
         {mode === 'range' && <div className="pair">
@@ -174,13 +182,16 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
           <label>Last day<input type="date" min={it.date} value={it.endDate ?? it.date} onChange={e => set({ endDate: e.target.value > it.date! ? e.target.value : null })} /></label>
           {it.time && <label>Ends at<input type="time" value={it.endTime ?? ''} onChange={e => set({ endTime: e.target.value || null })} /></label>}
         </div>}
-        {!event && <Pick label="Category" tags={data.categories} value={it.categoryId} none="None" onPick={categoryId => { set({ categoryId }); setNewCat(null) }}>
+        {!event && <Pick label="Category" tags={data.categories} value={it.categoryId} none="None" onPick={categoryId => { set({ categoryId }); setNewCat(null); setByHand(true); setPicked(true) }}>
           {newCat === null ? <button type="button" className="chip new" onClick={() => setNewCat('')}>+ New category</button> : <div className="newcat">
             <input autoFocus data-own-enter value={newCat} maxLength={40} placeholder="Name of the category" aria-label="Name of the new category" onChange={e => setNewCat(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (newCat.trim() && !busy) addCategory() } }} />
             <button type="button" className="link" disabled={busy} onClick={() => newCat.trim() ? addCategory() : setNewCat(null)}>{newCat.trim() ? 'Create' : 'Cancel'}</button>
           </div>}
         </Pick>}
+        {guessed && <p className="explain">Picked because of the word “{guessed.word}”.</p>}
+        {learn.length > 0 && <div className="learn"><p className="explain">Always pick {data.categories.find(c => c.id === it.categoryId)?.name} for:</p>
+          <div className="chips">{learn.map(w => <button type="button" key={w} className="chip new" onClick={async () => { for (const tag of teach(w, it.categoryId!, data.categories)) { const e = await send({ action: 'saveCategory', tag, isNew: false }); if (e) return setError(e) } }}>{w}</button>)}</div></div>}
         <Pick label="For" tags={data.people} value={it.personId} none="Unassigned" onPick={personId => set({ personId })} />
         {!event && <fieldset><legend>Status</legend><div className="chips">
           {STATUSES.map(s => <Chip key={s.id} on={!closed && it.status === s.id} onClick={() => { set({ status: s.id }); setClosed(false) }}><StatusIcon status={s.id} />{s.name}</Chip>)}

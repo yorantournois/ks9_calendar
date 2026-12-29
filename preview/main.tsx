@@ -10,7 +10,7 @@ import { doneSet } from '../lib/occurrences.ts'
 import { finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { pickupItem } from '../lib/pickups.ts'
 import { sniff } from '../lib/files.ts'
-import { cleanEntry, cleanItem, cleanList, cleanSpot, cleanTag, COLORS, Invalid } from '../lib/validate.ts'
+import { cleanEntry, cleanItem, cleanList, cleanSpot, cleanCategory, COLORS, Invalid } from '../lib/validate.ts'
 
 const KEY = 'ks9-preview-3'
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -139,7 +139,7 @@ function apply(b: any) {
     }
     if (b.done) data.done.unshift({ itemId: b.id, key: b.key, at: new Date().toISOString() })
   } else if (b.action === 'saveCategory') {
-    const tag = cleanTag(b.tag)
+    const tag = cleanCategory(b.tag)
     data.categories = b.isNew ? [...data.categories, tag] : data.categories.map(c => (c.id === tag.id ? tag : c))
   } else if (b.action === 'deleteCategory') {
     data.categories = data.categories.filter(c => c.id !== b.id)

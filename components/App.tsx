@@ -8,6 +8,7 @@ import { doneSet, entriesBetween, leadMoment, line, overdue, priors, runUp, upco
 import { isFor, STATUSES, type Data, type Follow, type Item, type Status, type Tag } from '../lib/types.ts'
 import { picked, spawn, type Moment } from '../lib/follow.ts'
 import { partyOf } from '../lib/birthdays.ts'
+import { guess } from '../lib/guess.ts'
 import Board from './Board.tsx'
 import { DetailsButton, DetailsSheet } from './Details.tsx'
 import ExternalSheet from './ExternalSheet.tsx'
@@ -385,7 +386,7 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
             </Fragment>)}</ul>
             {c.id === EVENTS || c.id === EXTERNAL ? !list.length && <p className="empty">Nothing to do for events.</p>
               : filter.when !== 'dated' ? <QuickAdd label={c.id ? c.name : 'to-dos'} add={title => {
-                const item: Item = { ...blank('todo', null), title, categoryId: c.id || null, personId: who || null, status: filter.statuses.length === 1 ? filter.statuses[0] as Status : 'open' }
+                const item: Item = { ...blank('todo', null), title, categoryId: c.id || guess(title, data.categories)?.id || null, personId: who || null, status: filter.statuses.length === 1 ? filter.statuses[0] as Status : 'open' }
                 return send({ action: 'save', item, isNew: true }, d => ({ ...d, items: [...d.items, item] }))
               }} /> : !list.length && <p className="empty">Nothing scheduled here.</p>}
           </section>

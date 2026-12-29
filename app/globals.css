@@ -186,3 +186,4 @@ button.where { text-align: left } .filekind { color: var(--soft); font-size: .93
 .toast:has(button) { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 6px 4px 14px } .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .toast button { flex: none; min-height: 44px; padding: 3px 12px 0; color: #1d4fc4; font-weight: 700 }
 /* Both: half Su, half Yoran. */
 .c-both { --c: #f2f5fc } .chip.c-both i, .chip i.c-both, .facts i.c-both { background: linear-gradient(90deg, #4fd0d3 50%, #ffa552 50%) }
+.tags li { display: block; margin-bottom: 14px } .tagline { display: flex; align-items: center; gap: 8px } .words { display: flex; align-items: center; gap: 10px; margin-left: 52px; font-size: .9375rem; font-weight: 500; color: var(--soft) } .learn { display: grid; gap: 8px; margin-top: -6px }

@@ -3,7 +3,7 @@
 ## To build
 
 
-- [ ] Holidays as an itinerary: travel, locations and files per day (Yoran, 29 Dec 2026: work this out when there is a real holiday)
+- [ ] Holidays (Yoran, 29 Dec 2026, not yet): an itinerary with travel, locations and files per day; repeating to-dos pause while a holiday is going on, except the ones marked to keep going, like allergy medicine. Collected in the doc "Holidays in KS9 Home"; read that first
 
 ## Suggested, not decided
 

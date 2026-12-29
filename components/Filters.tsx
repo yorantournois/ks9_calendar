@@ -27,10 +27,10 @@ export function loadHomeFilter(): Filter {
 export function saveHomeFilter(f: Filter) { try { localStorage.setItem(KEY, JSON.stringify(f)) } catch {} }
 export const groupOf = (i: Item) => (i.synced ? EXTERNAL : i.kind === 'event' ? EVENTS : i.categoryId ?? '')
 /** A category that was removed stops counting. */
-export const chosen = (f: Filter, data: Data) => f.cats.filter(c => !c || c === EVENTS || c === EXTERNAL || data.categories.some(x => x.id === c))
+export const chosen = (f: Filter, data: Data) => f.cats.filter(c => !c || c === EVENTS || c === EXTERNAL || c === 'birthday' || c === 'holiday' || data.categories.some(x => x.id === c))
 export function passes(f: Filter, item: Item, data: Data) {
   const on = chosen(f, data)
-  return (!on.length || on.includes(groupOf(item))) && (!f.when || (f.when === 'dated') === !!item.date) && (!f.statuses.length || item.kind === 'event' || f.statuses.includes(item.status))
+  return (!on.length || on.includes(groupOf(item)) || (!!item.type && on.includes(item.type)) || (!!item.partyOf && on.includes('birthday'))) && (!f.when || (f.when === 'dated') === !!item.date) && (!f.statuses.length || item.kind === 'event' || f.statuses.includes(item.status))
 }
 
 type Props = { data: Data; filter: Filter; set: (f: Filter) => void; on: 'home' | 'calendar' | 'todo' | 'pick' | 'board' | 'done'; onCategories?: () => void }
@@ -42,7 +42,8 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
   const calendar = on === 'calendar', home = on === 'home', board = on === 'board'
   const withStatus = home || calendar || on === 'todo', withRepeat = home || board
   const options = [
-    ...(board ? [] : [{ id: EVENTS, name: on === 'todo' || on === 'done' ? 'For events' : 'Events', color: 'red' },
+    ...(board ? [] : [{ id: EVENTS, name: on === 'todo' || on === 'done' ? 'For events' : calendar || home ? 'All events' : 'Events', color: 'red' },
+      ...(calendar || home ? [{ id: 'birthday', name: 'Birthdays', color: 'red' }, { id: 'holiday', name: 'Holidays', color: 'red' }] : []),
       ...(data.items.some(i => i.synced) ? [{ id: EXTERNAL, name: on === 'todo' || on === 'done' ? 'For external events' : 'External events', color: 'white' }] : [])]), ...data.categories,
     ...(!calendar && data.items.some(i => i.kind === 'todo' && !i.categoryId) ? [{ id: '', name: 'No category', color: 'grey' }] : []),
   ]

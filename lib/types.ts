@@ -7,6 +7,8 @@ export type Repeat = string
  */
 export type Lead = { id: string; text: string; amount: number; unit: 'hours' | 'days' | 'none'; personId: string | null; place?: string }
 export type Kind = 'event' | 'todo'
+/** What sort of event it is; without one it is a regular event. A birthday always comes back every year, a holiday never does. */
+export type EventType = 'birthday' | 'holiday'
 /** Something to have at hand, under "Details": a text such as a booking number, or a file. The id of a file is also its name in storage. */
 export type Extra = { id: string; label: string; text: string; file: { type: string; size: number } | null }
 /**
@@ -16,7 +18,7 @@ export type Extra = { id: string; label: string; text: string; file: { type: str
  */
 export type Follow = {
   id: string; kind: Kind; text: string; personId: string | null; when: 'ask' | 'hours' | 'days' | 'none'; amount: number; since: string
-  rest?: { notes: string; place: string; extras?: Extra[]; categoryId: string | null; leads: Lead[]; follows: Follow[] }
+  rest?: { notes: string; place: string; extras?: Extra[]; type?: EventType | null; categoryId: string | null; leads: Lead[]; follows: Follow[] }
 }
 /** Where an open to-do stands. Closed is not one of these: that is simply being ticked. Events do not use it. */
 export type Status = 'open' | 'progress' | 'blocked' | 'scheduled'
@@ -50,6 +52,9 @@ export type Item = {
   deadline: boolean
   startDate: string | null
   status: Status
+  type?: EventType | null
+  /** The birthday that this event celebrates. */
+  partyOf?: string | null
   /** Came in from the calendar of the municipality; see lib/sync.ts. */
   synced?: boolean
 }

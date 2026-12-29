@@ -64,6 +64,6 @@ export function nestAfter(item: Item, parent: Item, since: string, done: Set<str
   if (done.has(`${item.id}#${item.date ?? ''}`)) throw new Invalid('This to-do is already done.')
   if (parent.follows.length >= MAX_LEADS) throw new Invalid(`${parent.title} would get more than ${MAX_LEADS} posteriors.`)
   const leads = item.leads.filter(l => !done.has(`${item.id}#${item.date ?? ''}|${l.id}`))
-  const follow: Follow = { id, kind: picked(item).kind, text: picked(item).title, personId: item.personId, when: 'ask', amount: 0, since, rest: { notes: item.notes, place: item.place, extras: item.extras, categoryId: item.categoryId, leads, follows: item.follows } }
+  const follow: Follow = { id, kind: picked(item).kind, text: picked(item).title, personId: item.personId, when: 'ask', amount: 0, since, rest: { notes: item.notes, place: item.place, extras: item.extras, ...(item.type && { type: item.type }), categoryId: item.categoryId, leads, follows: item.follows } }
   return { parent: { ...parent, follows: [...parent.follows, follow] }, follow }
 }

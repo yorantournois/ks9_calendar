@@ -76,6 +76,12 @@ async function setup(pool: pg.Pool) {
     const v11 = await c.query(`insert into meta values ('trash-at-20') on conflict do nothing`)
     if (v11.rowCount) await c.query(`update items set leads = (select jsonb_agg(case when l->>'id' = 'out' and l->>'unit' = 'hours' and l->>'amount' = '8' then l || '{"amount":4}' else l end order by n)
       from jsonb_array_elements(leads) with ordinality x(l, n)) where source is not null and leads <> '[]'`)
+    // Once: birthdays and holidays. Events that were named as a birthday become one; a party for it stays a regular event.
+    const v12 = await c.query(`insert into meta values ('event-types') on conflict do nothing`)
+    if (v12.rowCount) {
+      await c.query(`alter table items add column if not exists type text, add column if not exists party_of uuid references items on delete set null`)
+      await c.query(`update items set type = 'birthday', repeat = 'yearly', end_date = null, skips = '[]' where kind = 'event' and source is null and title ~* 'verjaardag' and title !~* 'verjaardag(s)?[- ]?(feest|borrel|etentje|diner)'`)
+    }
     await c.query(`create table if not exists places (id uuid primary key, name text not null, place text not null default '')`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }

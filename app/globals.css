@@ -180,3 +180,4 @@ button.where { text-align: left } .filekind { color: var(--soft); font-size: .93
 /* White: events that come from outside the app. The bar is striped, so it also differs without colour. */
 .c-white { --c: #f2f5fc } .row.c-white .bar { background: repeating-linear-gradient(var(--c) 0 5px, transparent 5px 9px) }
 .favs { background: var(--sky); border-radius: 8px; overflow: hidden } .favs [aria-current] .title { color: var(--yellow) } .spot > .chip.new { justify-self: start } .placefield > .chip { justify-self: start }
+.title .typeicon { display: inline-block; margin: 0 6px 0 0; vertical-align: -3px; color: var(--c) } .title { position: relative } .switch.three.sub { background: var(--sky); margin-top: 0 }

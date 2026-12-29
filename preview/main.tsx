@@ -37,12 +37,12 @@ function sample(): Data {
     lists: sampleLists(),
     items: [...samplePickups(),
       it({ kind: 'event', title: 'Dentist', place: 'Dam 1, Amsterdam', date: D(0), time: '16:30', endTime: '17:00', personId: su }),
-      it({ kind: 'event', title: "Mum's birthday", date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null, place: 'Bookshop, Oudegracht 20, Utrecht' }] }),
+      it({ kind: 'event', title: "Mum's birthday", type: 'birthday', date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null, place: 'Bookshop, Oudegracht 20, Utrecht' }] }),
       it({ title: 'Groceries delivered', date: saturday, time: '11:00', repeat: 'weekly', categoryId: house, leads: [{ id: 'a', text: 'Fill the order up to the minimum', amount: 48, unit: 'hours', personId: su }] }),
       it({ title: 'Put the bins out', date: D(1), repeat: 'weekly', personId: yoran, categoryId: house }),
       it({ title: 'Pay the plumber', date: D(-2), categoryId: house }),
       it({ kind: 'event', title: 'Dinner with the neighbours', date: D(2), time: '19:00' }),
-      it({ kind: 'event', title: 'Weekend in Ghent', date: D(4), endDate: D(6), time: '10:00', personId: yoran, extras: [{ id: id(900), label: 'Booking number', text: 'GH-48213', file: null }, { id: id(901), label: 'Check-in', text: 'From 15:00. The key is in the box next to the door.', file: null }], leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', personId: su }] }),
+      it({ kind: 'event', title: 'Weekend in Ghent', type: 'holiday', date: D(4), endDate: D(6), time: '10:00', personId: yoran, extras: [{ id: id(900), label: 'Booking number', text: 'GH-48213', file: null }, { id: id(901), label: 'Check-in', text: 'From 15:00. The key is in the box next to the door.', file: null }], leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', personId: su }] }),
       it({ title: 'Change the water filter', date: D(1), repeat: 'every:6:weeks', categoryId: house }),
       it({ title: 'Cavity wall insulation', categoryId: house, leads: [{ id: 'a', text: 'Prune the branches', amount: 0, unit: 'none', personId: yoran }] }),
       it({ title: 'Do the tax return', startDate: D(2), date: D(12), deadline: true, personId: yoran, categoryId: house }),
@@ -59,7 +59,7 @@ function sample(): Data {
 function upgrade(d: Data): Data {
   const categories = d.categories.filter(c => c.id !== id(2)).map(c => (COLORS.includes(c.color) ? c : { ...c, color: 'purple' }))
   const lists = d.lists ?? sampleLists(d.items.some(i => i.id === GROCERIES && i.leads.some(l => l.id === 'a')))
-  return { ...d, places: d.places ?? samplePlaces(), lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, place: i.place ?? '', extras: i.extras ?? [], follows: i.follows ?? [], awaiting: i.awaiting ?? null, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open' })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
+  return { ...d, places: d.places ?? samplePlaces(), lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, place: i.place ?? '', extras: i.extras ?? [], follows: i.follows ?? [], awaiting: i.awaiting ?? null, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open', type: i.type !== undefined ? i.type : i.title === "Mum's birthday" ? 'birthday' as const : i.title === 'Weekend in Ghent' ? 'holiday' as const : null })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
 }
 let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }
@@ -120,7 +120,7 @@ function apply(b: any) {
     data.items = [...data.items.map(i => (i.id === parent.id ? parent : i)), todo]
     data.lists = data.lists.map(l => (l.itemId === parent.id && l.leadId === b.leadId ? { ...l, itemId: todo.id, leadId: null, closedKey: null } : l))
   } else if (b.action === 'delete') {
-    data.items = data.items.filter(i => i.id !== b.id)
+    data.items = data.items.filter(i => i.id !== b.id).map(i => (i.partyOf === b.id ? { ...i, partyOf: null } : i))
     data.done = data.done.filter(d => d.itemId !== b.id)
     data.lists = data.lists.map(l => (l.itemId === b.id ? { ...l, itemId: null, leadId: null } : l))
   } else if (b.action === 'status') {

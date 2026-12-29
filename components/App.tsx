@@ -7,6 +7,7 @@ import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { doneSet, entriesBetween, leadMoment, line, overdue, priors, runUp, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
 import { STATUSES, type Data, type Follow, type Item, type Status, type Tag } from '../lib/types.ts'
 import { picked, spawn, type Moment } from '../lib/follow.ts'
+import { partyOf } from '../lib/birthdays.ts'
 import Board from './Board.tsx'
 import { DetailsButton, DetailsSheet } from './Details.tsx'
 import ExternalSheet from './ExternalSheet.tsx'
@@ -18,7 +19,7 @@ import { Pin } from './Places.tsx'
 import PriorSheet from './PriorSheet.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Settings from './Settings.tsx'
-import StatusIcon, { Repeats } from './StatusIcon.tsx'
+import StatusIcon, { Repeats, TypeIcon } from './StatusIcon.tsx'
 
 export type Send = (body: Record<string, unknown>, optimistic?: (d: Data) => Data) => Promise<string | null>
 type Tab = 'home' | 'calendar' | 'todo' | 'board' | 'lists'
@@ -136,7 +137,7 @@ export default function App() {
     if (tab === 'lists') { const box = document.getElementById('newlist'); box?.scrollIntoView({ block: 'center' }); return box?.focus() }
     const f = tab === 'todo' ? todoFilter : tab === 'calendar' ? calFilter : tab === 'board' ? boardFilter : noFilter
     const [only, more] = chosen(f, data)
-    const categoryId = !more && only && only !== EVENTS && only !== EXTERNAL ? only : null
+    const categoryId = !more && only && only !== EVENTS && only !== EXTERNAL && only !== 'birthday' && only !== 'holiday' ? only : null
     const item = blank(tab === 'todo' || tab === 'board' || categoryId ? 'todo' : 'event', tab === 'todo' || tab === 'board' ? null : tab === 'calendar' ? day : now)
     setDraft({ item: { ...item, categoryId, personId: f.who || null }, isNew: true, fixed: tab === 'todo' || tab === 'board' })
     setCompleted(false)
@@ -161,7 +162,7 @@ export default function App() {
       {draft?.priorId && <PriorSheet key={draft.item.id + draft.priorId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, priorId: undefined })} />}
       {draft?.followId && <FollowSheet key={draft.item.id + draft.followId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, followId: undefined })} startNow={startNow} />}
       {draft?.item.synced && !draft.priorId && <ExternalSheet key={draft.item.id} item={draft.item} data={data} send={send} close={() => setDraft(null)} openPrior={priorId => setDraft({ ...draft, start: draft.item.date!, priorId })} />}
-      {draft && !draft.item.synced && !draft.priorId && !draft.followId && <ItemSheet key={draft.item.id} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} />}
+      {draft && !draft.item.synced && !draft.priorId && !draft.followId && <ItemSheet key={draft.item.id} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openItem={item => setDraft({ item, isNew: false })} />}
       {listId && <ListSheet key={listId} {...lists} id={listId} close={() => setListId(null)} />}
       {showing && <DetailsSheet key={showing.id} item={showing} close={() => setShowing(null)} edit={() => { openDraft({ item: showing, isNew: false }); setShowing(null) }} />}
       {settings && <Settings data={data} send={send} close={() => setSettings(false)} />}
@@ -214,12 +215,13 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested }
   } else if (day) bits.push(day)
   if (lead && !nested) bits.push(`For ${item.title}${!e.start ? '' : e.start === now ? ', today' : `, ${fmt(e.start, { weekday: 'short', day: 'numeric', month: 'short' })}`}`)
   else if (!lead && item.synced) bits.push('External')
+  else if (!lead && item.type === 'birthday') { const p = partyOf(data, item.id); if (p?.date) bits.push(`${bits.length ? 'party' : 'Party'} ${p.date === e.start ? 'the same day' : fmt(p.date, { weekday: 'short', day: 'numeric', month: 'short' })}`) }
   else if (!lead && item.endDate) bits.push(`${bits.length ? 'until' : 'Until'} ${fmt(addDays(e.start, (Date.parse(item.endDate) - Date.parse(item.date!)) / 864e5), { weekday: 'short', day: 'numeric', month: 'short' })}`)
   return (
     <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-lead={!!lead} data-nested={!!nested} data-deadline={e.role === 'deadline'}>
       {e.tickable ? <Check on={e.done} label={`Done: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}
       <div className="cellbody"><button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
-        <span className="title">{title}{item.repeat !== 'none' && !nested && <Repeats />}</span>
+        <span className="title">{!lead && item.type && <TypeIcon type={item.type} />}{title}{item.repeat !== 'none' && !nested && <Repeats />}</span>
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
         {!lead && !e.done && item.kind === 'todo' && item.status !== 'open' && <span className="status"><StatusIcon status={item.status} />{STATUSES.find(s => s.id === item.status)?.name}</span>}
       </button>
@@ -304,7 +306,9 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
   const list = byDay.get(day) ?? []
   const [more, setMore] = useState(false)
   // Pick-up days are in the calendar itself; here they would push everything else away.
-  const events = upcomingEvents(data.items.filter(i => !i.synced), now).filter(x => !filter.who || x.item.personId === filter.who)
+  const events = upcomingEvents(data.items.filter(i => !i.synced), now).filter(x => (!filter.who || x.item.personId === filter.who)
+    // A filter on birthdays or holidays counts here too; one on to-do categories says nothing about events.
+    && (!filter.cats.some(c => c === 'birthday' || c === 'holiday') || passes(filter, x.item, data)))
   return (
     <main>
       <header className="month">

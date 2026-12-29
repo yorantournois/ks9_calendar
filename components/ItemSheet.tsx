@@ -1,10 +1,11 @@
 'use client'
 import { useState } from 'react'
 import { addDays, fmt, today, weekday } from '../lib/dates.ts'
+import { nextBirthday, partyOf, partyTitle, saturdayAfter } from '../lib/birthdays.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
-import { STATUSES, type Data, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
+import { STATUSES, type Data, type EventType, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import { DetailsField } from './Details.tsx'
@@ -29,12 +30,12 @@ export const blank = (kind: Item['kind'], date: string | null): Item => ({
   id: newId(), kind, title: '', notes: '', place: '', extras: [], categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open',
 })
 /** Priors that events often need, one tap away. */
-const SUGGESTED: Pick<Lead, 'text' | 'amount' | 'unit'>[] = [{ text: 'Plan dogsitter', amount: 14, unit: 'days' }]
+const suggested = (type?: EventType | null): Pick<Lead, 'text' | 'amount' | 'unit'>[] => [type === 'birthday' ? { text: 'Buy a present', amount: 7, unit: 'days' } : { text: 'Plan dogsitter', amount: 14, unit: 'days' }]
 const REPEATS: [Repeat, string][] = [['none', 'Never'], ['daily', 'Every day'], ['weekly', 'Every week'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Every month'], ['yearly', 'Every year']]
 
 export type ListTools = { data: Data; done: Set<string>; now: string; send: Send; openList: (id: string) => void; tick: (i: Item, key: string, on: boolean) => Promise<string | null> }
 
-export default function ItemSheet({ draft, lists, data, send, close }: { lists: ListTools; draft: Draft; data: Data; send: Send; close: () => void }) {
+export default function ItemSheet({ draft, lists, data, send, close, openItem }: { lists: ListTools; draft: Draft; data: Data; send: Send; close: () => void; openItem: (i: Item) => void }) {
   const [it, setIt] = useState(draft.item)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -53,6 +54,13 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
   const [picking, setPicking] = useState<'prior' | 'after' | null>(null)
   const event = it.kind === 'event'
   const now = today()
+  const birthday = event && it.type === 'birthday', holiday = event && it.type === 'holiday'
+  const setType = (v: string) => set(v === 'birthday' ? { type: 'birthday', repeat: 'yearly', endDate: null, skips: [] } : { type: v === 'holiday' ? v : null, ...((v === 'holiday' || birthday) && { repeat: 'none', skips: [] }) })
+  /** The celebration that is there already, and the one that is being planned in this form. */
+  const has = birthday ? partyOf(data, it.id) : undefined
+  const [party, setParty] = useState<{ date: string; time: string } | null>(null)
+  const turnsOn = birthday ? nextBirthday(it, now, it.date === draft.item.date ? draft.start : undefined) : ''
+  const celebrates = it.partyOf ? data.items.find(i => i.id === it.partyOf) : undefined
   const repeating = !draft.isNew && draft.item.repeat !== 'none'
 
   const from = draft.start && draft.start < now ? draft.start : now
@@ -103,6 +111,7 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
       const loose = data.lists.find(x => x.id === l.id)
       failed ??= loose ? await send({ action: 'saveList', list: { ...loose, itemId: it.id, leadId: null } }) : await createList(send, l.name, it.id).saved
     }
+    if (!failed && birthday && party && !has) failed = await send({ action: 'save', isNew: true, item: { ...blank('event', party.date || turnsOn), title: partyTitle(it.title), time: party.time || null, personId: it.personId, partyOf: it.id } })
     if (!failed && target) failed = await send(target.as === 'prior' ? { action: 'nest', id: it.id, parentId: target.i.id, start: target.start } : { action: 'nestAfter', id: it.id, parentId: target.i.id, since: now })
     if (failed) { setError(failed); return setBusy(false) }
     // Closing comes first: the tick may open the form of a posterior.
@@ -114,14 +123,16 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
   const addLead = () => set({ leads: [...it.leads, { id: newId().slice(0, 8), text: '', personId: null, ...(!it.date ? { amount: 0, unit: 'none' } : it.time ? { amount: 24, unit: 'hours' } : { amount: 1, unit: 'days' }) } as Lead] })
 
   return (
-    <Sheet title={`${draft.isNew || draft.intro ? 'New' : 'Edit'} ${event ? 'event' : 'to-do'}`} close={close}>
+    <Sheet title={`${draft.isNew || draft.intro ? 'New' : 'Edit'} ${event ? it.type ?? 'event' : 'to-do'}`} close={close}>
       <form onSubmit={save} noValidate>
         {draft.intro && <p className="explain">{draft.intro}</p>}
         {draft.isNew && !draft.fixed && <div className="switch" role="group" aria-label="What do you want to add?">
           <button type="button" aria-pressed={event} onClick={() => { set({ kind: 'event', date: it.date ?? now, categoryId: null, deadline: false, startDate: null, status: 'open' }); setNewCat(null) }}>Event</button>
-          <button type="button" aria-pressed={!event} onClick={() => set({ kind: 'todo', endDate: null, endTime: null })}>To-do</button>
+          <button type="button" aria-pressed={!event} onClick={() => set({ kind: 'todo', endDate: null, endTime: null, type: null, ...(birthday && { repeat: 'none' }) })}>To-do</button>
         </div>}
-        <input className="name" data-focus={draft.isNew || undefined} value={it.title} maxLength={200} onChange={e => set({ title: e.target.value })} placeholder={event ? 'What is happening?' : 'What needs doing?'} aria-label="Name" />
+        {celebrates && <button type="button" className="parentlink c-red" onClick={() => openItem(celebrates)}><i aria-hidden /><span>Celebrates <b>{celebrates.title}</b><small>{fmt(nextBirthday(celebrates, addDays(now, -60)), { weekday: 'short', day: 'numeric', month: 'short' })}</small></span><em>Edit</em></button>}
+        {event && !it.partyOf && <Switch label="Kind of event" value={it.type ?? ''} options={[['', 'Regular'], ['birthday', 'Birthday'], ['holiday', 'Holiday']]} onPick={setType} />}
+        <input className="name" data-focus={draft.isNew || undefined} value={it.title} maxLength={200} onChange={e => set({ title: e.target.value })} placeholder={birthday ? 'Whose birthday is it?' : holiday ? 'Where are you going?' : event ? 'What is happening?' : 'What needs doing?'} aria-label="Name" />
         {!event && <Switch label="When" value={mode} options={[['any', 'Any time'], ['day', 'One day'], ['range', 'Deadline']]} onPick={m => set(
           m === 'any' ? { date: null, time: null, repeat: 'none', deadline: false, startDate: null } : m === 'day' ? { date: it.date ?? now, deadline: false, startDate: null } : { deadline: true })} />}
         {mode === 'range' && <div className="pair">
@@ -129,15 +140,17 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
           <label>Deadline<input type="date" min={it.startDate ?? undefined} value={it.date ?? ''} onChange={e => set({ date: e.target.value || null })} /></label>
         </div>}
         {mode === 'range' && it.date && <div className="pair"><label>Deadline time<input type="time" value={it.time ?? ''} onChange={e => set({ time: e.target.value || null })} /></label></div>}
-        {(event || mode === 'day') && <><div className="chips" role="group" aria-label="Date">
+        {(event || mode === 'day') && <>{!it.type && <div className="chips" role="group" aria-label="Date">
           <Chip on={it.date === now} onClick={() => set({ date: now, endDate: null })}>Today</Chip>
           <Chip on={it.date === addDays(now, 1)} onClick={() => set({ date: addDays(now, 1), endDate: null })}>Tomorrow</Chip>
-        </div>
+        </div>}
         <div className="pair">
-          <label>Date<input type="date" value={it.date ?? ''} onChange={e => { const d = e.target.value || null; set({ date: d, endDate: d && it.endDate && it.endDate > d ? it.endDate : null }) }} /></label>
-          {it.date && <label>Time<input type="time" value={it.time ?? ''} onChange={e => set({ time: e.target.value || null, endTime: e.target.value ? it.endTime : null })} /></label>}
+          <label>{birthday ? 'Birthday' : holiday ? 'First day' : 'Date'}<input type="date" value={it.date ?? ''} onChange={e => { const d = e.target.value || null; set({ date: d, endDate: d && it.endDate && it.endDate > d ? it.endDate : null }) }} /></label>
+          {it.date && (!birthday || it.time) && <label>Time<input type="time" value={it.time ?? ''} onChange={e => set({ time: e.target.value || null, endTime: e.target.value ? it.endTime : null })} /></label>}
         </div></>}
-        {event && it.date && <div className="pair">
+        {birthday && <p className="explain">Comes back every year.</p>}
+        {birthday && it.date && <Celebration day={turnsOn} has={has} party={party} setParty={setParty} open={openItem} remove={async () => { const e = await send({ action: 'delete', id: has!.id }); if (e) setError(e) }} />}
+        {event && !birthday && it.date && <div className="pair">
           <label>Last day<input type="date" min={it.date} value={it.endDate ?? it.date} onChange={e => set({ endDate: e.target.value > it.date! ? e.target.value : null })} /></label>
           {it.time && <label>Ends at<input type="time" value={it.endTime ?? ''} onChange={e => set({ endTime: e.target.value || null })} /></label>}
         </div>}
@@ -153,13 +166,13 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
           {STATUSES.map(s => <Chip key={s.id} on={!closed && it.status === s.id} onClick={() => { set({ status: s.id }); setClosed(false) }}><StatusIcon status={s.id} />{s.name}</Chip>)}
           {!draft.isNew && <Chip on={closed} onClick={() => setClosed(true)}><StatusIcon status="closed" />Closed</Chip>}
         </div></fieldset>}
-        {it.date && <div className="repeat">
+        {it.date && !it.type && <div className="repeat">
           <label>Repeat<select value={it.repeat.startsWith('every:') ? 'custom' : it.repeat} onChange={e => set({ repeat: e.target.value === 'custom' ? 'every:6:weeks' : e.target.value })}>
             {REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}<option value="custom">Custom…</option>
           </select></label>
           {it.repeat.startsWith('every:') && <CustomRepeat date={it.date} repeat={it.repeat} set={repeat => set({ repeat })} />}
         </div>}
-        {!draft.isNew && upcoming.length > 0 && <fieldset><legend>Skip a time</legend>
+        {!draft.isNew && !it.type && upcoming.length > 0 && <fieldset><legend>Skip a time</legend>
           <div className="chips">{upcoming.map(d => <button key={d} type="button" className="chip skip" aria-pressed={it.skips.includes(d)} onClick={() => set({ skips: it.skips.includes(d) ? it.skips.filter(x => x !== d) : [...it.skips, d] })}>{fmt(d, { day: 'numeric', month: 'short' })}</button>)}</div>
           <p className="explain">{it.skips.some(d => upcoming.includes(d)) ? 'Crossed-out dates are skipped, with their priors. Tap again to bring one back.' : 'Away for a while? Tap the dates to skip.'}</p>
         </fieldset>}
@@ -172,7 +185,7 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
           </div>)}
           <div className="chips">
             <button type="button" className="chip new" onClick={addLead}>+ Add a prior</button>
-            {event && SUGGESTED.filter(s => !it.leads.some(l => l.text.trim().toLowerCase() === s.text.toLowerCase())).map(s =>
+            {event && suggested(it.type).filter(s => !it.leads.some(l => l.text.trim().toLowerCase() === s.text.toLowerCase())).map(s =>
               <button type="button" key={s.text} className="chip new" onClick={() => set({ leads: [...it.leads, { ...s, id: newId().slice(0, 8), personId: null }] })}>+ {s.text}</button>)}
             {canNest && !target && <button type="button" className="chip new" onClick={() => setPicking('prior')}>+ Add as prior</button>}
           </div>
@@ -205,6 +218,21 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
       {picking && <Picker data={data} done={lists.done} now={now} title={picking === 'prior' ? 'Add as prior to' : 'Add as posterior of'} without={it.id} close={() => setPicking(null)} onPick={x => { setInto({ id: x.itemId, start: x.start, as: picking }); setError('') }} />}
     </Sheet>
   )
+}
+/** When a birthday is celebrated, if at all: on the day itself, or before or after it. */
+function Celebration({ day, has, party, setParty, open, remove }: { day: string; has?: Item; party: { date: string; time: string } | null; setParty: (p: { date: string; time: string } | null) => void; open: (i: Item) => void; remove: () => void }) {
+  const saturday = saturdayAfter(day), short = (d: string) => fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })
+  return <fieldset><legend>Celebration</legend>
+    {has ? <div className="linkedto"><span><b>{has.title}</b><small>{short(has.date!)}{has.time && ` ${has.time}`}</small></span>
+      <button type="button" className="link" onClick={() => open(has)}>Open</button><button type="button" className="link red" onClick={remove}>Remove</button></div>
+      : party ? <div className="prior">
+        <div className="chips"><Chip on={party.date === day} onClick={() => setParty({ ...party, date: day })}>On the day, {short(day)}</Chip><Chip on={party.date === saturday} onClick={() => setParty({ ...party, date: saturday })}>{short(saturday)}</Chip></div>
+        <div className="pair"><label>Date<input type="date" value={party.date} onChange={e => setParty({ ...party, date: e.target.value })} /></label><label>Time<input type="time" value={party.time} onChange={e => setParty({ ...party, time: e.target.value })} /></label></div>
+        <p className="explain">Becomes an event of its own when you save. Open that to add a location, priors and so on.</p>
+        <button type="button" className="link red" onClick={() => setParty(null)}>No celebration</button>
+      </div>
+      : <><p className="explain">None planned for {fmt(day, { day: 'numeric', month: 'long', year: 'numeric' })}.</p><button type="button" className="chip new" onClick={() => setParty({ date: day, time: '' })}>+ Plan the celebration</button></>}
+  </fieldset>
 }
 function Under({ text, title, hint, change, cancel }: { text: string; title: string; hint: string; change: () => void; cancel: () => void }) {
   return <div className="prior">

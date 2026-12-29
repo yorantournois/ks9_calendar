@@ -1,4 +1,4 @@
-import type { Status } from '../lib/types.ts'
+import type { EventType, Status } from '../lib/types.ts'
 
 /** Open: empty circle. In progress: half full. Blocked: no-entry circle. Scheduled: calendar. Closed: tick. */
 const SHAPES: Record<Status | 'closed', React.ReactNode> = {
@@ -14,4 +14,12 @@ export default function StatusIcon({ status }: { status: Status | 'closed' }) {
 /** Behind the name of anything that repeats. It stays with the last word, so it never ends up alone on a line. */
 export function Repeats() {
   return <span className="repeats">{'\u2060'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4.500 11V9.500a3.500 3.500 0 0 1 3.500-3.500h11.500M16 2.500 19.500 6 16 9.500M19.500 13v1.500a3.500 3.500 0 0 1-3.500 3.500H4.500M8 21.500 4.500 18 8 14.500" /></svg><span className="vh"> repeats</span></span>
+}
+const TYPES: Record<EventType, React.ReactNode> = {
+  birthday: <path d="M4 20h16v-8H4zM4 15.500c2.700 2 5.300 2 8 0s5.300-2 8 0M12 12V8.500M12 5.500V4" />,
+  holiday: <path d="M4 8h16v11H4zM9 8V5h6v3M9 8v11M15 8v11" />,
+}
+/** In front of the name of a birthday (a cake) or a holiday (a suitcase). */
+export function TypeIcon({ type }: { type: EventType }) {
+  return <><svg className="sicon typeicon" viewBox="0 0 24 24" aria-hidden>{TYPES[type]}</svg><span className="vh">{type}: </span></>
 }

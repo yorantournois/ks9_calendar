@@ -1,7 +1,7 @@
 import { addDays, diffDays, isDate } from './dates.ts'
 import { tidy } from './repeat.ts'
 import { MAX_FILE, TYPES } from './files.ts'
-import { STATUSES, type Extra, type Follow, type Item, type Lead, type ListKind, type Spot, type Tag } from './types.ts'
+import { STATUSES, type EventType, type Extra, type Follow, type Item, type Lead, type ListKind, type Spot, type Tag } from './types.ts'
 
 /** Colours for to-do categories. Red is left out: it always means an event. Teal and orange are Su and Yoran. */
 export const COLORS = ['blue', 'green', 'purple', 'lime', 'pink', 'sand']
@@ -55,24 +55,28 @@ export function cleanFollows(v: any, depth = 0): Follow[] {
     follows.set(f.id, {
       id: f.id, kind, text: text(f.text, 200), personId: isId(f.personId) ? f.personId : null, when, amount: counted ? f.amount : 0, since: f.since,
       // What it brought along still counts from the date it is going to get, so that is not checked here.
-      ...(f.rest && { rest: { notes: text(f.rest.notes, 4000), place: text(f.rest.place, 1000), extras: cleanExtras(f.rest.extras), categoryId: isId(f.rest.categoryId) ? f.rest.categoryId : null, leads: cleanLeads(f.rest.leads, 'later'), follows: cleanFollows(f.rest.follows, depth + 1) } }),
+      ...(f.rest && { rest: { notes: text(f.rest.notes, 4000), place: text(f.rest.place, 1000), extras: cleanExtras(f.rest.extras), ...(kind === 'event' && cleanType(f.rest.type) && { type: cleanType(f.rest.type) }), categoryId: isId(f.rest.categoryId) ? f.rest.categoryId : null, leads: cleanLeads(f.rest.leads, 'later'), follows: cleanFollows(f.rest.follows, depth + 1) } }),
     })
   }
   return [...follows.values()]
 }
 
+const cleanType = (v: unknown): EventType | null => (v === 'birthday' || v === 'holiday' ? v : null)
 export function cleanItem(v: any): Item {
   if (!isId(v?.id)) throw new Invalid('This item has no valid id.')
   const title = text(v.title, 200)
   if (!title) throw new Invalid('Give it a name first.')
   const kind = v.kind === 'event' ? 'event' : 'todo'
   const picked = isDate(v.date) ? v.date : null
-  const pattern = picked && v.repeat && v.repeat !== 'none' ? tidy(picked, String(v.repeat)) : null
-  if (picked && v.repeat && v.repeat !== 'none' && !pattern) throw new Invalid('Fill in how often it repeats, like every 6 weeks.')
+  // Something that waits for its date is still a to-do, but already knows what it is going to be.
+  const type = kind === 'event' || v.awaiting === 'event' ? cleanType(v.type) : null
+  const repeat = kind !== 'event' || !type ? v.repeat : type === 'birthday' ? 'yearly' : 'none'
+  const pattern = picked && repeat && repeat !== 'none' ? tidy(picked, String(repeat)) : null
+  if (picked && repeat && repeat !== 'none' && !pattern) throw new Invalid('Fill in how often it repeats, like every 6 weeks.')
   const date = pattern?.date ?? picked
   if (kind === 'event' && !date) throw new Invalid('An event needs a date.')
   const event = kind === 'event'
-  const endDate = event && isDate(v.endDate) && v.endDate > picked! ? addDays(v.endDate, diffDays(picked!, date!)) : null
+  const endDate = event && type !== 'birthday' && isDate(v.endDate) && v.endDate > picked! ? addDays(v.endDate, diffDays(picked!, date!)) : null
   if (endDate && (Date.parse(endDate) - Date.parse(date!)) / 864e5 > 90) throw new Invalid('An event can last 90 days at most.')
   const time = date && isTime(v.time) ? v.time : null
   const endTime = event && time && isTime(v.endTime) ? v.endTime : null
@@ -88,6 +92,7 @@ export function cleanItem(v: any): Item {
     repeat: pattern?.repeat ?? 'none',
     leads: cleanLeads(v.leads, date), follows: cleanFollows(v.follows), awaiting: !event && (v.awaiting === 'event' || v.awaiting === 'todo') ? v.awaiting : null,
     deadline, startDate: shifted === date ? null : shifted, status: event ? 'open' : STATUSES.find(s => s.id === v.status)?.id ?? 'open',
+    type, partyOf: event && !type && isId(v.partyOf) ? v.partyOf : null,
     skips: Array.isArray(v.skips) ? v.skips.filter(isDate).slice(-500) : [],
   }
 }

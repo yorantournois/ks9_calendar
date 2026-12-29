@@ -3,6 +3,8 @@
 ## To build
 
 
+- [ ] Holidays as an itinerary: travel, locations and files per day (Yoran, 29 Dec 2026: work this out when there is a real holiday)
+
 ## Suggested, not decided
 
 - [ ] "Paste a list" box: every line becomes a to-do

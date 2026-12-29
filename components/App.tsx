@@ -185,6 +185,12 @@ function Who({ data, id }: { data: Data; id: string | null }) {
   const p = find(data.people, id)
   return p ? <span className={`who c-${p.color}`}>{p.name}</span> : null
 }
+/** Opens the location. With an address or name it shows the start of that; a bare link is only the pin, at the end of the line. */
+function PlaceLink({ label, url }: { label: string; url: string }) {
+  return <a className="where" data-bare={!label} href={url} target="_blank" rel="noreferrer" aria-label={label ? undefined : 'Open location'}>
+    <svg viewBox="0 0 24 24" aria-hidden><path d="M12 21s6.5-6.2 6.5-11a6.5 6.5 0 0 0-13 0c0 4.800 6.500 11 6.500 11z" /><circle cx="12" cy="10" r="2.300" /></svg>{label && <span>{label}</span>}
+  </a>
+}
 function Check({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) {
   return <label className="check"><input type="checkbox" checked={on} onChange={e => onChange(e.target.checked)} aria-label={label} /><span aria-hidden /></label>
 }
@@ -210,8 +216,9 @@ function Row({ e, data, done, now, tick, open, openList, showDay, nested }: Ctx 
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
         {!lead && !e.done && item.kind === 'todo' && item.status !== 'open' && <span className="status"><StatusIcon status={item.status} />{STATUSES.find(s => s.id === item.status)?.name}</span>}
       </button>
-      {where && <a className="where" href={where.url} target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden><path d="M12 21s6.5-6.2 6.5-11a6.5 6.5 0 0 0-13 0c0 4.800 6.500 11 6.500 11z" /><circle cx="12" cy="10" r="2.300" /></svg><span>{where.label}</span></a>}
+      {where?.label && <PlaceLink {...where} />}
       {(!item.endDate || e.lead || e.day === (e.start < now ? now : e.start)) && <ListLabels data={data} done={done} now={now} openList={openList} item={item} leadId={lead?.id ?? null} start={e.start} />}</div>
+      {where && !where.label && <PlaceLink {...where} />}
       <Who data={data} id={personOf(e)} />
       {e.time && !nested && <span className="time">{e.time}{!lead && item.endTime && <small>{item.endTime}</small>}</span>}
     </li>

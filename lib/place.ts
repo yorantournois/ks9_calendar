@@ -1,6 +1,7 @@
 /**
  * Turns what someone typed or pasted as a location into something to show and a link to open. A name or address opens
  * as a Google Maps search, which needs no account or key. Text shared from Google Maps holds a name and a link: both are used.
+ * The label is empty for a bare Google Maps link, which does not say where it leads.
  */
 export function place(text: string): { label: string; url: string } | null {
   const t = text.trim()
@@ -13,5 +14,5 @@ export function place(text: string): { label: string; url: string } | null {
   const named = url.pathname.match(/\/maps\/place\/([^/@]+)/)?.[1]
   let name = ''
   try { name = named ? decodeURIComponent(named).replace(/\+/g, ' ') : '' } catch {}
-  return { label: t.replace(link!, '').replace(/\s+/g, ' ').trim() || name || (maps ? 'Google Maps' : url.hostname.replace(/^www\./, '')), url: url.href }
+  return { label: t.replace(link!, '').replace(/\s+/g, ' ').trim() || name || (maps ? '' : url.hostname.replace(/^www\./, '')), url: url.href }
 }

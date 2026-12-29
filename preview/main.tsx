@@ -21,7 +21,7 @@ function sampleLists(link = true): List[] {
   const of = (name: string, texts: string[], to: Partial<List> = {}): List => ({ id: id(n++), name, kind: 'list', itemId: null, leadId: null, closedKey: null, entries: texts.map(text => ({ id: id(n++), text, checked: false, late: false })), ...to })
   return [of('Groceries', ['Eggs', 'Milk', 'Coffee', 'Dishwasher tablets', 'Bananas', 'Rice', 'Butter', 'Apples', 'Olive oil'], link ? { itemId: GROCERIES, leadId: 'a' } : {}), of('Questions for the landlord', ['When is the boiler check?', 'Can we paint the hallway?'])]
 }
-const sampleWords = [{ id: id(960), name: 'Errands', color: 'purple', words: 'kopen, buy' }, { id: id(961), name: 'Returns', color: 'pink', words: 'retour, return' }, { id: id(962), name: 'Cooking', color: 'sand', words: 'prep, koken, cook' }]
+const sampleWords = [{ id: id(960), name: 'Errands', color: 'purple' }, { id: id(961), name: 'Returns', color: 'pink' }, { id: id(962), name: 'Cooking', color: 'sand' }]
 const samplePlaces = () => [{ id: id(950), name: 'Garden centre', place: 'Hoofdweg 12, Utrecht' }, { id: id(951), name: 'IKEA Utrecht', place: '' }, { id: id(952), name: 'Vet', place: 'Kerkstraat 3, Utrecht' }]
 const samplePickups = () => ([[3, 'Rest+pmd'], [10, 'GFE+T'], [17, 'Rest+pmd'], [21, 'Papier en karton'], [31, 'Rest+pmd']] as const).map(([n, what], i) => pickupItem({ key: '', date: addDays(today(), n), what }, id(970 + i)))
 function sample(): Data {
@@ -32,7 +32,7 @@ function sample(): Data {
   const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', place: '', extras: [], categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
   return {
     places: samplePlaces(),
-    categories: [{ id: house, name: 'House', color: 'blue', words: 'fix, paint' }, { id: id(3), name: 'Garden', color: 'green', words: 'prune' }, ...sampleWords],
+    categories: [{ id: house, name: 'House', color: 'blue' }, { id: id(3), name: 'Garden', color: 'green' }, ...sampleWords],
     people: PEOPLE,
     done: [],
     lists: sampleLists(),
@@ -75,7 +75,7 @@ try {
     if (!data.items.some(i => i.id === id(980))) {
       const fresh = sample()
       data.items = [...data.items, ...fresh.items.filter(i => i.id === id(980) || i.bundleId === id(980)).map((i, n) => (i.id === id(980) ? i : { ...i, id: id(981 + n) }))]
-      data.categories = [...data.categories.map(c => ({ ...c, words: c.words ?? fresh.categories.find(x => x.id === c.id)?.words })), ...sampleWords]
+      data.categories = [...data.categories.map(c => ({ ...c, words: c.words })), ...sampleWords]
     }
   }
 } catch {}

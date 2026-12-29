@@ -193,3 +193,4 @@ button.where { text-align: left } .filekind { color: var(--soft); font-size: .93
 .row[data-deep=true] { margin-left: 64px; min-height: 40px } .row[data-deep=true] .check { height: 40px } .row[data-deep=true] .check span { width: 17px; height: 17px } .row[data-deep=true] .title { font-size: .875rem; color: var(--soft) } .row[data-deep=true] .sub { font-size: .8125rem }
 .month.tight { gap: 0 14px } .month.tight .filterbtn { margin-left: 0; gap: 5px } .month.tight h1 { margin-right: auto }
 @media (max-width: 440px) { .month.tight .filterbtn > svg { display: none } }
+.knows { margin: 6px 0 0 52px; font-size: .875rem; color: var(--soft) }

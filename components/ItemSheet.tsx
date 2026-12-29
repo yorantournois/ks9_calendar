@@ -193,7 +193,7 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
             <button type="button" className="link" disabled={busy} onClick={() => newCat.trim() ? addCategory() : setNewCat(null)}>{newCat.trim() ? 'Create' : 'Cancel'}</button>
           </div>}
         </Pick>}
-        {guessed && <p className="explain">Picked because of the word “{guessed.word}”.</p>}
+        {guessed && <p className="explain">Picked because of {guessed.words.map(w => `“${w}”`).join(' and ')}.</p>}
         {learn.length > 0 && <div className="learn"><p className="explain">Always pick {data.categories.find(c => c.id === it.categoryId)?.name} for:</p>
           <div className="chips">{learn.map(w => <button type="button" key={w} className="chip new" onClick={async () => { for (const tag of teach(w, it.categoryId!, data.categories)) { const e = await send({ action: 'saveCategory', tag, isNew: false }); if (e) return setError(e) } }}>{w}</button>)}</div></div>}
         <Pick label="For" tags={data.people} value={it.personId} none="Unassigned" onPick={personId => set({ personId })} />

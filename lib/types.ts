@@ -3,8 +3,9 @@ export type Repeat = string
 /**
  * A "prior": a linked to-do that must happen some time before its parent, such as "Charge the car" 24 hours ahead.
  * 'none' has no date and only comes first. Counted in hours it has a clock time; counted in days it is for the whole day. No personId means: same as the parent.
+ * place is only there when it has a location of its own.
  */
-export type Lead = { id: string; text: string; amount: number; unit: 'hours' | 'days' | 'none'; personId: string | null }
+export type Lead = { id: string; text: string; amount: number; unit: 'hours' | 'days' | 'none'; personId: string | null; place?: string }
 export type Kind = 'event' | 'todo'
 /** Something to have at hand, under "Details": a text such as a booking number, or a file. The id of a file is also its name in storage. */
 export type Extra = { id: string; label: string; text: string; file: { type: string; size: number } | null }

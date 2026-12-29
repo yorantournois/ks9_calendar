@@ -174,7 +174,7 @@ export const POST = (req: Request) => guarded(async () => {
         const { rows } = await c.query<Item>(`${ITEMS} where id = $1 for update`, [b.parentId])
         if (!rows[0]) return false
         const r = unnest(rows[0], b.leadId, rows[0].date ? b.start : '', crypto.randomUUID()), t = cleanItem(r.todo)
-        await c.query('insert into items (id, kind, title, category_id, person_id, date, time) values ($1, $2, $3, $4, $5, $6, $7)', [t.id, t.kind, t.title, t.categoryId, t.personId, t.date, t.time])
+        await c.query('insert into items (id, kind, title, category_id, person_id, date, time, place) values ($1, $2, $3, $4, $5, $6, $7, $8)', [t.id, t.kind, t.title, t.categoryId, t.personId, t.date, t.time, t.place])
         await c.query('update items set leads = $2 where id = $1', [b.parentId, JSON.stringify(r.parent.leads)])
         await c.query('update lists set item_id = $3, lead_id = null, closed_key = null, closed_at = null where item_id = $1 and lead_id = $2', [b.parentId, b.leadId, t.id])
         return true

@@ -35,7 +35,7 @@ function sample(): Data {
     lists: sampleLists(),
     items: [
       it({ kind: 'event', title: 'Dentist', place: 'Dam 1, Amsterdam', date: D(0), time: '16:30', endTime: '17:00', personId: su }),
-      it({ kind: 'event', title: "Mum's birthday", date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null }] }),
+      it({ kind: 'event', title: "Mum's birthday", date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null, place: 'Bookshop, Oudegracht 20, Utrecht' }] }),
       it({ title: 'Groceries delivered', date: saturday, time: '11:00', repeat: 'weekly', categoryId: house, leads: [{ id: 'a', text: 'Fill the order up to the minimum', amount: 48, unit: 'hours', personId: su }] }),
       it({ title: 'Put the bins out', date: D(1), repeat: 'weekly', personId: yoran, categoryId: house }),
       it({ title: 'Pay the plumber', date: D(-2), categoryId: house }),

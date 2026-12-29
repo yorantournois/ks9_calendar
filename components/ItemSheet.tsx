@@ -4,7 +4,7 @@ import { addDays, fmt, today, weekday } from '../lib/dates.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
-import { STATUSES, type Data, type Follow, type Item, type Lead, type Repeat, type Tag } from '../lib/types.ts'
+import { STATUSES, type Data, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import { DetailsField } from './Details.tsx'
@@ -166,7 +166,7 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
         <fieldset><legend>Priors</legend>
           {!it.leads.length && <p className="explain">Something that has to happen first, with or without a date.</p>}
           {it.leads.map((l, n) => <div className="prior" key={l.id} role="group" aria-label={`Prior ${n + 1}`}>
-            <PriorFields lead={l} date={it.date} time={it.time} people={data.people} focus={!l.text && !draft.item.leads.some(x => x.id === l.id)} set={p => setLead(l.id, p)}>
+            <PriorFields lead={l} date={it.date} time={it.time} people={data.people} places={data.places} send={send} focus={!l.text && !draft.item.leads.some(x => x.id === l.id)} set={p => setLead(l.id, p)}>
               <button type="button" className="link red" onClick={() => set({ leads: it.leads.filter(x => x.id !== l.id) })}>Remove</button>
             </PriorFields>
           </div>)}
@@ -220,7 +220,7 @@ function nestHint(todo: Item, parent: Item, start: string, done: Set<string>) {
     const { parent: p, ids } = nest({ ...todo, title: todo.title || 'This' }, parent, start, done, newId)
     const lead = p.leads.find(l => l.id === ids[''])!, at = leadMoment(start, parent.time, lead)
     const when = at.day ? `${lead.amount} ${lead.unit === 'days' ? (lead.amount === 1 ? 'day' : 'days') : lead.amount === 1 ? 'hour' : 'hours'} before, on ${fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })}${at.time ? ` at ${at.time}` : ''}` : 'any time before'
-    return [`It moves under ${parent.title}: ${when}.`, Object.keys(ids).length > 1 && 'Its own priors move along.', (todo.notes || todo.place) && 'Its notes and location move to the notes there.', todo.extras.length > 0 && 'Its details move along.', parent.repeat !== 'none' && `${parent.title} repeats, so this comes back every time.`].filter(Boolean).join(' ')
+    return [`It moves under ${parent.title}: ${when}.`, Object.keys(ids).length > 1 && 'Its own priors move along.', todo.notes && 'Its notes move to the notes there.', todo.extras.length > 0 && 'Its details move along.', parent.repeat !== 'none' && `${parent.title} repeats, so this comes back every time.`].filter(Boolean).join(' ')
   } catch (e) { return (e as Error).message }
 }
 /** "Every 6 weeks", with a choice of weekdays when it counts in weeks. */
@@ -247,8 +247,9 @@ function CustomRepeat({ date, repeat, set }: { date: string; repeat: string; set
     </div>
   )
 }
-export function PriorFields({ lead: l, date, time, people, focus, set, children }: { lead: Lead; date: string | null; time: string | null; people: Tag[]; focus?: boolean; set: (p: Partial<Lead>) => void; children?: React.ReactNode }) {
+export function PriorFields({ lead: l, date, time, people, places, send, focus, set, children }: { places: Spot[]; send: Send; lead: Lead; date: string | null; time: string | null; people: Tag[]; focus?: boolean; set: (p: Partial<Lead>) => void; children?: React.ReactNode }) {
   const at = date && l.amount > 0 ? leadMoment(date, time, l) : null
+  const [located, setLocated] = useState(!!l.place)
   return <>
     <input autoFocus={focus} value={l.text} maxLength={200} placeholder="What has to happen first?" aria-label="What has to happen first?" onChange={e => set({ text: e.target.value })} />
     {date ? <div className="when" data-loose={l.unit === 'none'}>
@@ -263,8 +264,11 @@ export function PriorFields({ lead: l, date, time, people, focus, set, children 
     <div className="chips">
       <Chip on={!l.personId} onClick={() => set({ personId: null })}>Same person</Chip>
       {people.map(p => <Chip key={p.id} on={l.personId === p.id} onClick={() => set({ personId: p.id })}><i className={`c-${p.color}`} aria-hidden />{p.name}</Chip>)}
-      {children}
+      {!located && <button type="button" className="chip new" onClick={() => setLocated(true)}>+ Location</button>}
+      {!located && children}
     </div>
+    {located && <PlaceField value={l.place ?? ''} set={place => set({ place })} places={places} send={send} />}
+    {located && children && <div className="chips">{children}</div>}
   </>
 }
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {

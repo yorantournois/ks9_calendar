@@ -42,5 +42,8 @@ test('a prior becomes its own to-do on the day it was due', () => {
   assert.throws(() => unnest(p, 'q', '', 'z'), /already gone/)
 })
 test('a location is not lost when a to-do moves', () => {
-  assert.equal(go(item('t', { place: 'Dam 1' }), item('p')).parent.notes, 't: Dam 1')
+  const moved = go(item('t', { place: 'Dam 1' }), item('p')).parent
+  assert.equal(moved.notes, '')
+  assert.equal(moved.leads[0].place, 'Dam 1')
+  assert.equal(unnest(moved, moved.leads[0].id, '', 'x').todo.place, 'Dam 1')
 })

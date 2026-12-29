@@ -27,7 +27,7 @@ export default function PriorSheet({ draft, lists, data, send, close, openParent
           <i aria-hidden /><span>Before <b>{parent.title}</b><small>{draft.start && fmt(draft.start, { weekday: 'short', day: 'numeric', month: 'short' })}{parent.time && ` ${parent.time}`}</small></span><em>Edit</em>
         </button>
         <LinkedLists {...lists} item={parent} leadId={lead.id} start={draft.start ?? ''} />
-        <div className="prior plain"><PriorFields lead={lead} date={draft.start ?? parent.date} time={parent.time} people={data.people} set={p => { setLead(l => ({ ...l, ...p })); setError('') }} /></div>
+        <div className="prior plain"><PriorFields lead={lead} date={draft.start ?? parent.date} time={parent.time} people={data.people} places={data.places} send={send} set={p => { setLead(l => ({ ...l, ...p })); setError('') }} /></div>
         {parent.repeat !== 'none' && <p className="explain">{parent.title} repeats, so this counts every time.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>Save</button>

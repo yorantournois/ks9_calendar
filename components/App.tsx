@@ -200,7 +200,7 @@ function Check({ on, label, onChange }: { on: boolean; label: string; onChange: 
 }
 
 function Row({ e, data, done, now, tick, open, openList, show, showDay, nested }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean }) {
-  const { item, lead } = e, where = lead || e.done ? null : place(item.place)
+  const { item, lead } = e, where = e.done ? null : place((lead ? lead.place : item.place) ?? '')
   const title = lead ? lead.text || `Get ready for ${item.title}` : item.title
   const bits: string[] = []
   const day = showDay && e.day ? relative(e.day, now) + (nested && e.time ? ` ${e.time}` : '') : ''

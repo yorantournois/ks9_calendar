@@ -37,5 +37,6 @@ The number at the bottom of Home is in `lib/version.ts`. It comes from the list 
 
 - `main` is what is live. Every push to it updates the app.
 - `v0` (28 December 2026), `v1` (29 December 2026: deadlines, statuses, board, posteriors) and `v2` (29 December 2026: locations, favourite places, details with files, repeat symbol, pick-up days) are saved copies that do not change.
+- `v3` is being worked on: trips. It is not live; `main` is still V2 and gets merged into it.
 
 To go back, deploy one of those branches to production. Newer versions only add to the database, so an older one keeps working on it and nothing gets lost when moving forward again.

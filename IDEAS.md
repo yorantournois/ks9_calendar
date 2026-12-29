@@ -3,7 +3,12 @@
 ## To build
 
 
-- [ ] Trips, now still called Holiday in the app (Yoran, 29 Dec 2026, not yet): an itinerary with travel, locations and files per day; repeating to-dos pause while a holiday is going on, except the ones marked to keep going, like allergy medicine; any other task or event can be put on hold, skipped or removed. Skipped may become a status of to-dos. A holiday holds travel, stays and activities, each with documents, in a separate Trip tab (after Add, in a bottom bar that scrolls) with today, the next travel with its QR codes, and a timeline. A trip is for Su, Yoran or both, with a filter. Times need time zones (the app now assumes Europe/Amsterdam). Collected in the doc "Trips in KS9 Home"; read that first
+- [ ] V3: trips, on branch `v3`, not on `main` (Yoran, 29 Dec 2026). `main` stays V2 for small changes; merge `main` into `v3` after each one. Built on the branch: the Trip tab, plans with tickets, Other, priors with a deadline. Still to do before it ships as 3.0:
+  - tickets and documents open without internet
+  - test saving plans with a real database, on a separate copy
+  - keep files longer after a trip (now a few days)
+  - repeating to-dos pause during a trip, except the ones marked to keep going, like allergy medicine; put on hold, skip or remove the rest; Skipped as a status
+  - open questions are in the doc "Trips in KS9 Home"
 
 ## Suggested, not decided
 

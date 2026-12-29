@@ -2,6 +2,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, addMonths, fmt, localDay, monthStart, relative, today, weekStart } from '../lib/dates.ts'
 import { tickLists } from '../lib/lists.ts'
+import { place } from '../lib/place.ts'
 import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { doneSet, entriesBetween, leadMoment, line, overdue, priors, runUp, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
 import { STATUSES, type Data, type Follow, type Item, type Status, type Tag } from '../lib/types.ts'
@@ -189,7 +190,7 @@ function Check({ on, label, onChange }: { on: boolean; label: string; onChange: 
 }
 
 function Row({ e, data, done, now, tick, open, openList, showDay, nested }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean }) {
-  const { item, lead } = e
+  const { item, lead } = e, where = lead || e.done ? null : place(item.place)
   const title = lead ? lead.text || `Get ready for ${item.title}` : item.title
   const bits: string[] = []
   const day = showDay && e.day ? relative(e.day, now) + (nested && e.time ? ` ${e.time}` : '') : ''
@@ -209,6 +210,7 @@ function Row({ e, data, done, now, tick, open, openList, showDay, nested }: Ctx 
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
         {!lead && !e.done && item.kind === 'todo' && item.status !== 'open' && <span className="status"><StatusIcon status={item.status} />{STATUSES.find(s => s.id === item.status)?.name}</span>}
       </button>
+      {where && <a className="where" href={where.url} target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden><path d="M12 21s6.5-6.2 6.5-11a6.5 6.5 0 0 0-13 0c0 4.800 6.500 11 6.500 11z" /><circle cx="12" cy="10" r="2.300" /></svg><span>{where.label}</span></a>}
       {(!item.endDate || e.lead || e.day === (e.start < now ? now : e.start)) && <ListLabels data={data} done={done} now={now} openList={openList} item={item} leadId={lead?.id ?? null} start={e.start} />}</div>
       <Who data={data} id={personOf(e)} />
       {e.time && !nested && <span className="time">{e.time}{!lead && item.endTime && <small>{item.endTime}</small>}</span>}

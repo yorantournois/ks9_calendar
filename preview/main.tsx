@@ -24,14 +24,14 @@ function sample(): Data {
   const house = id(1), [su, yoran] = PEOPLE.map(p => p.id)
   let n = 100
   const thisWeek = addDays(weekStart(today()), 5), saturday = thisWeek > D(2) ? thisWeek : addDays(thisWeek, 7)
-  const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
+  const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', place: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
   return {
     categories: [{ id: house, name: 'House', color: 'blue' }, { id: id(3), name: 'Garden', color: 'green' }],
     people: PEOPLE,
     done: [],
     lists: sampleLists(),
     items: [
-      it({ kind: 'event', title: 'Dentist', date: D(0), time: '16:30', endTime: '17:00', personId: su }),
+      it({ kind: 'event', title: 'Dentist', place: 'Dam 1, Amsterdam', date: D(0), time: '16:30', endTime: '17:00', personId: su }),
       it({ kind: 'event', title: "Mum's birthday", date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null }] }),
       it({ title: 'Groceries delivered', date: saturday, time: '11:00', repeat: 'weekly', categoryId: house, leads: [{ id: 'a', text: 'Fill the order up to the minimum', amount: 48, unit: 'hours', personId: su }] }),
       it({ title: 'Put the bins out', date: D(1), repeat: 'weekly', personId: yoran, categoryId: house }),
@@ -54,7 +54,7 @@ function sample(): Data {
 function upgrade(d: Data): Data {
   const categories = d.categories.filter(c => c.id !== id(2)).map(c => (COLORS.includes(c.color) ? c : { ...c, color: 'purple' }))
   const lists = d.lists ?? sampleLists(d.items.some(i => i.id === GROCERIES && i.leads.some(l => l.id === 'a')))
-  return { ...d, lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, follows: i.follows ?? [], awaiting: i.awaiting ?? null, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open' })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
+  return { ...d, lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, place: i.place ?? '', follows: i.follows ?? [], awaiting: i.awaiting ?? null, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open' })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
 }
 let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { nest, unnest } from '../lib/nest.ts'
 import type { Item, Lead } from '../lib/types.ts'
 
-const item = (id: string, p: Partial<Item> = {}): Item => ({ id, kind: 'todo', title: id, notes: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
+const item = (id: string, p: Partial<Item> = {}): Item => ({ id, kind: 'todo', title: id, notes: '', place: '', categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
 const lead = (id: string, p: Partial<Lead> = {}): Lead => ({ id, text: id, amount: 0, unit: 'none', personId: null, ...p })
 const go = (t: Item, p: Item, done: string[] = [], start = p.date ?? '') => { let n = 0; return nest(t, p, start, new Set(done), () => 'n' + n++) }
 const how = (t: Partial<Item>, p: Partial<Item>) => { const l = go(item('t', t), item('p', p)).parent.leads[0]; return `${l.amount} ${l.unit}` }
@@ -40,4 +40,7 @@ test('a prior becomes its own to-do on the day it was due', () => {
   const b = unnest(p, 'b', '2027-01-09', 'y').todo
   assert.deepEqual([b.title, b.date, b.time, b.personId], ['Get ready for p', null, null, 'yoran'])
   assert.throws(() => unnest(p, 'q', '', 'z'), /already gone/)
+})
+test('a location is not lost when a to-do moves', () => {
+  assert.equal(go(item('t', { place: 'Dam 1' }), item('p')).parent.notes, 't: Dam 1')
 })

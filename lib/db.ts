@@ -63,6 +63,9 @@ async function setup(pool: pg.Pool) {
     const v7 = await c.query(`insert into meta values ('posteriors') on conflict do nothing`)
     if (v7.rowCount) await c.query(`alter table items add column if not exists follows jsonb not null default '[]',
       add column if not exists awaiting text, add column if not exists born text`)
+    // Once: locations.
+    const v8 = await c.query(`insert into meta values ('places') on conflict do nothing`)
+    if (v8.rowCount) await c.query(`alter table items add column if not exists place text not null default ''`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }

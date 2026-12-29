@@ -36,7 +36,7 @@ export function nest(todo: Item, parent: Item, start: string, done: Set<string>,
   }
   const leads = [...parent.leads, ...moved]
   if (leads.length > MAX_LEADS) throw new Invalid(`${parent.title} would get more than ${MAX_LEADS} priors.`)
-  const notes = [parent.notes, todo.notes && `${todo.title}: ${todo.notes}`].filter(Boolean).join('\n')
+  const notes = [parent.notes, (todo.notes || todo.place) && `${todo.title}: ${[todo.place, todo.notes].filter(Boolean).join('\n')}`].filter(Boolean).join('\n')
   if (notes.length > 4000) throw new Invalid('The notes of the two together are too long.')
   return { parent: { ...parent, leads, notes }, ids }
 }
@@ -49,7 +49,7 @@ export function unnest(parent: Item, leadId: string, start: string, id: string):
   return {
     parent: { ...parent, leads: parent.leads.filter(l => l.id !== leadId) },
     todo: {
-      id, kind: 'todo', title: lead.text || `Get ready for ${parent.title}`.slice(0, 200), notes: '', categoryId: parent.categoryId, personId: lead.personId ?? parent.personId,
+      id, kind: 'todo', title: lead.text || `Get ready for ${parent.title}`.slice(0, 200), notes: '', place: '', categoryId: parent.categoryId, personId: lead.personId ?? parent.personId,
       date: day || null, endDate: null, time, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open',
     },
   }
@@ -62,6 +62,6 @@ export function nestAfter(item: Item, parent: Item, since: string, done: Set<str
   if (done.has(`${item.id}#${item.date ?? ''}`)) throw new Invalid('This to-do is already done.')
   if (parent.follows.length >= MAX_LEADS) throw new Invalid(`${parent.title} would get more than ${MAX_LEADS} posteriors.`)
   const leads = item.leads.filter(l => !done.has(`${item.id}#${item.date ?? ''}|${l.id}`))
-  const follow: Follow = { id, kind: picked(item).kind, text: picked(item).title, personId: item.personId, when: 'ask', amount: 0, since, rest: { notes: item.notes, categoryId: item.categoryId, leads, follows: item.follows } }
+  const follow: Follow = { id, kind: picked(item).kind, text: picked(item).title, personId: item.personId, when: 'ask', amount: 0, since, rest: { notes: item.notes, place: item.place, categoryId: item.categoryId, leads, follows: item.follows } }
   return { parent: { ...parent, follows: [...parent.follows, follow] }, follow }
 }

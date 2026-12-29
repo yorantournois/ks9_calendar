@@ -8,7 +8,7 @@ import { STATUSES, type Follow, type Item } from '../../../lib/types.ts'
 import { KEEP_DAYS } from '../../../lib/wipe.ts'
 import { cleanEntry, cleanFollows, cleanItem, cleanList, cleanTag, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
 
-const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting from items`
+const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place from items`
 const no = (error: string, status: number) => Response.json({ error }, { status })
 
 /** Closed lists last until the end of the day at home; see List in lib/types.ts for what happens then. */
@@ -32,9 +32,9 @@ async function wipe() {
 /** Turns a posterior into an item of its own and hands it the lists that were waiting with it. A repeating parent keeps those, and gives a copy. */
 async function start(c: pg.PoolClient, parent: Item, f: Follow, at: Moment, id: string, born: string | null) {
   const i = spawn(parent, f, at, id)
-  const made = await c.query(`insert into items (id, kind, title, notes, category_id, person_id, date, time, leads, follows, awaiting, born)
-    values ($1,$2,$3,$4,(select id from categories where id = $5),$6,$7,$8,$9,$10,$11,$12) on conflict (id) do nothing`,
-    [i.id, i.kind, i.title, i.notes, i.categoryId, i.personId, i.date, i.time, JSON.stringify(i.leads), JSON.stringify(i.follows), i.awaiting, born])
+  const made = await c.query(`insert into items (id, kind, title, notes, category_id, person_id, date, time, leads, follows, awaiting, born, place)
+    values ($1,$2,$3,$4,(select id from categories where id = $5),$6,$7,$8,$9,$10,$11,$12,$13) on conflict (id) do nothing`,
+    [i.id, i.kind, i.title, i.notes, i.categoryId, i.personId, i.date, i.time, JSON.stringify(i.leads), JSON.stringify(i.follows), i.awaiting, born, i.place])
   if (!made.rowCount) return
   if (parent.repeat === 'none' || !born) return void await c.query('update lists set item_id = $3, lead_id = null where item_id = $1 and lead_id = $2', [parent.id, f.id, i.id])
   const { rows } = await c.query('select id, name, kind from lists where item_id = $1 and lead_id = $2', [parent.id, f.id])
@@ -95,12 +95,12 @@ export const POST = (req: Request) => guarded(async () => {
   switch (b?.action) {
     case 'save': {
       const i = cleanItem(b.item)
-      const vals = [i.id, i.kind, i.title, i.notes, i.categoryId, i.personId, i.date, i.endDate, i.time, i.endTime, i.repeat, JSON.stringify(i.leads), JSON.stringify(i.skips), i.deadline, i.startDate, i.status, b.item.follows === undefined ? null : JSON.stringify(i.follows), i.awaiting]
-      if (b.isNew) await q(`insert into items (id, kind, title, notes, category_id, person_id, date, end_date, time, end_time, repeat, leads, skips, deadline, start_date, status, follows, awaiting)
-        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,coalesce($17::jsonb, '[]'),$18) on conflict (id) do nothing`, vals)
+      const vals = [i.id, i.kind, i.title, i.notes, i.categoryId, i.personId, i.date, i.endDate, i.time, i.endTime, i.repeat, JSON.stringify(i.leads), JSON.stringify(i.skips), i.deadline, i.startDate, i.status, b.item.follows === undefined ? null : JSON.stringify(i.follows), i.awaiting, b.item.place === undefined ? null : i.place]
+      if (b.isNew) await q(`insert into items (id, kind, title, notes, category_id, person_id, date, end_date, time, end_time, repeat, leads, skips, deadline, start_date, status, follows, awaiting, place)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,coalesce($17::jsonb, '[]'),$18,coalesce($19::text, '')) on conflict (id) do nothing`, vals)
       else {
         const old = (await q('select date, repeat from items where id = $1', [i.id])).rows[0]
-        const r = await q(`update items set kind=$2, title=$3, notes=$4, category_id=$5, person_id=$6, date=$7, end_date=$8, time=$9, end_time=$10, repeat=$11, leads=$12, skips=$13, deadline=$14, start_date=$15, status=$16, follows=coalesce($17::jsonb, follows), awaiting=$18, born=null where id=$1`, vals)
+        const r = await q(`update items set kind=$2, title=$3, notes=$4, category_id=$5, person_id=$6, date=$7, end_date=$8, time=$9, end_time=$10, repeat=$11, leads=$12, skips=$13, deadline=$14, start_date=$15, status=$16, follows=coalesce($17::jsonb, follows), awaiting=$18, place=coalesce($19::text, place), born=null where id=$1`, vals)
         if (!r.rowCount) return no('Someone just removed that. The list is now up to date.', 409)
         // A list whose prior was removed stays, without a link.
         await q('update lists set item_id = null, lead_id = null, closed_key = null, closed_at = null where item_id = $1 and lead_id is not null and lead_id <> all($2::text[])', [i.id, [...i.leads, ...i.follows].map(l => l.id)])

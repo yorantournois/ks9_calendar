@@ -14,7 +14,7 @@ export const newFollow = (id: string, since: string): Follow => ({ id: id.slice(
 type Above = { kind: Kind; title: string }
 export const followName = (f: Follow, parent: Above) => f.text || `After ${parent.title}`
 export const next = (f: Follow) => f.rest?.follows ?? []
-const withNext = (f: Follow, follows: Follow[]): Follow => ({ ...f, rest: { notes: '', categoryId: null, leads: [], ...f.rest, follows } })
+const withNext = (f: Follow, follows: Follow[]): Follow => ({ ...f, rest: { notes: '', place: '', categoryId: null, leads: [], ...f.rest, follows } })
 export function followWhen(f: Follow, parent: Above) {
   if (f.when === 'ask') return parent.kind === 'event' ? 'Asks for a date when it is over' : 'Asks for a date when done'
   if (f.when === 'none') return 'Any time after'

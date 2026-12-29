@@ -7,7 +7,7 @@ import { line, priors } from '../lib/occurrences.ts'
 import type { Follow, Item, List } from '../lib/types.ts'
 import { cleanFollows, cleanItem } from '../lib/validate.ts'
 
-const item = (p: Partial<Item> = {}): Item => ({ id: 'a', kind: 'todo', title: 'Plan', notes: '', categoryId: 'house', personId: 'su', date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
+const item = (p: Partial<Item> = {}): Item => ({ id: 'a', kind: 'todo', title: 'Plan', notes: '', place: '', categoryId: 'house', personId: 'su', date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
 const f = (p: Partial<Follow> = {}): Follow => ({ id: 'f', kind: 'event', text: 'Dentist', personId: null, when: 'ask', amount: 0, since: '2026-12-01', ...p })
 const at = { day: '2026-12-29', time: '22:30' }, none = new Set<string>()
 
@@ -57,7 +57,7 @@ test('input is checked, and events with a posterior show in the to-do list', () 
   assert.equal(line(item({ kind: 'event', date: '2027-03-01', follows: [f()] }), none, '2026-12-29')?.start, '2027-03-01')
 })
 test('a chain hands over one step at a time', () => {
-  const step = (id: string, kind: 'todo' | 'event', next: Follow[] = []): Follow => f({ id, kind, text: id, when: kind === 'event' ? 'ask' : 'none', rest: { notes: '', categoryId: null, leads: [], follows: next } })
+  const step = (id: string, kind: 'todo' | 'event', next: Follow[] = []): Follow => f({ id, kind, text: id, when: kind === 'event' ? 'ask' : 'none', rest: { notes: '', place: '', categoryId: null, leads: [], follows: next } })
   const chain = cleanFollows([step('quote', 'todo', [step('visit', 'event', [step('pay', 'todo'), step('review', 'todo')])])])
   const one = spawn(item({ follows: chain }), chain[0], at, 'x')
   assert.deepEqual([one.title, one.personId, one.categoryId, one.follows.map(x => x.id)], ['quote', 'su', 'house', ['visit']])

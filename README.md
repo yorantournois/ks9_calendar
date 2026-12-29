@@ -27,4 +27,7 @@ Copy `.env.example` to `.env.local`, fill it in, then run `npm install` and `npm
 
 ## Versions
 
-The `v0` branch is the version of 28 December 2026. To go back to it, deploy that branch to production. The database of v1 only has extra columns, so v0 keeps working on it and nothing gets lost when returning to v1.
+- `main` is what is live. Every push to it updates the app.
+- `v0` (28 December 2026) and `v1` (29 December 2026: deadlines, statuses, board, posteriors) are saved copies that do not change.
+
+To go back, deploy one of those branches to production. Newer versions only add to the database, so an older one keeps working on it and nothing gets lost when moving forward again.

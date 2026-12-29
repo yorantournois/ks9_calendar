@@ -40,7 +40,7 @@ export function cleanFollows(v: any, depth = 0): Follow[] {
     follows.set(f.id, {
       id: f.id, kind, text: text(f.text, 200), personId: isId(f.personId) ? f.personId : null, when, amount: counted ? f.amount : 0, since: f.since,
       // What it brought along still counts from the date it is going to get, so that is not checked here.
-      ...(f.rest && { rest: { notes: text(f.rest.notes, 4000), categoryId: isId(f.rest.categoryId) ? f.rest.categoryId : null, leads: cleanLeads(f.rest.leads, 'later'), follows: cleanFollows(f.rest.follows, depth + 1) } }),
+      ...(f.rest && { rest: { notes: text(f.rest.notes, 4000), place: text(f.rest.place, 1000), categoryId: isId(f.rest.categoryId) ? f.rest.categoryId : null, leads: cleanLeads(f.rest.leads, 'later'), follows: cleanFollows(f.rest.follows, depth + 1) } }),
     })
   }
   return [...follows.values()]
@@ -67,7 +67,7 @@ export function cleanItem(v: any): Item {
   if (shifted && shifted > date!) throw new Invalid('The start must be before the deadline.')
   if (!event && v.deadline === true && !date) throw new Invalid('Pick a deadline first.')
   return {
-    id: v.id, kind, title, notes: text(v.notes, 4000),
+    id: v.id, kind, title, notes: text(v.notes, 4000), place: text(v.place, 1000),
     categoryId: !event && isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,
     date, endDate, time, endTime,
     repeat: pattern?.repeat ?? 'none',

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { addDays, fmt, today, weekday } from '../lib/dates.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
+import { place } from '../lib/place.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
 import { STATUSES, type Data, type Follow, type Item, type Lead, type Repeat, type Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
@@ -24,7 +25,7 @@ export function newId() {
   return [...b].map(x => x.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
 }
 export const blank = (kind: Item['kind'], date: string | null): Item => ({
-  id: newId(), kind, title: '', notes: '', categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open',
+  id: newId(), kind, title: '', notes: '', place: '', categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open',
 })
 /** Priors that events often need, one tap away. */
 const SUGGESTED: Pick<Lead, 'text' | 'amount' | 'unit'>[] = [{ text: 'Plan dogsitter', amount: 14, unit: 'days' }]
@@ -191,6 +192,8 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
             hint={`It waits under ${target.i.title}${it.date ? ' and loses its date' : ''}. When that is ${target.i.kind === 'event' ? 'over' : 'done'}, you pick the date.${target.i.repeat !== 'none' ? ' That repeats, so this comes after it every time.' : ''}`} />}
         </fieldset>
         {draft.isNew ? <NewLists data={data} links={links} setLinks={setLinks} /> : <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
+        <div><label>Location<input value={it.place} maxLength={1000} onChange={e => set({ place: e.target.value })} placeholder="Address, name or Google Maps link" autoComplete="off" /></label>
+          {place(it.place) && <a className="link maplink" href={place(it.place)!.url} target="_blank" rel="noreferrer">Open in {/google|goo\.gl/.test(place(it.place)!.url) ? 'Google Maps' : 'browser'}</a>}</div>
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{target ? `Add as ${target.as === 'prior' ? 'prior' : 'posterior'}` : draft.isNew || draft.intro ? 'Add' : 'Save'}</button>
@@ -216,7 +219,7 @@ function nestHint(todo: Item, parent: Item, start: string, done: Set<string>) {
     const { parent: p, ids } = nest({ ...todo, title: todo.title || 'This' }, parent, start, done, newId)
     const lead = p.leads.find(l => l.id === ids[''])!, at = leadMoment(start, parent.time, lead)
     const when = at.day ? `${lead.amount} ${lead.unit === 'days' ? (lead.amount === 1 ? 'day' : 'days') : lead.amount === 1 ? 'hour' : 'hours'} before, on ${fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })}${at.time ? ` at ${at.time}` : ''}` : 'any time before'
-    return [`It moves under ${parent.title}: ${when}.`, Object.keys(ids).length > 1 && 'Its own priors move along.', todo.notes && 'Its notes move to the notes there.', parent.repeat !== 'none' && `${parent.title} repeats, so this comes back every time.`].filter(Boolean).join(' ')
+    return [`It moves under ${parent.title}: ${when}.`, Object.keys(ids).length > 1 && 'Its own priors move along.', (todo.notes || todo.place) && 'Its notes and location move to the notes there.', parent.repeat !== 'none' && `${parent.title} repeats, so this comes back every time.`].filter(Boolean).join(' ')
   } catch (e) { return (e as Error).message }
 }
 /** "Every 6 weeks", with a choice of weekdays when it counts in weeks. */

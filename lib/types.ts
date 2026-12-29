@@ -13,7 +13,7 @@ export type Kind = 'event' | 'todo'
  */
 export type Follow = {
   id: string; kind: Kind; text: string; personId: string | null; when: 'ask' | 'hours' | 'days' | 'none'; amount: number; since: string
-  rest?: { notes: string; categoryId: string | null; leads: Lead[]; follows: Follow[] }
+  rest?: { notes: string; place: string; categoryId: string | null; leads: Lead[]; follows: Follow[] }
 }
 /** Where an open to-do stands. Closed is not one of these: that is simply being ticked. Events do not use it. */
 export type Status = 'open' | 'progress' | 'blocked' | 'scheduled'
@@ -25,6 +25,8 @@ export type Item = {
   kind: 'event' | 'todo'
   title: string
   notes: string
+  /** An address, a name or a link, as it was typed; see lib/place.ts. */
+  place: string
   /** Only to-dos have a category. */
   categoryId: string | null
   personId: string | null

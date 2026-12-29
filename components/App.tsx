@@ -8,19 +8,21 @@ import { doneSet, entriesBetween, leadMoment, line, overdue, priors, runUp, upco
 import { isFor, STATUSES, type Data, type Follow, type Item, type Status, type Tag } from '../lib/types.ts'
 import { picked, spawn, type Moment } from '../lib/follow.ts'
 import { partyOf } from '../lib/birthdays.ts'
+import { bundleOf, canBundle, covered, openParts, together } from '../lib/bundle.ts'
 import { guess } from '../lib/guess.ts'
 import Board from './Board.tsx'
+import { BundleSheet } from './Bundle.tsx'
 import { DetailsButton, DetailsSheet } from './Details.tsx'
 import ExternalSheet from './ExternalSheet.tsx'
 import FollowSheet, { FollowRow } from './Follow.tsx'
-import useFilters, { chosen, EVENTS, EXTERNAL, groupOf, loadHomeFilter, noFilter, passes, saveHomeFilter, Switch, type Filter } from './Filters.tsx'
+import useFilters, { chosen, EVENTS, EXTERNAL, groupOf, loadHomeFilter, noFilter, passes, passesBundle, saveHomeFilter, Switch, type Filter } from './Filters.tsx'
 import ItemSheet, { blank, newId, type Draft } from './ItemSheet.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import { Pin } from './Places.tsx'
 import PriorSheet from './PriorSheet.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Settings from './Settings.tsx'
-import StatusIcon, { Repeats, TypeIcon } from './StatusIcon.tsx'
+import StatusIcon, { BundleIcon, Repeats, TypeIcon } from './StatusIcon.tsx'
 
 export type Send = (body: Record<string, unknown>, optimistic?: (d: Data) => Data) => Promise<string | null>
 type Tab = 'home' | 'calendar' | 'todo' | 'board' | 'lists'
@@ -37,7 +39,7 @@ export default function App() {
   const [showing, setShowing] = useState<Item | null>(null)
   const [toast, setToast] = useState('')
   /** What was ticked last. It disappears at once, so a slip can be put right from the message at the bottom. */
-  const [ticked, setTicked] = useState<{ item: Item; key: string; title: string } | null>(null)
+  const [ticked, setTicked] = useState<{ all: { item: Item; key: string }[]; title: string } | null>(null)
   const [now, setNow] = useState(today)
   const [day, setDay] = useState(now)
   const [todoFilter, setTodoFilter] = useState(noFilter)
@@ -109,19 +111,25 @@ export default function App() {
     const started = made.filter(i => !i.awaiting)
     if (started.length) setToast(`Next up: ${started.map(i => i.title).join(', ')}.`)
   }
-  const tick = async (item: Item, key: string, on: boolean) => {
+  const tickOne = async (item: Item, key: string, on: boolean) => {
     const next = on && !key.includes('|') && item.kind === 'todo' ? item.follows : []
     const at = clock(), made = Object.fromEntries(next.map(f => [f.id, newId()]))
-    // With posteriors something else comes up already, and those would stay after an undo.
-    setTicked(on && !next.length ? { item, key, title: item.leads.find(l => l.id === key.split('|')[1])?.text ?? item.title } : null)
-    if (on) setToast('')
     const failed = await send({ action: 'tick', id: item.id, key, done: on, at, made }, d => ({
       ...d, done: on ? [{ itemId: item.id, key, at: new Date().toISOString() }, ...d.done] : d.done.filter(x => !(x.itemId === item.id && x.key === key)),
       lists: tickLists(d.lists, item.id, key, on, item.follows.map(f => f.id)),
       items: on && !key.includes('|') && item.repeat !== 'none' ? d.items.map(i => (i.id === item.id ? { ...i, status: 'open' } : i)) : d.items,
     }))
-    if (failed) setTicked(null)
     if (!failed && next.length) begin(item, next, at, made)
+    return failed
+  }
+  /** Ticks something, with everything that goes along in a bundle. */
+  const tick = async (item: Item, key: string, on: boolean) => {
+    const all = together(data!, done, data!.items.find(i => i.id === item.id) ?? item, key, on)
+    // With posteriors something else comes up already, and those would stay after an undo.
+    setTicked(on && !all.some(t => t.item.kind === 'todo' && !t.key.includes('|') && t.item.follows.length) ? { all, title: item.leads.find(l => l.id === key.split('|')[1])?.text || item.title } : null)
+    if (on) setToast('')
+    const failed = (await Promise.all(all.map(t => tickOne(t.item, t.key, on)))).find(Boolean) ?? null
+    if (failed) setTicked(null)
     return failed
   }
   const startNow = async (parent: Item, f: Follow) => {
@@ -174,7 +182,7 @@ export default function App() {
       {listId && <ListSheet key={listId} {...lists} id={listId} close={() => setListId(null)} />}
       {showing && <DetailsSheet key={showing.id} item={showing} close={() => setShowing(null)} edit={() => { openDraft({ item: showing, isNew: false }); setShowing(null) }} />}
       {settings && <Settings data={data} send={send} close={() => setSettings(false)} />}
-      <div className="toast" role="status" data-on={!!(toast || ticked)}>{toast || (ticked && <><span>Done: {ticked.title}</span><button onClick={() => tick(ticked.item, ticked.key, false)}>Undo</button></>)}</div>
+      <div className="toast" role="status" data-on={!!(toast || ticked)}>{toast || (ticked && <><span>Done: {ticked.title}</span><button onClick={() => { setTicked(null); for (const t of ticked.all) tickOne(t.item, t.key, false) }}>Undo</button></>)}</div>
     </div>
   )
 }
@@ -210,10 +218,11 @@ function Check({ on, label, onChange }: { on: boolean; label: string; onChange: 
   return <label className="check"><input type="checkbox" checked={on} onChange={e => onChange(e.target.checked)} aria-label={label} /><span aria-hidden /></label>
 }
 
-function Row({ e, data, done, now, tick, open, openList, show, showDay, nested }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean }) {
+function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, deep }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean; deep?: boolean }) {
   const { item, lead } = e, where = e.done ? null : place((lead ? lead.place : item.place) ?? '')
   const title = lead ? lead.text || `Get ready for ${item.title}` : item.title
   const bits: string[] = []
+  const parts = lead ? 0 : openParts(data.items, done, item.id).length, inside = lead || nested ? undefined : bundleOf(data.items, done, item)
   const day = showDay && e.day ? relative(e.day, now) + (nested && e.time ? ` ${e.time}` : '') : ''
   if (e.role === 'start') bits.push(`Starts, deadline ${fmt(e.start, { weekday: 'short', day: 'numeric', month: 'short' })}`)
   else if (e.role === 'deadline') {
@@ -221,6 +230,9 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested }
     if (first > now && first < e.start) bits.push(`Starts ${relative(first, now)}`)
     bits.push(day ? `${bits.length ? 'deadline' : 'Deadline'} ${day}` : bits.length ? 'deadline' : 'Deadline')
   } else if (day) bits.push(day)
+  if (parts) bits.push(`${parts} to-do${parts > 1 ? 's' : ''}`)
+  if (inside) bits.push(`${bits.length ? 'in' : 'In'} ${inside.title}`)
+  if (lead && deep) bits.push(`First, for ${item.title}`)
   if (lead && !nested) bits.push(`For ${item.title}${!e.start ? '' : e.start === now ? ', today' : `, ${fmt(e.start, { weekday: 'short', day: 'numeric', month: 'short' })}`}`)
   else if (!lead && item.synced) bits.push('External')
   else if (!lead && item.type === 'birthday') { const p = partyOf(data, item.id); if (p?.date) bits.push(`${bits.length ? 'party' : 'Party'} ${p.date === e.start ? 'the same day' : fmt(p.date, { weekday: 'short', day: 'numeric', month: 'short' })}`) }
@@ -229,7 +241,7 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested }
     <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-lead={!!lead} data-nested={!!nested} data-deadline={e.role === 'deadline'}>
       {e.tickable ? <Check on={e.done} label={`Done: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}
       <div className="cellbody"><button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
-        <span className="title">{!lead && item.type && <TypeIcon type={item.type} />}{title}{item.repeat !== 'none' && !nested && <Repeats />}</span>
+        <span className="title">{!lead && item.type && <TypeIcon type={item.type} />}{parts > 0 && <BundleIcon />}{title}{item.repeat !== 'none' && !nested && <Repeats />}</span>
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
         {!lead && !e.done && item.kind === 'todo' && item.status !== 'open' && <span className="status"><StatusIcon status={item.status} />{STATUSES.find(s => s.id === item.status)?.name}</span>}
       </button>
@@ -246,7 +258,14 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested }
 /** A line with its open priors that have no date. Those have no day of their own, so they show wherever the parent does. */
 function RowWithPriors({ e, showDay, only, ...p }: Ctx & { e: Entry; showDay?: boolean; only?: (e: Entry) => boolean }) {
   const open = e.lead || e.day !== e.start ? [] : priors(e.item, e.start, p.done).filter(x => !x.day && !x.done && (!only || only(x)))
-  return <><Row {...p} e={e} showDay={showDay} />{open.map(x => <Row key={x.id} {...p} e={x} nested />)}</>
+  return <><Row {...p} e={e} showDay={showDay} />{open.map(x => <Row key={x.id} {...p} e={x} nested />)}{!e.lead && e.day === e.start && <Parts {...p} of={e.item} />}</>
+}
+/** What is in a bundle, under it, each with the priors that have to come first. */
+function Parts({ of, all, ...p }: Ctx & { of: Item; all?: boolean }) {
+  return <>{openParts(p.data.items, p.done, of.id).map(i => {
+    const e = parent(i, i.date ?? '', false)
+    return <Fragment key={i.id}><Row {...p} e={e} showDay={!!i.date} nested />{priors(i, e.start, p.done).filter(x => !x.done && (all || !x.day)).map(x => <Row key={x.id} {...p} e={x} showDay nested deep />)}</Fragment>
+  })}</>
 }
 
 function Home({ filter, setFilter, ...p }: Ctx & Filtered & { goTodo: () => void }) {
@@ -254,7 +273,7 @@ function Home({ filter, setFilter, ...p }: Ctx & Filtered & { goTodo: () => void
   const filters = useFilters({ data, filter, set: setFilter, on: 'home' })
   const theirs = (e: Entry) => !filter.hide.includes(personOf(e) ?? '')
   // Under a hidden parent there can be a prior without a date for someone who is shown; the parent then stays above it.
-  const show = (e: Entry) => passes(filter, e.item, data) && (theirs(e) || (!e.lead && e.day === e.start && priors(e.item, e.start, done).some(x => !x.day && !x.done && theirs(x))))
+  const show = (e: Entry) => (e.lead ? passes(filter, e.item, data) : passesBundle(filter, e.item, data, done) && !covered(data.items, done, e.item)) && (theirs(e) || (!e.lead && e.day === e.start && priors(e.item, e.start, done).some(x => !x.day && !x.done && theirs(x))))
   const later = (e: Entry) => !filter.repeatToday || e.day === now || e.item.kind === 'event' || e.item.repeat === 'none'
   const late = useMemo(() => overdue(data.items, done, now), [data, done, now]).filter(show)
   const all = useMemo(() => entriesBetween(data.items, done, now, addDays(now, 6)), [data, done, now]).filter(e => show(e) && later(e))
@@ -308,7 +327,7 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
   const [month, setMonth] = useState(monthStart(day))
   const first = weekStart(month)
   const filters = useFilters({ data, filter, set: setFilter, on: 'calendar' })
-  const entries = useMemo(() => entriesBetween(data.items.filter(i => passes(filter, i, data)), done, first, addDays(first, 41)).filter(e => !e.done).filter(e => isFor(personOf(e), filter.who)), [data, done, first, filter])
+  const entries = useMemo(() => entriesBetween(data.items.filter(i => passesBundle(filter, i, data, done)), done, first, addDays(first, 41)).filter(e => !e.done && (e.lead || !covered(data.items, done, e.item))).filter(e => isFor(personOf(e), filter.who) || (!e.lead && openParts(data.items, done, e.item.id).some(i => isFor(i.personId, filter.who)))), [data, done, first, filter])
   const weeks = weekStart(addDays(addMonths(month, 1), -1)) >= addDays(first, 35) ? 6 : 5
   const byDay = new Map<string, Entry[]>()
   for (const e of entries) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e])
@@ -355,14 +374,19 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
   const { data, done, now } = p
   const { who } = filter
   const filters = useFilters({ data, filter, set: setFilter, on: 'todo', onCategories })
-  const mine = (e: Pick<Entry, 'item' | 'lead'>) => isFor(personOf(e), who)
+  const mine = (e: Pick<Entry, 'item' | 'lead'>) => isFor(personOf(e), who) || (!e.lead && openParts(data.items, done, e.item.id).some(i => isFor(i.personId, who)))
+  const [bundling, setBundling] = useState(false)
   // Someone's own item comes with all its priors. A prior for them on another's item brings only itself, under its parent.
   // Of the external events only the coming week, since there can be many.
-  const lines = data.items.filter(i => (!i.synced || i.date! <= addDays(now, 7)) && passes(filter, i, data) && !(filter.statuses.length && i.kind === 'event')).map(i => line(i, done, now)).filter(l => l !== null)
+  const lines = data.items.filter(i => (!i.synced || i.date! <= addDays(now, 7)) && !bundleOf(data.items, done, i) && passesBundle(filter, i, data, done) && !(filter.statuses.length && i.kind === 'event')).map(i => line(i, done, now)).filter(l => l !== null)
     .map(l => (mine({ item: l.item, lead: null }) ? { ...l, after: l.item.follows } : { ...l, priors: l.priors.filter(mine), after: l.item.follows.filter(f => isFor(f.personId ?? l.item.personId, who)) }))
     .filter(l => l.priors.length || l.after.length || (l.item.kind === 'todo' && mine({ item: l.item, lead: null })))
+    // A bundle goes by the first date in it.
+    .map(l => ({ ...l, sort: [l.sort, ...openParts(data.items, done, l.item.id).map(i => i.date ?? '9999')].sort()[0] }))
     .sort((a, b) => a.sort.localeCompare(b.sort))
   const on = chosen(filter, data)
+  /** With a filter, a bundle that is only there for something in it goes with that. */
+  const under = (i: Item) => { const own = groupOf(i); return !on.length || on.includes(own) ? own : openParts(data.items, done, i.id).map(groupOf).find(c => on.includes(c)) ?? own }
   const groups: { id: string; name: string; color: string }[] = [
     { id: EVENTS, name: 'For upcoming events', color: 'red' }, { id: EXTERNAL, name: 'For external events', color: 'white' }, ...data.categories, { id: '', name: data.categories.length ? 'No category' : 'To-dos', color: 'grey' },
   ]
@@ -371,8 +395,10 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
       <header className="month"><h1>To-do</h1><button className="filterbtn" onClick={goCompleted}><svg viewBox="0 0 24 24" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>Completed</button>{filters.button}</header>
       <Switch label="Show to-dos of" value={who} options={[['', 'All'], ...data.people.map(x => [x.id, x.name] as [string, string])]} onPick={w => setFilter({ ...filter, who: w })} />
       {filters.panel}
+      {data.items.filter(i => canBundle(data.items, done, i)).length > 1 && <button className="chip new bundler" onClick={() => setBundling(true)}>+ Bundle to-dos</button>}
+      {bundling && <BundleSheet data={data} done={done} now={now} send={send} close={() => setBundling(false)} />}
       {groups.map(c => {
-        const list = lines.filter(l => groupOf(l.item) === c.id)
+        const list = lines.filter(l => under(l.item) === c.id)
         // An empty category stays visible to add to; the two other groups only show when they hold something.
         if (on.length && !on.includes(c.id)) return null
         if (!list.length && !on.includes(c.id) && (c.id === EVENTS || c.id === EXTERNAL || (!c.id && data.categories.length > 0))) return null
@@ -382,6 +408,7 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
             <ul>{list.map(l => <Fragment key={l.item.id}>
               <Row {...p} e={parent(l.item, l.start, false)} showDay={!!l.start} />
               {l.priors.map(e => <Row key={e.id} {...p} e={e} showDay nested />)}
+              <Parts {...p} of={l.item} all />
               {l.after.map(f => <FollowRow key={f.id} item={l.item} follow={f} start={l.start} data={data} open={p.open} label={<ListLabels data={data} done={done} now={now} openList={p.openList} item={l.item} leadId={f.id} start={l.start} />} />)}
             </Fragment>)}</ul>
             {c.id === EVENTS || c.id === EXTERNAL ? !list.length && <p className="empty">Nothing to do for events.</p>

@@ -88,6 +88,9 @@ async function setup(pool: pg.Pool) {
     // Once: words that pick a category.
     const v14 = await c.query(`insert into meta values ('words') on conflict do nothing`)
     if (v14.rowCount) await c.query(`alter table categories add column if not exists words text not null default ''`)
+    // Once: bundles.
+    const v15 = await c.query(`insert into meta values ('bundles') on conflict do nothing`)
+    if (v15.rowCount) await c.query(`alter table items add column if not exists bundle_id uuid references items on delete set null`)
     await c.query(`create table if not exists places (id uuid primary key, name text not null, place text not null default '')`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }

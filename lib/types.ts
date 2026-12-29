@@ -55,6 +55,8 @@ export type Item = {
   type?: EventType | null
   /** The birthday that this event celebrates. */
   partyOf?: string | null
+  /** The bundle this to-do is in. Only the bundle and unbundle actions change it. */
+  bundleId?: string | null
   /** Came in from the calendar of the municipality; see lib/sync.ts. */
   synced?: boolean
 }

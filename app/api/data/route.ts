@@ -11,7 +11,7 @@ import { STATUSES, type Follow, type Item } from '../../../lib/types.ts'
 import { KEEP_DAYS } from '../../../lib/wipe.ts'
 import { cleanEntry, cleanFollows, cleanItem, cleanList, cleanSpot, cleanCategory, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
 
-const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf" from items`
+const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf", bundle_id "bundleId" from items`
 const no = (error: string, status: number) => Response.json({ error }, { status })
 
 /** Closed lists last until the end of the day at home; see List in lib/types.ts for what happens then. */
@@ -113,6 +113,8 @@ export const POST = (req: Request) => guarded(async () => {
           type=case when $23 then $21 else type end, party_of=case when $23 then (select p.id from items p where p.id = $22) else party_of end, born=null where id=$1`, [...vals, b.item.type !== undefined])
         if (!r.rowCount) return no('Someone just removed that. The list is now up to date.', 409)
         if (b.item.type !== undefined && i.type !== 'birthday') await q('update items set party_of = null where party_of = $1', [i.id])
+        // Only one-time to-dos can be bundled.
+        if (i.kind !== 'todo' || i.repeat !== 'none') await q('update items set bundle_id = null where id = $1 or bundle_id = $1', [i.id])
         // A list whose prior was removed stays, without a link.
         await q('update lists set item_id = null, lead_id = null, closed_key = null, closed_at = null where item_id = $1 and lead_id is not null and lead_id <> all($2::text[])', [i.id, [...i.leads, ...i.follows].map(l => l.id)])
         // Giving a one-time item another date, or none, keeps the priors that were already ticked.
@@ -124,6 +126,23 @@ export const POST = (req: Request) => guarded(async () => {
       }
       break
     }
+    case 'bundle': {
+      const ids = Array.isArray(b.ids) ? b.ids.filter(isId).slice(0, 100) : []
+      if (!isId(b.id) || !ids.length) throw new Invalid('Choose what to bundle first.')
+      const found = await together(async c => {
+        const { rows } = await c.query(`select 1 from items where id = $1 and kind = 'todo' and repeat = 'none' and bundle_id is null for update`, [b.id])
+        if (!rows.length) return false
+        await c.query(`update items i set bundle_id = $1 where id = any($2::uuid[]) and id <> $1 and kind = 'todo' and repeat = 'none' and awaiting is null
+          and not exists (select 1 from items p where p.bundle_id = i.id)`, [b.id, ids])
+        return true
+      })
+      if (!found) return no('Someone just removed that. The list is now up to date.', 409)
+      break
+    }
+    case 'unbundle':
+      if (!Array.isArray(b.ids) || !b.ids.every(isId)) throw new Invalid('Unknown to-do.')
+      await q('update items set bundle_id = null where id = any($1::uuid[])', [b.ids])
+      break
     case 'nest': {
       if (!isId(b.id) || !isId(b.parentId) || !(b.start === '' || isDate(b.start))) throw new Invalid('Unknown item.')
       const found = await together(async c => {

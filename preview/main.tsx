@@ -21,6 +21,7 @@ function sampleLists(link = true): List[] {
   const of = (name: string, texts: string[], to: Partial<List> = {}): List => ({ id: id(n++), name, kind: 'list', itemId: null, leadId: null, closedKey: null, entries: texts.map(text => ({ id: id(n++), text, checked: false, late: false })), ...to })
   return [of('Groceries', ['Eggs', 'Milk', 'Coffee', 'Dishwasher tablets', 'Bananas', 'Rice', 'Butter', 'Apples', 'Olive oil'], link ? { itemId: GROCERIES, leadId: 'a' } : {}), of('Questions for the landlord', ['When is the boiler check?', 'Can we paint the hallway?'])]
 }
+const sampleWords = [{ id: id(960), name: 'Errands', color: 'purple', words: 'kopen, buy' }, { id: id(961), name: 'Returns', color: 'pink', words: 'retour, return' }, { id: id(962), name: 'Cooking', color: 'sand', words: 'prep, koken, cook' }]
 const samplePlaces = () => [{ id: id(950), name: 'Garden centre', place: 'Hoofdweg 12, Utrecht' }, { id: id(951), name: 'IKEA Utrecht', place: '' }, { id: id(952), name: 'Vet', place: 'Kerkstraat 3, Utrecht' }]
 const samplePickups = () => ([[3, 'Rest+pmd'], [10, 'GFE+T'], [17, 'Rest+pmd'], [21, 'Papier en karton'], [31, 'Rest+pmd']] as const).map(([n, what], i) => pickupItem({ key: '', date: addDays(today(), n), what }, id(970 + i)))
 function sample(): Data {
@@ -31,7 +32,7 @@ function sample(): Data {
   const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', place: '', extras: [], categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
   return {
     places: samplePlaces(),
-    categories: [{ id: house, name: 'House', color: 'blue' }, { id: id(3), name: 'Garden', color: 'green' }],
+    categories: [{ id: house, name: 'House', color: 'blue', words: 'fix, paint' }, { id: id(3), name: 'Garden', color: 'green', words: 'prune' }, ...sampleWords],
     people: PEOPLE,
     done: [],
     lists: sampleLists(),
@@ -52,6 +53,7 @@ function sample(): Data {
       it({ title: 'Fix the bathroom tap', categoryId: house }),
       it({ title: 'Hang the hallway mirror', categoryId: house, personId: PEOPLE[2].id }),
       it({ title: 'Prune the roses', date: D(5), categoryId: id(3) }), it({ title: 'Ask for a new library card', personId: su }), it({ title: 'Order dishwasher tablets', categoryId: house }),
+      it({ id: id(980), title: 'Errands in town', date: D(1), personId: yoran }), it({ title: 'Retour schoenen', categoryId: id(961), bundleId: id(980) }), it({ title: 'Buy light bulbs', categoryId: id(960), bundleId: id(980) }), it({ title: 'Return library books', categoryId: id(961), bundleId: id(980), date: D(4), deadline: true }),
     ],
   }
 }
@@ -66,6 +68,16 @@ try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(k
 try { if (localStorage.getItem(KEY + '-pickups') !== '3') { localStorage.setItem(KEY + '-pickups', '3'); data.items = [...data.items.filter(i => !i.synced), ...samplePickups()] } } catch {}
 
 const change = (listId: string, f: (l: List) => List) => { data.lists = data.lists.map(l => (l.id === listId ? f(l) : l)) }
+try {
+  if (!localStorage.getItem(KEY + '-bundles')) {
+    localStorage.setItem(KEY + '-bundles', '1')
+    if (!data.items.some(i => i.id === id(980))) {
+      const fresh = sample()
+      data.items = [...data.items, ...fresh.items.filter(i => i.id === id(980) || i.bundleId === id(980)).map((i, n) => (i.id === id(980) ? i : { ...i, id: id(981 + n) }))]
+      data.categories = [...data.categories.map(c => ({ ...c, words: c.words ?? fresh.categories.find(x => x.id === c.id)?.words })), ...sampleWords]
+    }
+  }
+} catch {}
 try { const day = localStorage.getItem(KEY + '-day'); if (day && day < today()) data.lists = endOfDay(data.lists, data.items) } catch {}
 {
   const gone = new Set(data.items.filter(i => finished(i, data.done, today(), Date.now(), KEEP_DAYS)).map(i => i.id))
@@ -102,12 +114,17 @@ function apply(b: any) {
     data.items = data.items.map(i => (i.id === parent.id ? { ...i, follows: i.follows.filter(f => f.id !== b.followId) } : i))
   } else if (b.action === 'save') {
     born.delete(b.item?.id)
-    const old = data.items.find(i => i.id === b.item?.id), item = { ...cleanItem(b.item), synced: old?.synced }
+    const old = data.items.find(i => i.id === b.item?.id), item = { ...cleanItem(b.item), synced: old?.synced, bundleId: b.item.kind === 'todo' && b.item.repeat === 'none' ? old?.bundleId : null }
     if (old && old.date !== item.date && old.repeat === 'none' && item.repeat === 'none')
       data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith((old.date ?? '') + '|') ? { ...d, key: (item.date ?? '') + d.key.slice((old.date ?? '').length) } : d))
     data.lists = data.lists.map(l => (l.itemId === item.id && l.leadId && ![...item.leads, ...item.follows].some(x => x.id === l.leadId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l))
     data.items = data.items.some(i => i.id === item.id) ? data.items.map(i => (i.id === item.id ? item : i)) : [...data.items, item]
+    if (item.kind !== 'todo' || item.repeat !== 'none') data.items = data.items.map(i => (i.bundleId === item.id ? { ...i, bundleId: null } : i))
     if (item.type !== 'birthday') data.items = data.items.map(i => (i.partyOf === item.id ? { ...i, partyOf: null } : i))
+  } else if (b.action === 'bundle') {
+    data.items = data.items.map(i => (b.ids.includes(i.id) && i.id !== b.id ? { ...i, bundleId: b.id } : i))
+  } else if (b.action === 'unbundle') {
+    data.items = data.items.map(i => (b.ids.includes(i.id) ? { ...i, bundleId: null } : i))
   } else if (b.action === 'nest') {
     const todo = data.items.find(i => i.id === b.id)!, into = data.items.find(i => i.id === b.parentId)!
     let n = Date.now()
@@ -121,7 +138,7 @@ function apply(b: any) {
     data.items = [...data.items.map(i => (i.id === parent.id ? parent : i)), todo]
     data.lists = data.lists.map(l => (l.itemId === parent.id && l.leadId === b.leadId ? { ...l, itemId: todo.id, leadId: null, closedKey: null } : l))
   } else if (b.action === 'delete') {
-    data.items = data.items.filter(i => i.id !== b.id).map(i => (i.partyOf === b.id ? { ...i, partyOf: null } : i))
+    data.items = data.items.filter(i => i.id !== b.id).map(i => (i.partyOf === b.id ? { ...i, partyOf: null } : i.bundleId === b.id ? { ...i, bundleId: null } : i))
     data.done = data.done.filter(d => d.itemId !== b.id)
     data.lists = data.lists.map(l => (l.itemId === b.id ? { ...l, itemId: null, leadId: null } : l))
   } else if (b.action === 'status') {

@@ -10,6 +10,8 @@ import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.t
 import { STATUSES, type Data, type EventType, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
+import { bundleOf, partsOf } from '../lib/bundle.ts'
+import { BundleField } from './Bundle.tsx'
 import { DetailsField } from './Details.tsx'
 import { Switch } from './Filters.tsx'
 import { FollowSteps, newFollow, next } from './Follow.tsx'
@@ -94,7 +96,9 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
   const rule = parse(it.repeat)
   const upcoming = !rule || !it.date ? [] : starts({ ...it, skips: [] }, from, addDays(from, Math.max(60, period(rule) * 9))).slice(0, period(rule) > 300 ? 3 : 8)
 
-  const canMove = it.repeat === 'none' && !lists.done.has(`${it.id}#${it.date ?? ''}`) && data.items.some(i => i.id !== it.id)
+  const holds = !draft.isNew && partsOf(data.items, it.id).length > 0
+  const bundled = holds || (!draft.isNew && !!bundleOf(data.items, lists.done, data.items.find(i => i.id === it.id) ?? it))
+  const canMove = !holds && it.repeat === 'none' && !lists.done.has(`${it.id}#${it.date ?? ''}`) && data.items.some(i => i.id !== it.id)
   const canNest = canMove && !event && !it.follows.length
   const under = canMove && into && (into.as === 'after' || canNest) ? data.items.find(i => i.id === into.id) : undefined
   const target = under && into ? { i: under, start: into.start, as: into.as } : null
@@ -153,7 +157,7 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
     <Sheet title={`${draft.isNew || draft.intro ? 'New' : 'Edit'} ${event ? it.type ?? 'event' : 'to-do'}`} close={close}>
       <form onSubmit={save} noValidate>
         {draft.intro && <p className="explain">{draft.intro}</p>}
-        {!draft.fixed && !draft.intro && !it.partyOf && !it.awaiting && <div className="switch" role="group" aria-label={draft.isNew ? 'What do you want to add?' : 'What is this?'}>
+        {!draft.fixed && !draft.intro && !it.partyOf && !it.awaiting && !bundled && <div className="switch" role="group" aria-label={draft.isNew ? 'What do you want to add?' : 'What is this?'}>
           <button type="button" aria-pressed={event} onClick={() => turnInto('event')}>Event</button>
           <button type="button" aria-pressed={!event} onClick={() => turnInto('todo')}>To-do</button>
         </div>}
@@ -197,7 +201,7 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
           {STATUSES.map(s => <Chip key={s.id} on={!closed && it.status === s.id} onClick={() => { set({ status: s.id }); setClosed(false) }}><StatusIcon status={s.id} />{s.name}</Chip>)}
           {!draft.isNew && <Chip on={closed} onClick={() => setClosed(true)}><StatusIcon status="closed" />Closed</Chip>}
         </div></fieldset>}
-        {it.date && !it.type && <div className="repeat">
+        {it.date && !it.type && !bundled && <div className="repeat">
           <label>Repeat<select value={it.repeat.startsWith('every:') ? 'custom' : it.repeat} onChange={e => set({ repeat: e.target.value === 'custom' ? 'every:6:weeks' : e.target.value })}>
             {REPEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}<option value="custom">Custom…</option>
           </select></label>
@@ -207,6 +211,7 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
           <div className="chips">{upcoming.map(d => <button key={d} type="button" className="chip skip" aria-pressed={it.skips.includes(d)} onClick={() => set({ skips: it.skips.includes(d) ? it.skips.filter(x => x !== d) : [...it.skips, d] })}>{fmt(d, { day: 'numeric', month: 'short' })}</button>)}</div>
           <p className="explain">{it.skips.some(d => upcoming.includes(d)) ? 'Crossed-out dates are skipped, with their priors. Tap again to bring one back.' : 'Away for a while? Tap the dates to skip.'}</p>
         </fieldset>}
+        {!draft.isNew && !event && it.repeat === 'none' && <BundleField item={data.items.find(i => i.id === it.id) ?? it} data={data} done={lists.done} now={now} send={send} open={openItem} />}
         <fieldset><legend>Priors</legend>
           {!it.leads.length && <p className="explain">Something that has to happen first, with or without a date.</p>}
           {it.leads.map((l, n) => <div className="prior" key={l.id} role="group" aria-label={`Prior ${n + 1}`}>
@@ -243,7 +248,8 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{target ? `Add as ${target.as === 'prior' ? 'prior' : 'posterior'}` : draft.isNew || draft.intro ? 'Add' : 'Save'}</button>
         {!draft.isNew && <div className="danger">
-          <button type="button" className="link red" disabled={busy} onClick={() => sure ? run({ action: 'delete', id: it.id }) : setSure(true)}>{sure ? (repeating ? 'Yes, delete every repeat' : 'Yes, delete it') : 'Delete'}</button>
+          <button type="button" className="link red" disabled={busy} onClick={() => sure ? run({ action: 'delete', id: it.id }) : setSure(true)}>{sure ? (repeating ? 'Yes, delete every repeat' : holds ? 'Yes, delete the bundle' : 'Yes, delete it') : 'Delete'}</button>
+          {sure && holds && <p className="explain">What is in it stays, as separate to-dos.</p>}
         </div>}
       </form>
       {picking && <Picker data={data} done={lists.done} now={now} title={picking === 'prior' ? 'Add as prior to' : 'Add as posterior of'} without={it.id} close={() => setPicking(null)} onPick={x => { setInto({ id: x.itemId, start: x.start, as: picking }); setError('') }} />}

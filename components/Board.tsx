@@ -1,15 +1,16 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { relative } from '../lib/dates.ts'
+import { bundleOf, openParts } from '../lib/bundle.ts'
 import { currentTurn, line } from '../lib/occurrences.ts'
 import { isFor, STATUSES, type Data, type Item, type Status } from '../lib/types.ts'
 import { DAY, KEEP_DAYS } from '../lib/wipe.ts'
-import useFilters, { passes, Switch, type Filter } from './Filters.tsx'
+import useFilters, { passesBundle, Switch, type Filter } from './Filters.tsx'
 import type { Draft } from './ItemSheet.tsx'
-import StatusIcon, { Repeats } from './StatusIcon.tsx'
+import StatusIcon, { BundleIcon, Repeats } from './StatusIcon.tsx'
 
 type Column = Status | 'closed'
-type Card = { item: Item; start: string; col: Column; open: number; sort: string }
+type Card = { item: Item; start: string; col: Column; open: number; parts?: number; sort: string }
 type Drag = { card: Card; x: number; y: number; dx: number; dy: number; width: number; over: Column | null }
 type Props = {
   data: Data; done: Set<string>; now: string; filter: Filter; setFilter: (f: Filter) => void
@@ -23,17 +24,17 @@ const HOLD = 280
 export default function Board({ data, done, now, filter, setFilter, tick, setStatus, open, say }: Props) {
   const filters = useFilters({ data, filter, set: setFilter, on: 'board' })
   const { who } = filter
-  const fits = (i: Item) => i.kind === 'todo' && passes(filter, i, data) && isFor(i.personId, who)
+  const fits = (i: Item) => i.kind === 'todo' && passesBundle(filter, i, data, done) && (isFor(i.personId, who) || openParts(data.items, done, i.id).some(p => isFor(p.personId, who)))
   const cards: Card[] = [
-    ...data.items.filter(fits).flatMap(item => {
+    ...data.items.filter(i => fits(i) && !bundleOf(data.items, done, i)).flatMap(item => {
       const l = line(item, done, now)
       if (!l || (filter.repeatToday && item.repeat !== 'none' && l.start > now)) return []
-      return [{ item, start: l.start, col: item.status, open: l.priors.length, sort: l.sort }]
+      return [{ item, start: l.start, col: item.status, open: l.priors.length, parts: openParts(data.items, done, item.id).length, sort: l.sort }]
     }).sort((a, b) => a.sort.localeCompare(b.sort)),
     // Closed shows one-time to-dos of the past week; a repeating one simply moves on to its next turn.
     ...data.done.filter(d => Date.parse(d.at) > Date.now() - KEEP_DAYS * DAY).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap(d => {
       const item = data.items.find(i => i.id === d.itemId)
-      return item && item.repeat === 'none' && d.key === (item.date ?? '') && fits(item) ? [{ item, start: d.key, col: 'closed' as const, open: 0, sort: '' }] : []
+      return item && item.repeat === 'none' && d.key === (item.date ?? '') && fits(item) && !data.items.some(b => b.id === item.bundleId) ? [{ item, start: d.key, col: 'closed' as const, open: 0, sort: '' }] : []
     }),
   ]
 
@@ -145,12 +146,13 @@ export default function Board({ data, done, now, filter, setFilter, tick, setSta
   )
 }
 
-function Face({ card: { item, start, col, open }, data, now }: { card: Card; data: Data; now: string }) {
+function Face({ card: { item, start, col, open, parts = 0 }, data, now }: { card: Card; data: Data; now: string }) {
   const cat = data.categories.find(c => c.id === item.categoryId), person = data.people.find(p => p.id === item.personId)
   return <>
-    <span className="title" data-closed={col === 'closed'}>{item.title}{item.repeat !== 'none' && <Repeats />}</span>
-    {(cat || person || start || open > 0) && <span className="facts">
+    <span className="title" data-closed={col === 'closed'}>{parts > 0 && <BundleIcon />}{item.title}{item.repeat !== 'none' && <Repeats />}</span>
+    {(cat || person || start || open > 0 || parts > 0) && <span className="facts">
       {start && <span className={item.deadline ? 'due' : ''} data-late={col !== 'closed' && start < now}>{item.deadline ? `Deadline ${relative(start, now)}` : relative(start, now)}</span>}
+      {parts > 0 && <span>{parts === 1 ? '1 to-do' : `${parts} to-dos`} in it</span>}
       {open > 0 && <span>{open === 1 ? '1 prior first' : `${open} priors first`}</span>}
       {cat && <span className={`c-${cat.color}`}><i aria-hidden />{cat.name}</span>}
       {person && <span className={`who c-${person.color}`}>{person.name}</span>}

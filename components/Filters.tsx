@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { openParts } from '../lib/bundle.ts'
 import StatusIcon from './StatusIcon.tsx'
 import { BOTH, STATUSES, type Data, type Item } from '../lib/types.ts'
 
@@ -32,6 +33,9 @@ export function passes(f: Filter, item: Item, data: Data) {
   const on = chosen(f, data)
   return (!on.length || on.includes(groupOf(item)) || (!!item.type && on.includes(item.type)) || (!!item.partyOf && on.includes('birthday'))) && (!f.when || (f.when === 'dated') === !!item.date) && (!f.statuses.length || item.kind === 'event' || f.statuses.includes(item.status))
 }
+
+/** A bundle fits a filter when it does itself, or when something in it does. */
+export const passesBundle = (f: Filter, item: Item, data: Data, done: Set<string>) => passes(f, item, data) || openParts(data.items, done, item.id).some(i => passes(f, i, data))
 
 type Props = { data: Data; filter: Filter; set: (f: Filter) => void; on: 'home' | 'calendar' | 'todo' | 'pick' | 'board' | 'done'; onCategories?: () => void }
 

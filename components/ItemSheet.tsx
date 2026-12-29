@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { addDays, fmt, today, weekday } from '../lib/dates.ts'
 import { nextBirthday, partyOf, partyTitle, saturdayAfter } from '../lib/birthdays.ts'
+import { firstTurn } from '../lib/kinds.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
@@ -56,6 +57,24 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
   const now = today()
   const birthday = event && it.type === 'birthday', holiday = event && it.type === 'holiday'
   const setType = (v: string) => set(v === 'birthday' ? { type: 'birthday', repeat: 'yearly', endDate: null, skips: [] } : { type: v === 'holiday' ? v : null, ...((v === 'holiday' || birthday) && { repeat: 'none', skips: [] }) })
+  /** What only the other kind has, kept until saving so that switching back and forth loses nothing. */
+  const [kept, setKept] = useState<Partial<Item>>({})
+  const turnInto = (kind: Item['kind']) => {
+    if (kind === it.kind) return
+    const { endDate, endTime, type, repeat, skips, categoryId, deadline, startDate, status } = it
+    if (kind === 'todo') {
+      set({ kind, endDate: null, endTime: null, type: null, ...(birthday && { repeat: 'none', skips: [] }), ...kept })
+      setKept({ endDate, endTime, type, ...(birthday && { repeat, skips }) })
+    } else {
+      set({ kind, date: it.date ?? now, categoryId: null, deadline: false, startDate: null, status: 'open', ...kept })
+      setKept({ categoryId, deadline, startDate, status })
+      setNewCat(null); setInto(null)
+    }
+  }
+  const was = draft.item
+  const lost = draft.isNew || was.kind === it.kind ? [] : (event
+    ? [was.categoryId && 'category', was.status !== 'open' && 'status', was.deadline && 'deadline']
+    : [was.endDate && 'last day', was.endTime && 'end time', was.type === 'birthday' && 'birthday', was.type === 'holiday' && 'holiday']).filter(x => !!x) as string[]
   /** The celebration that is there already, and the one that is being planned in this form. */
   const has = birthday ? partyOf(data, it.id) : undefined
   const [party, setParty] = useState<{ date: string; time: string } | null>(null)
@@ -103,7 +122,7 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
     if (newCat?.trim() && !categoryId) return
     // Without a date there is nothing to count back from, as the form already shows.
     const leads = it.date ? it.leads : it.leads.map(l => ({ ...l, amount: 0, unit: 'none' as const }))
-    const body = { action: 'save', item: { ...it, categoryId, leads }, isNew: draft.isNew }
+    const body = { action: 'save', item: { ...it, categoryId, leads, date: firstTurn(was, it, now) }, isNew: draft.isNew }
     const key = turn(body.item), tick = !event && !draft.isNew && closed !== lists.done.has(`${it.id}#${key}`)
     setBusy(true)
     let failed = await send(body)
@@ -126,10 +145,11 @@ export default function ItemSheet({ draft, lists, data, send, close, openItem }:
     <Sheet title={`${draft.isNew || draft.intro ? 'New' : 'Edit'} ${event ? it.type ?? 'event' : 'to-do'}`} close={close}>
       <form onSubmit={save} noValidate>
         {draft.intro && <p className="explain">{draft.intro}</p>}
-        {draft.isNew && !draft.fixed && <div className="switch" role="group" aria-label="What do you want to add?">
-          <button type="button" aria-pressed={event} onClick={() => { set({ kind: 'event', date: it.date ?? now, categoryId: null, deadline: false, startDate: null, status: 'open' }); setNewCat(null) }}>Event</button>
-          <button type="button" aria-pressed={!event} onClick={() => set({ kind: 'todo', endDate: null, endTime: null, type: null, ...(birthday && { repeat: 'none' }) })}>To-do</button>
+        {!draft.fixed && !draft.intro && !it.partyOf && !it.awaiting && <div className="switch" role="group" aria-label={draft.isNew ? 'What do you want to add?' : 'What is this?'}>
+          <button type="button" aria-pressed={event} onClick={() => turnInto('event')}>Event</button>
+          <button type="button" aria-pressed={!event} onClick={() => turnInto('todo')}>To-do</button>
         </div>}
+        {lost.length > 0 && <p className="explain">{event ? 'An event' : 'A to-do'} has no {new Intl.ListFormat('en', { type: 'disjunction' }).format(lost)}, so that goes when you save.</p>}
         {celebrates && <button type="button" className="parentlink c-red" onClick={() => openItem(celebrates)}><i aria-hidden /><span>Celebrates <b>{celebrates.title}</b><small>{fmt(nextBirthday(celebrates, addDays(now, -60)), { weekday: 'short', day: 'numeric', month: 'short' })}</small></span><em>Edit</em></button>}
         {event && !it.partyOf && <Switch label="Kind of event" value={it.type ?? ''} options={[['', 'Regular'], ['birthday', 'Birthday'], ['holiday', 'Holiday']]} onPick={setType} />}
         <input className="name" data-focus={draft.isNew || undefined} value={it.title} maxLength={200} onChange={e => set({ title: e.target.value })} placeholder={birthday ? 'Whose birthday is it?' : holiday ? 'Where are you going?' : event ? 'What is happening?' : 'What needs doing?'} aria-label="Name" />

@@ -107,6 +107,7 @@ function apply(b: any) {
       data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith((old.date ?? '') + '|') ? { ...d, key: (item.date ?? '') + d.key.slice((old.date ?? '').length) } : d))
     data.lists = data.lists.map(l => (l.itemId === item.id && l.leadId && ![...item.leads, ...item.follows].some(x => x.id === l.leadId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l))
     data.items = data.items.some(i => i.id === item.id) ? data.items.map(i => (i.id === item.id ? item : i)) : [...data.items, item]
+    if (item.type !== 'birthday') data.items = data.items.map(i => (i.partyOf === item.id ? { ...i, partyOf: null } : i))
   } else if (b.action === 'nest') {
     const todo = data.items.find(i => i.id === b.id)!, into = data.items.find(i => i.id === b.parentId)!
     let n = Date.now()

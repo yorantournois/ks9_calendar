@@ -1,0 +1,15 @@
+import { addDays } from './dates.ts'
+import { horizon, starts } from './occurrences.ts'
+import type { Item } from './types.ts'
+
+/**
+ * The first date to save. A repeating event that becomes a to-do starts at its next turn: nobody could tick the earlier
+ * ones, so they should not show up as missed. A turn on the 31st can fall on a shorter month, and then the date stays.
+ */
+export function firstTurn(was: Item, is: Item, now: string): string | null {
+  if (was.kind !== 'event' || is.kind !== 'todo' || is.repeat === 'none' || !is.date || is.date >= now) return is.date
+  const next = starts(is, now, addDays(now, horizon(is)))[0]
+  if (!next) return is.date
+  const after = starts({ ...is, date: next }, now, addDays(now, 2 * horizon(is)))
+  return starts(is, now, addDays(now, 2 * horizon(is))).join() === after.join() ? next : is.date
+}

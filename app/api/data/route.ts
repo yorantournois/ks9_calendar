@@ -112,6 +112,7 @@ export const POST = (req: Request) => guarded(async () => {
         const r = await q(`update items set kind=$2, title=$3, notes=$4, category_id=$5, person_id=$6, date=$7, end_date=$8, time=$9, end_time=$10, repeat=$11, leads=$12, skips=$13, deadline=$14, start_date=$15, status=$16, follows=coalesce($17::jsonb, follows), awaiting=$18, place=coalesce($19::text, place), extras=coalesce($20::jsonb, extras),
           type=case when $23 then $21 else type end, party_of=case when $23 then (select p.id from items p where p.id = $22) else party_of end, born=null where id=$1`, [...vals, b.item.type !== undefined])
         if (!r.rowCount) return no('Someone just removed that. The list is now up to date.', 409)
+        if (b.item.type !== undefined && i.type !== 'birthday') await q('update items set party_of = null where party_of = $1', [i.id])
         // A list whose prior was removed stays, without a link.
         await q('update lists set item_id = null, lead_id = null, closed_key = null, closed_at = null where item_id = $1 and lead_id is not null and lead_id <> all($2::text[])', [i.id, [...i.leads, ...i.follows].map(l => l.id)])
         // Giving a one-time item another date, or none, keeps the priors that were already ticked.

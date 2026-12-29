@@ -205,6 +205,7 @@ async function pretendFiles(id: string, init?: RequestInit) {
   return Response.json({ type, size: body.size })
 }
 window.fetch = async (url, init) => {
+  if (String(url).startsWith('/api/push')) return Response.json({ error: 'Notifications only work in the live app, not in this preview.' }, { status: 503 })
   if (String(url).startsWith('/api/files')) return pretendFiles(String(url).split('id=')[1], init)
   try { if (init?.method === 'POST') apply(JSON.parse(String(init.body))) } catch (e) {
     return Response.json({ error: e instanceof Invalid ? e.message : 'Something went wrong in the preview.' }, { status: 400 })
@@ -218,7 +219,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   return <>
-    <div className="previewbar"><span>V2 preview of 20:27, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
+    <div className="previewbar"><span>V2 preview of 20:55, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
     <App />
   </>
 }

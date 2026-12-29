@@ -39,3 +39,7 @@ The number at the bottom of Home is in `lib/version.ts`. It comes from the list 
 - `v0` (28 December 2026), `v1` (29 December 2026: deadlines, statuses, board, posteriors) and `v2` (29 December 2026: locations, favourite places, details with files, repeat symbol, pick-up days) are saved copies that do not change.
 
 To go back, deploy one of those branches to production. Newer versions only add to the database, so an older one keeps working on it and nothing gets lost when moving forward again.
+
+## Notifications
+
+A phone turns them on at the bottom of Home. Its address is kept in the table `phones`; the keys to send with are made once and kept in `settings`, so nothing has to be set in Vercel. `public/sw.js` only shows notifications and keeps nothing of the app. On an iPhone it only works from the Home Screen.

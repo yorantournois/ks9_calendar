@@ -94,6 +94,9 @@ async function setup(pool: pg.Pool) {
     // Once: repeats that end.
     const v16 = await c.query(`insert into meta values ('until') on conflict do nothing`)
     if (v16.rowCount) await c.query(`alter table items add column if not exists until text`)
+    // Notifications: the phones that want them, and the keys to send them with.
+    await c.query(`create table if not exists settings (key text primary key, value jsonb not null)`)
+    await c.query(`create table if not exists phones (endpoint text primary key, p256dh text not null, auth text not null, created_at timestamptz not null default now())`)
     await c.query(`create table if not exists places (id uuid primary key, name text not null, place text not null default '')`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }

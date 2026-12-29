@@ -22,6 +22,7 @@ import useFilters, { chosen, EVENTS, EXTERNAL, groupOf, loadHomeFilter, noFilter
 import ItemSheet, { blank, newId, type Draft } from './ItemSheet.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import { Pin } from './Places.tsx'
+import Notify from './Notify.tsx'
 import PriorSheet from './PriorSheet.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Settings from './Settings.tsx'
@@ -296,6 +297,7 @@ function Home({ filter, setFilter, all: everything, ...p }: Ctx & Filtered & { a
   // What is done is out of sight here; it is under Completed in the To-do tab.
   const week = all.filter(e => !e.done)
   const [news, setNews] = useState(false)
+  const [notify, setNotify] = useState(false)
   const todays = week.filter(e => e.day === now)
   // Deadlines after today have a section of their own, so they are left out of the days below it.
   const deadlines = useMemo(() => upcomingDeadlines(data.items, done, now), [data, done, now]).filter(e => show(e) && later(e))
@@ -333,7 +335,9 @@ function Home({ filter, setFilter, all: everything, ...p }: Ctx & Filtered & { a
         {loose.length > 5 && <button className="link" onClick={p.goTodo}>{filters.active ? 'Go to all to-dos' : `Show all ${loose.length} to-dos`}</button>}
       </section>
       </>}
+      <button className="version" onClick={() => setNotify(true)}>Notifications</button>
       <button className="version" onClick={() => setNews(true)} aria-label={`Version ${VERSION}, see what is new`}>KS9 Home v{VERSION}</button>
+      {notify && <Notify close={() => setNotify(false)} />}
       {news && <Versions close={() => setNews(false)} />}
     </main>
   )

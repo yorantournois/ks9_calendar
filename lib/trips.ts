@@ -35,7 +35,8 @@ export const nightsOf = (p: Plan) => (p.endDate ? diffDays(p.date, p.endDate) : 
 
 export type TripDay = { day: string; n: number; leaving: Plan[]; landing: Plan[]; stay: Plan[]; list: Plan[] }
 /** The days of a trip, with where you sleep that night and what is planned. A plan just outside the trip gets its day too. */
-export function daysOf(trip: Item, plans: Plan[]): TripDay[] {
+export function daysOf(trip: Item, all: Plan[]): TripDay[] {
+  const plans = all.filter(p => p.kind !== 'other')
   const first = [trip.date!, ...plans.map(p => p.date)].sort()[0], last = [trip.endDate ?? trip.date!, ...plans.map(lastDay)].sort().at(-1)!
   return Array.from({ length: Math.min(120, diffDays(first, last) + 1) }, (_, i) => {
     const day = addDays(first, i)

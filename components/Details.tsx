@@ -39,9 +39,10 @@ export function DetailsField({ extras, change, setBusy }: { extras: Extra[]; cha
   const [view, setView] = useState<Extra | null>(null)
   const pick = useRef<HTMLInputElement>(null)
   const set = (id: string, p: Partial<Extra>) => change(xs => xs.map(x => (x.id === id ? { ...x, ...p } : x)))
-  async function add(file: File) {
+  async function add(files: File[]) {
     setError(''); setAdding(true); setBusy(true)
-    try {
+    const room = MAX_EXTRAS - extras.length
+    try { for (const file of files.slice(0, room)) {
       const body = await shrink(file), id = newId()
       const r = await fetch(url(id), { method: 'POST', headers: { 'Content-Type': body.type }, body }).catch(() => { throw new Error('Not added: no connection. Try again.') })
       const j = await r.json().catch(() => ({ error: 'The file could not be added. Try again.' }))
@@ -49,7 +50,8 @@ export function DetailsField({ extras, change, setBusy }: { extras: Extra[]; cha
       // The names that phones give to photos say nothing, those of documents often do.
       const label = j.type === 'application/pdf' ? file.name.replace(/\.pdf$/i, '').slice(0, 80) : ''
       change(xs => [...xs, { id, label, text: '', file: { type: j.type, size: j.size } }])
-    } catch (e) { setError((e as Error).message) }
+    }
+    if (files.length > room) setError(`Only the first ${room} were added. The most is ${MAX_EXTRAS} details.`) } catch (e) { setError((e as Error).message) }
     setAdding(false); setBusy(false)
   }
   return <fieldset><legend>Details</legend>
@@ -64,8 +66,8 @@ export function DetailsField({ extras, change, setBusy }: { extras: Extra[]; cha
     </div>)}
     {extras.length < MAX_EXTRAS && <div className="chips">
       <button type="button" className="chip new" onClick={() => { const id = newId(); setAdded(id); change(xs => [...xs, { id, label: '', text: '', file: null }]) }}>+ Add a number or text</button>
-      <button type="button" className="chip new" disabled={adding} onClick={() => pick.current!.click()}>{adding ? 'Adding…' : '+ Add a photo or PDF'}</button>
-      <input ref={pick} hidden type="file" accept="image/*,application/pdf" aria-label="Photo or PDF" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) add(f) }} />
+      <button type="button" className="chip new" disabled={adding} onClick={() => pick.current!.click()}>{adding ? 'Adding…' : '+ Add photos or PDFs'}</button>
+      <input ref={pick} hidden multiple type="file" accept="image/*,application/pdf" aria-label="Photos or PDFs" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) add(f) }} />
     </div>}
     {error && <p className="error" role="alert">{error}</p>}
     {view && <Sheet title={nameOf(view)} close={() => setView(null)}><FileView x={view} /></Sheet>}
@@ -89,6 +91,22 @@ export function DetailsSheet({ item, close, edit }: { item: Pick<Item, 'title' |
 }
 export function Extras({ extras }: { extras: Extra[] }) {
   return <>{extras.map(x => <section key={x.id}>{(x.file || (x.label && x.text)) && <h3>{nameOf(x)}</h3>}{x.file ? <FileView x={x} /> : <TextView text={x.text || x.label} />}</section>)}</>
+}
+/** The tickets of one journey, one at a time: swipe, or use the arrows. All are loaded at once, so the next one is there right away. */
+export function Tickets({ tickets, what = 'ticket' }: { tickets: Extra[]; what?: string }) {
+  const row = useRef<HTMLDivElement>(null)
+  const [n, setN] = useState(0)
+  const go = (to: number) => row.current!.scrollTo({ left: to * row.current!.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  const many = tickets.length > 1
+  const arrow = (to: number, label: string, d: string) => <button type="button" className="turn" aria-label={label} disabled={to < 0 || to >= tickets.length} onClick={() => go(to)}><svg viewBox="0 0 24 24" aria-hidden><path d={d} /></svg></button>
+  return <section className="tickets">
+    <div className="turner">{many && arrow(n - 1, `Previous ${what}`, 'm14.500 5-7 7 7 7')}
+      <h3 aria-live="polite">{nameOf(tickets[Math.min(n, tickets.length - 1)])}{many && <small>{n + 1} of {tickets.length}</small>}</h3>
+      {many && arrow(n + 1, `Next ${what}`, 'm9.500 5 7 7-7 7')}</div>
+    <div className="pages" ref={row} onScroll={e => setN(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
+      {tickets.map((x, i) => <div key={x.id} inert={i !== n}><FileView x={x} /></div>)}
+    </div>
+  </section>
 }
 function TextView({ text }: { text: string }) {
   const [said, setSaid] = useState('')

@@ -28,29 +28,39 @@ function sampleTrip(): Item {
   const [su] = PEOPLE.map(p => p.id), D = (n: number) => addDays(today(), n)
   const plan = (p: Partial<Plan> & Pick<Plan, 'id' | 'kind' | 'title' | 'date'>): Plan => ({ time: null, zone: NY, endDate: null, endTime: null, endZone: p.zone ?? NY, place: '', toPlace: '', notes: '', personId: null, extras: [], ...p })
   const text = (n: number, label: string, t: string) => ({ id: id(n), label, text: t, file: null }), code = (n: number, label: string) => ({ id: id(n), label, text: '', file: TICKET })
-  return { id: id(990), kind: 'event', title: 'New York and Boston', type: 'holiday', notes: '', place: '', extras: [text(991, 'Travel insurance', 'Policy 88-1203')], categoryId: null, personId: PEOPLE[2].id, date: D(1), endDate: D(8), time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', plans: [
-    plan({ id: 'fly1', kind: 'travel', title: 'Flight to London', date: D(1), time: '10:20', zone: AMS, endTime: '10:45', endZone: LON, place: 'Schiphol Airport', leg: leg('flight', 'KS 101', 'AMS', 'LHR', '08:20', '2', 'D14', '14A, 14B', '4'), extras: [text(9001, 'Booking', 'X7K2PQ'), code(9002, 'Boarding pass')] }),
-    plan({ id: 'fly1b', kind: 'travel', title: 'Flight to New York', date: D(1), time: '12:50', zone: LON, endTime: '15:50', endZone: NY, place: 'Heathrow Terminal 4', leg: leg('flight', 'KS 204', 'LHR', 'JFK', null, '4', 'B32', '31H, 31J', '8'), extras: [code(9009, 'Boarding pass')] }),
+  return { id: id(990), kind: 'event', title: 'New York and Boston', type: 'holiday', notes: '', place: '', extras: [], categoryId: null, personId: PEOPLE[2].id, date: D(1), endDate: D(8), time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', plans: [
+    plan({ id: 'insure', kind: 'other', title: 'Travel insurance', date: D(1), notes: 'Call them first before going to a hospital.', extras: [code(9201, 'Policy'), code(9202, 'Insurance card'), text(9203, 'Policy number', '88-1203'), text(9204, 'Emergency number', '+31 20 555 0100')] }),
+    plan({ id: 'papers', kind: 'other', title: 'Passport copies', date: D(1), extras: [code(9205, 'Passport Su'), code(9206, 'Passport Yoran')] }),
+    plan({ id: 'fly1', kind: 'travel', title: 'Flight to London', date: D(1), time: '10:20', zone: AMS, endTime: '10:45', endZone: LON, place: 'Schiphol Airport', leg: leg('flight', 'KS 101', 'AMS', 'LHR', '08:20', '2', 'D14', '14A, 14B', '4'), extras: [text(9001, 'Booking', 'X7K2PQ'), code(9002, 'Boarding pass Su'), code(9102, 'Boarding pass Yoran')] }),
+    plan({ id: 'fly1b', kind: 'travel', title: 'Flight to New York', date: D(1), time: '12:50', zone: LON, endTime: '15:50', endZone: NY, place: 'Heathrow Terminal 4', leg: leg('flight', 'KS 204', 'LHR', 'JFK', null, '4', 'B32', '31H, 31J', '8'), extras: [code(9009, 'Boarding pass Su'), code(9109, 'Boarding pass Yoran')] }),
     plan({ id: 'taxi', kind: 'travel', title: 'Taxi to the hotel', date: D(1), time: '17:00', endTime: '17:50', leg: leg('car', '', 'JFK', 'Brooklyn') }),
     plan({ id: 'hotel1', kind: 'stay', title: 'Hotel in Brooklyn', date: D(1), time: '16:00', endDate: D(3), endTime: '11:00', place: 'Brooklyn Bridge Park, New York', extras: [text(9003, 'Confirmation', '40921'), text(9010, 'Breakfast', 'Included, 07:00 to 10:30')] }),
-    plan({ id: 'museum', kind: 'activity', title: 'Museum of Modern Art', date: D(2), time: '10:30', place: 'MoMA, New York', extras: [code(9004, 'Tickets')] }),
+    plan({ id: 'museum', kind: 'activity', title: 'Museum of Modern Art', date: D(2), time: '10:30', place: 'MoMA, New York', extras: [code(9004, 'Ticket Su'), code(9104, 'Ticket Yoran')] }),
     plan({ id: 'walk', kind: 'activity', title: 'Walk over the Brooklyn Bridge', date: D(2) }),
-    plan({ id: 'train', kind: 'travel', title: 'Train to Boston', date: D(3), time: '12:00', endTime: '15:55', place: 'Moynihan Train Hall, New York', leg: leg('train', 'KS 2160', 'New York', 'Boston', null, '', '11', '12A and 12B'), extras: [code(9006, 'Train tickets')] }),
+    plan({ id: 'train', kind: 'travel', title: 'Train to Boston', date: D(3), time: '12:00', endTime: '15:55', place: 'Moynihan Train Hall, New York', leg: leg('train', 'KS 2160', 'New York', 'Boston', null, '', '11', '12A and 12B'), extras: [code(9006, 'Train ticket Su'), code(9106, 'Train ticket Yoran')] }),
     plan({ id: 'hotel2', kind: 'stay', title: 'Apartment in Boston', date: D(3), time: '15:00', endDate: D(7), endTime: '10:00', place: 'Beacon Hill, Boston', extras: [text(9007, 'Door code', '7714'), text(9011, 'Wifi', 'beaconhill / lighthouse')] }),
     plan({ id: 'dinner', kind: 'activity', title: 'Dinner with an old classmate', date: D(5), time: '19:00', personId: su }),
     plan({ id: 'whales', kind: 'activity', title: 'Boat trip', date: D(6), time: '12:00', endTime: '15:30', place: 'Long Wharf, Boston' }),
-    plan({ id: 'fly2', kind: 'travel', title: 'Flight home', date: D(7), time: '18:10', endDate: D(8), endTime: '07:20', endZone: AMS, place: 'Logan Airport, Boston', leg: leg('flight', 'KS 618', 'BOS', 'AMS', '15:10', 'E', 'E8', '22A, 22B', '3'), extras: [text(9008, 'Booking', 'X7K2PQ'), code(9012, 'Boarding pass')] }),
+    plan({ id: 'fly2', kind: 'travel', title: 'Flight home', date: D(7), time: '18:10', endDate: D(8), endTime: '07:20', endZone: AMS, place: 'Logan Airport, Boston', leg: leg('flight', 'KS 618', 'BOS', 'AMS', '15:10', 'E', 'E8', '22A, 22B', '3'), extras: [text(9008, 'Booking', 'X7K2PQ'), code(9012, 'Boarding pass Su'), code(9112, 'Boarding pass Yoran')] }),
   ] }
 }
 /** A picture that looks like a code but holds nothing. */
-async function fakeCode() {
+async function fakeCode(seed: number) {
   const c = document.createElement('canvas'), n = 29, z = 12
   c.width = c.height = (n + 4) * z
   const g = c.getContext('2d')!
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'
   const eye = (x: number, y: number) => (x < 8 && y < 8) || (x > n - 9 && y < 8) || (x < 8 && y > n - 9)
-  for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) if (!eye(x, y) && (x * 7 + y * 13 + x * y * 3) % 5 < 2) g.fillRect((x + 2) * z, (y + 2) * z, z, z)
+  for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) if (!eye(x, y) && ((x * 73 + y * 179 + seed * 31) ** 2 + x * y * seed) % 101 < 47) g.fillRect((x + 2) * z, (y + 2) * z, z, z)
   for (const [x, y] of [[0, 0], [n - 7, 0], [0, n - 7]]) { g.fillRect((x + 2) * z, (y + 2) * z, 7 * z, 7 * z); g.fillStyle = '#fff'; g.fillRect((x + 3) * z, (y + 3) * z, 5 * z, 5 * z); g.fillStyle = '#000'; g.fillRect((x + 4) * z, (y + 4) * z, 3 * z, 3 * z) }
+  return new Response(await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/png')), { headers: { 'Content-Type': 'image/png' } })
+}
+async function fakeDoc(name: string) {
+  const c = document.createElement('canvas'), g = c.getContext('2d')!
+  c.width = 600; c.height = 760
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 600, 760); g.fillStyle = '#111'; g.font = '700 40px sans-serif'; g.fillText(name, 50, 90)
+  g.fillStyle = '#555'; g.font = '24px sans-serif'; g.fillText('Made-up document', 50, 130); g.fillStyle = '#d5d9e2'
+  for (let i = 0; i < 14; i++) g.fillRect(50, 180 + i * 38, i % 5 === 4 ? 260 : 500 - (i * 37) % 70, 14)
   return new Response(await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/png')), { headers: { 'Content-Type': 'image/png' } })
 }
 const samplePlaces = () => [{ id: id(950), name: 'Garden centre', place: 'Hoofdweg 12, Utrecht' }, { id: id(951), name: 'IKEA Utrecht', place: '' }, { id: id(952), name: 'Vet', place: 'Kerkstraat 3, Utrecht' }]
@@ -111,8 +121,8 @@ try {
   }
 } catch {}
 try {
-  if (localStorage.getItem(KEY + '-trip') !== '2') {
-    localStorage.setItem(KEY + '-trip', '2')
+  if (localStorage.getItem(KEY + '-trip') !== '4') {
+    localStorage.setItem(KEY + '-trip', '4')
     data.items = [...data.items.filter(i => i.id !== id(990)).map(i => (i.title === 'Weekend in Ghent' ? { ...i, date: addDays(today(), 19), endDate: addDays(today(), 21) } : i)), sampleTrip()]
   }
 } catch {}
@@ -233,7 +243,9 @@ async function pretendFiles(id: string, init?: RequestInit) {
   if (init?.method !== 'POST') {
     let kept = files.get(id)
     try { kept ??= localStorage.getItem(`${KEY}-file-${id}`) ?? undefined } catch {}
-    if (!kept && [9002, 9004, 9006, 9009, 9012].some(n => id === sampleId(n))) return fakeCode()
+    const doc = sampleTrip().plans!.filter(p => p.kind === 'other').flatMap(p => p.extras).find(x => x.file && x.id === id)
+    if (!kept && doc) return fakeDoc(doc.label)
+    if (!kept && [9002, 9004, 9006, 9009, 9012, 9102, 9104, 9106, 9109, 9112].some(n => id === sampleId(n))) return fakeCode(Number(id.slice(-4)))
     if (!kept) return Response.json({ error: 'The preview did not keep this file.' }, { status: 404 })
     const [head, body] = kept.split(',')
     return new Response(Uint8Array.from(atob(body), c => c.charCodeAt(0)), { headers: { 'Content-Type': head.slice(5, -7) } })
@@ -259,7 +271,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   return <>
-    <div className="previewbar"><span>Preview of 19:18, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
+    <div className="previewbar"><span>Preview of 19:24, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
     <App />
   </>
 }

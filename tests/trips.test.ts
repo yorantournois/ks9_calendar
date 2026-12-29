@@ -63,3 +63,11 @@ test('every airport has a city and a real time zone', () => {
   assert.ok(Object.keys(AIRPORTS).length > 130)
   for (const [code, a] of Object.entries(AIRPORTS)) assert.ok(/^[A-Z]{3}$/.test(code) && a.city && isZone(a.zone), code)
 })
+
+test('papers belong to the whole trip and stay out of the timeline', () => {
+  const paper = cleanPlan({ id: 'p1', kind: 'other', title: 'Insurance', date: '2020-01-01', time: '10:00', extras: [] })
+  assert.equal(paper.kind, 'other'); assert.equal(paper.time, null)
+  const trip = { date: '2027-01-02', endDate: '2027-01-03', personId: null } as Item
+  const days = daysOf(trip, [paper])
+  assert.equal(days.length, 2); assert.ok(days.every(d => !d.list.length))
+})

@@ -94,7 +94,8 @@ export type List = { id: string; name: string; kind: ListKind; itemId: string | 
 export type Spot = { id: string; name: string; place: string }
 export type Data = { places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[] }
 
-export type PlanKind = 'travel' | 'stay' | 'activity'
+/** 'other' is for papers, like the insurance: it belongs to the whole trip, so its date means nothing. */
+export type PlanKind = 'travel' | 'stay' | 'activity' | 'other'
 /**
  * Part of a trip. Every time is what the clock shows in its own zone: a flight leaves in one and can land in another.
  * endDate is the arrival or the check-out, when that is not on the first day. No personId means everyone on the trip.

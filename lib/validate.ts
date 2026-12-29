@@ -114,9 +114,10 @@ function cleanLeg(v: any): Leg {
 }
 export function cleanPlan(v: any): Plan {
   if (!isLeadId(v?.id)) throw new Invalid('This plan has no valid id.')
-  const kind = v.kind === 'travel' || v.kind === 'stay' ? v.kind : 'activity', title = text(v.title, 200)
+  const kind = v.kind === 'travel' || v.kind === 'stay' || v.kind === 'other' ? v.kind : 'activity', title = text(v.title, 200)
   if (!title) throw new Invalid('Give it a name first.')
   if (!isDate(v.date)) throw new Invalid('Pick a date first.')
+  if (kind === 'other') return { id: v.id, kind, title, date: v.date, time: null, zone: HOME_ZONE, endDate: null, endTime: null, endZone: HOME_ZONE, place: '', toPlace: '', notes: text(v.notes, 4000), personId: isId(v.personId) ? v.personId : null, extras: cleanExtras(v.extras), leg: null }
   const zone = isZone(v.zone) ? v.zone : HOME_ZONE, endZone = kind === 'travel' && isZone(v.endZone) ? v.endZone : zone
   const endDate = kind !== 'activity' && isDate(v.endDate) && v.endDate !== v.date ? v.endDate : null
   if (kind === 'stay' && (!endDate || endDate < v.date)) throw new Invalid('The check-out must be after the check-in.')

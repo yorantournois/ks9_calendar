@@ -82,10 +82,13 @@ export function DetailsButton<T extends Pick<Item, 'title' | 'extras'>>({ item, 
 export function DetailsSheet({ item, close, edit }: { item: Pick<Item, 'title' | 'extras'>; close: () => void; edit: () => void }) {
   return <Sheet title={item.title} close={close}>
     <div className="details">
-      {item.extras.map(x => <section key={x.id}>{(x.file || (x.label && x.text)) && <h3>{nameOf(x)}</h3>}{x.file ? <FileView x={x} /> : <TextView text={x.text || x.label} />}</section>)}
+      <Extras extras={item.extras} />
       <button type="button" className="link" onClick={edit}>Edit</button>
     </div>
   </Sheet>
+}
+export function Extras({ extras }: { extras: Extra[] }) {
+  return <>{extras.map(x => <section key={x.id}>{(x.file || (x.label && x.text)) && <h3>{nameOf(x)}</h3>}{x.file ? <FileView x={x} /> : <TextView text={x.text || x.label} />}</section>)}</>
 }
 function TextView({ text }: { text: string }) {
   const [said, setSaid] = useState('')

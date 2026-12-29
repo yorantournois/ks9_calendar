@@ -8,6 +8,7 @@ import { dueFollows, spawn, type Moment } from '../lib/follow.ts'
 import { nest, nestAfter, unnest } from '../lib/nest.ts'
 import { doneSet } from '../lib/occurrences.ts'
 import { finished, KEEP_DAYS } from '../lib/wipe.ts'
+import { pickupItem } from '../lib/pickups.ts'
 import { sniff } from '../lib/files.ts'
 import { cleanEntry, cleanItem, cleanList, cleanSpot, cleanTag, COLORS, Invalid } from '../lib/validate.ts'
 
@@ -21,6 +22,7 @@ function sampleLists(link = true): List[] {
   return [of('Groceries', ['Eggs', 'Milk', 'Coffee', 'Dishwasher tablets', 'Bananas', 'Rice', 'Butter', 'Apples', 'Olive oil'], link ? { itemId: GROCERIES, leadId: 'a' } : {}), of('Questions for the landlord', ['When is the boiler check?', 'Can we paint the hallway?'])]
 }
 const samplePlaces = () => [{ id: id(950), name: 'Garden centre', place: 'Hoofdweg 12, Utrecht' }, { id: id(951), name: 'IKEA Utrecht', place: '' }, { id: id(952), name: 'Vet', place: 'Kerkstraat 3, Utrecht' }]
+const samplePickups = () => ([[3, 'Rest+pmd'], [10, 'GFE+T'], [17, 'Rest+pmd'], [21, 'Papier en karton'], [31, 'Rest+pmd']] as const).map(([n, what], i) => pickupItem({ key: '', date: addDays(today(), n), what }, id(970 + i)))
 function sample(): Data {
   const D = (n: number) => addDays(today(), n)
   const house = id(1), [su, yoran] = PEOPLE.map(p => p.id)
@@ -33,7 +35,7 @@ function sample(): Data {
     people: PEOPLE,
     done: [],
     lists: sampleLists(),
-    items: [
+    items: [...samplePickups(),
       it({ kind: 'event', title: 'Dentist', place: 'Dam 1, Amsterdam', date: D(0), time: '16:30', endTime: '17:00', personId: su }),
       it({ kind: 'event', title: "Mum's birthday", date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null, place: 'Bookshop, Oudegracht 20, Utrecht' }] }),
       it({ title: 'Groceries delivered', date: saturday, time: '11:00', repeat: 'weekly', categoryId: house, leads: [{ id: 'a', text: 'Fill the order up to the minimum', amount: 48, unit: 'hours', personId: su }] }),
@@ -61,6 +63,7 @@ function upgrade(d: Data): Data {
 }
 let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }
+try { if (!localStorage.getItem(KEY + '-pickups')) { localStorage.setItem(KEY + '-pickups', '1'); if (!data.items.some(i => i.synced)) data.items = [...data.items, ...samplePickups()] } } catch {}
 
 const change = (listId: string, f: (l: List) => List) => { data.lists = data.lists.map(l => (l.id === listId ? f(l) : l)) }
 try { const day = localStorage.getItem(KEY + '-day'); if (day && day < today()) data.lists = endOfDay(data.lists, data.items) } catch {}
@@ -99,7 +102,7 @@ function apply(b: any) {
     data.items = data.items.map(i => (i.id === parent.id ? { ...i, follows: i.follows.filter(f => f.id !== b.followId) } : i))
   } else if (b.action === 'save') {
     born.delete(b.item?.id)
-    const item = cleanItem(b.item), old = data.items.find(i => i.id === item.id)
+    const old = data.items.find(i => i.id === b.item?.id), item = { ...cleanItem(b.item), synced: old?.synced }
     if (old && old.date !== item.date && old.repeat === 'none' && item.repeat === 'none')
       data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith((old.date ?? '') + '|') ? { ...d, key: (item.date ?? '') + d.key.slice((old.date ?? '').length) } : d))
     data.lists = data.lists.map(l => (l.itemId === item.id && l.leadId && ![...item.leads, ...item.follows].some(x => x.id === l.leadId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l))

@@ -6,11 +6,12 @@ import { nest, nestAfter, unnest } from '../../../lib/nest.ts'
 import { after } from 'next/server'
 import type pg from 'pg'
 import { sweep } from '../../../lib/store.ts'
+import { syncPickups } from '../../../lib/sync.ts'
 import { STATUSES, type Follow, type Item } from '../../../lib/types.ts'
 import { KEEP_DAYS } from '../../../lib/wipe.ts'
 import { cleanEntry, cleanFollows, cleanItem, cleanList, cleanSpot, cleanTag, Invalid, isId, isLeadId } from '../../../lib/validate.ts'
 
-const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras from items`
+const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced from items`
 const no = (error: string, status: number) => Response.json({ error }, { status })
 
 /** Closed lists last until the end of the day at home; see List in lib/types.ts for what happens then. */
@@ -93,6 +94,7 @@ function moment(v: any): Moment {
 export const GET = () => guarded(async () => {
   // After the answer, so nobody waits for it.
   after(() => sweep().catch(e => console.error('files not cleaned up', e)))
+  after(() => syncPickups().catch(e => console.error('pick-up days not synced', e)))
   return all()
 })
 

@@ -50,6 +50,8 @@ export type Item = {
   deadline: boolean
   startDate: string | null
   status: Status
+  /** Came in from the calendar of the municipality; see lib/sync.ts. */
+  synced?: boolean
 }
 export type Tag = { id: string; name: string; color: string }
 /** key identifies what was ticked: '' (undated), 'DATE' or 'DATE|PRIOR' for a prior ('|PRIOR' when the parent has no date). */

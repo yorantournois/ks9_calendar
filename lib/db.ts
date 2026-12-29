@@ -69,6 +69,9 @@ async function setup(pool: pg.Pool) {
     // Once: details, such as booking numbers. Files themselves are not in the database; see lib/store.ts.
     const v9 = await c.query(`insert into meta values ('extras') on conflict do nothing`)
     if (v9.rowCount) await c.query(`alter table items add column if not exists extras jsonb not null default '[]'`)
+    // Once: which day of the municipality's calendar an item came from.
+    const v10 = await c.query(`insert into meta values ('source') on conflict do nothing`)
+    if (v10.rowCount) await c.query(`alter table items add column if not exists source text`)
     await c.query(`create table if not exists places (id uuid primary key, name text not null, place text not null default '')`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }

@@ -300,7 +300,8 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
   const go = (n: number) => { const m = addMonths(month, n); setMonth(m); setDay(m === monthStart(now) ? now : m) }
   const list = byDay.get(day) ?? []
   const [more, setMore] = useState(false)
-  const events = upcomingEvents(data.items, now).filter(x => !filter.who || x.item.personId === filter.who)
+  // Pick-up days are in the calendar itself; here they would push everything else away.
+  const events = upcomingEvents(data.items.filter(i => !i.synced), now).filter(x => !filter.who || x.item.personId === filter.who)
   return (
     <main>
       <header className="month">

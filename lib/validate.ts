@@ -26,7 +26,7 @@ function cleanLeads(v: any, date: string | null): Lead[] {
   return [...leads.values()]
 }
 export const MAX_EXTRAS = 10
-/** Lines that were left empty are dropped. */
+/** A name or a text is enough; only lines that were left completely empty are dropped. */
 export function cleanExtras(v: any): Extra[] {
   const extras = new Map<string, Extra>()
   if (Array.isArray(v)) for (const x of v) {
@@ -34,7 +34,7 @@ export function cleanExtras(v: any): Extra[] {
     const file = x.file ? { type: String(x.file.type), size: Number(x.file.size) } : null
     if (file && (!TYPES.includes(file.type) || !Number.isInteger(file.size) || file.size < 1 || file.size > MAX_FILE)) throw new Invalid('This file cannot be used.')
     const extra = { id: x.id, label: text(x.label, 80), text: file ? '' : text(x.text, 4000), file }
-    if (file || extra.text) extras.set(x.id, extra)
+    if (file || extra.text || extra.label) extras.set(x.id, extra)
   }
   if (extras.size > MAX_EXTRAS) throw new Invalid(`There is room for ${MAX_EXTRAS} details at most.`)
   return [...extras.values()]

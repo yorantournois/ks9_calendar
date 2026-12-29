@@ -55,8 +55,8 @@ export function DetailsField({ extras, change, setBusy }: { extras: Extra[]; cha
   return <fieldset><legend>Details</legend>
     {!extras.length && <p className="explain">Things to have at hand: a booking number, a ticket, a QR code, a PDF.</p>}
     {extras.map((x, n) => <div className="prior" key={x.id} role="group" aria-label={`Detail ${n + 1}`}>
-      <input autoFocus={x.id === added} value={x.label} maxLength={80} placeholder={x.file ? 'Name, like Ticket' : 'Name, like Booking number'} aria-label="Name of this detail" onChange={e => set(x.id, { label: e.target.value })} />
-      {!x.file && <textarea rows={Math.min(6, x.text.split('\n').length)} value={x.text} maxLength={4000} placeholder="Number, code, link or text of an email" aria-label="Number, code, link or text" onChange={e => set(x.id, { text: e.target.value })} />}
+      {!x.file && <textarea autoFocus={x.id === added} rows={Math.min(6, x.text.split('\n').length)} value={x.text} maxLength={4000} placeholder="Number, code, link or text of an email" aria-label="Number, code, link or text" onChange={e => set(x.id, { text: e.target.value })} />}
+      <input value={x.label} maxLength={80} placeholder={x.file ? 'Name, like Ticket (optional)' : 'Name, like Booking number (optional)'} aria-label="Name of this detail, optional" onChange={e => set(x.id, { label: e.target.value })} />
       <div className="placelinks">
         {x.file && <><span className="filekind">{isPdf(x) ? 'PDF' : 'Photo'}, {fileSize(x.file.size)}</span><button type="button" className="link" onClick={() => setView(x)}>View</button></>}
         <button type="button" className="link red" onClick={() => change(xs => xs.filter(y => y.id !== x.id))}>Remove</button>
@@ -82,7 +82,7 @@ export function DetailsButton({ item, show }: { item: Item; show: (i: Item) => v
 export function DetailsSheet({ item, close, edit }: { item: Item; close: () => void; edit: () => void }) {
   return <Sheet title={item.title} close={close}>
     <div className="details">
-      {item.extras.map(x => <section key={x.id}>{(x.file || x.label) && <h3>{nameOf(x)}</h3>}{x.file ? <FileView x={x} /> : <TextView text={x.text} />}</section>)}
+      {item.extras.map(x => <section key={x.id}>{(x.file || (x.label && x.text)) && <h3>{nameOf(x)}</h3>}{x.file ? <FileView x={x} /> : <TextView text={x.text || x.label} />}</section>)}
       <button type="button" className="link" onClick={edit}>Edit</button>
     </div>
   </Sheet>

@@ -14,8 +14,9 @@ test('a file is judged by what is in it', () => {
   assert.equal(sniff(bytes('')), null)
 })
 test('empty lines are dropped, files stay', () => {
-  const x = cleanExtras([{ id: A, label: 'Code', text: ' ' }, { id: B, label: '', text: ' 12 ' }, { id: C, label: 'Ticket', text: 'x', file: { type: 'application/pdf', size: 9 } }])
+  const x = cleanExtras([{ id: A, label: ' ', text: ' ' }, { id: B, label: '', text: ' 12 ' }, { id: C, label: 'Ticket', text: 'x', file: { type: 'application/pdf', size: 9 } }])
   assert.deepEqual(x, [{ id: B, label: '', text: '12', file: null }, { id: C, label: 'Ticket', text: '', file: { type: 'application/pdf', size: 9 } }])
+  assert.equal(cleanExtras([{ id: A, label: 'Row 12', text: '' }])[0].label, 'Row 12')
   assert.throws(() => cleanExtras([{ id: A, file: { type: 'text/html', size: 9 } }]))
   assert.deepEqual(cleanExtras(undefined), [])
 })

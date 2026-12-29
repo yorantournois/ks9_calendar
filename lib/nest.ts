@@ -18,8 +18,8 @@ function before(day: string, time: string | null, start: string, parentTime: str
 /** A deadline stays one, as long as there is a day to go with it. */
 const due = (at: Pick<Lead, 'amount' | 'unit' | 'time'>, deadline: boolean, run = 0) => ({ ...at, ...(deadline && at.unit !== 'none' && { deadline: true as const, ...(run > 0 && { run }) }) })
 /** What goes along unchanged, left out when there is nothing. */
-const along = (x: { notes?: string; extras?: Lead['extras']; status?: Lead['status']; categoryId?: string | null }): Partial<Lead> =>
-  ({ ...(x.notes && { notes: x.notes }), ...(x.extras?.length && { extras: x.extras }), ...(x.status && x.status !== 'open' && { status: x.status }), ...(x.categoryId && { categoryId: x.categoryId }) })
+const along = (x: { notes?: string; extras?: Lead['extras']; status?: Lead['status']; categoryId?: string | null; remind?: number | null }): Partial<Lead> =>
+  ({ ...(x.notes && { notes: x.notes }), ...(x.extras?.length && { extras: x.extras }), ...(x.status && x.status !== 'open' && { status: x.status }), ...(x.categoryId && { categoryId: x.categoryId }), ...(x.remind != null && { remind: x.remind }) })
 
 /**
  * Moves a to-do under another item as a prior. Its own open priors move along beside it, and it keeps everything it has.
@@ -54,7 +54,7 @@ export function unnest(parent: Item, leadId: string, start: string, id: string):
     parent: { ...parent, leads: parent.leads.filter(l => l.id !== leadId) },
     todo: {
       id, kind: 'todo', title: lead.text || `Get ready for ${parent.title}`.slice(0, 200), notes: lead.notes ?? '', place: lead.place ?? '', extras: lead.extras ?? [], categoryId: lead.categoryId ?? parent.categoryId, personId: lead.personId ?? parent.personId,
-      date: day || null, endDate: null, time, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: !!lead.deadline && !!day, startDate: lead.deadline && lead.run && day ? addDays(day, -lead.run) : null, status: lead.status ?? 'open',
+      date: day || null, endDate: null, time, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: !!lead.deadline && !!day, startDate: lead.deadline && lead.run && day ? addDays(day, -lead.run) : null, status: lead.status ?? 'open', remind: day ? lead.remind ?? null : null,
     },
   }
 }

@@ -1,3 +1,4 @@
+import { cleanRemind } from './remind.ts'
 import { addDays, diffDays, isDate } from './dates.ts'
 import { tidy } from './repeat.ts'
 import { MAX_FILE, TYPES } from './files.ts'
@@ -19,7 +20,7 @@ function leadExtras(l: any, unit: Lead['unit']): Partial<Lead> {
   return {
     ...(deadline && { deadline: true as const }), ...(deadline && Number.isInteger(l.run) && l.run >= 1 && l.run <= 365 && { run: l.run }),
     ...(unit === 'days' && isTime(l.time) && { time: l.time }), ...(isId(l.categoryId) && { categoryId: l.categoryId }),
-    ...(status && status !== 'open' && { status }), ...(notes && { notes }), ...(extras.length > 0 && { extras }),
+    ...(status && status !== 'open' && { status }), ...(notes && { notes }), ...(extras.length > 0 && { extras }), ...(unit !== 'none' && cleanRemind(l.remind) !== null && { remind: cleanRemind(l.remind)! }),
   }
 }
 function cleanLeads(v: any, date: string | null): Lead[] {
@@ -101,6 +102,7 @@ export function cleanItem(v: any): Item {
     categoryId: !event && isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,
     date, endDate, time, endTime,
     repeat: pattern?.repeat ?? 'none', until,
+    remind: date ? cleanRemind(v.remind) : null,
     leads: cleanLeads(v.leads, date), follows: cleanFollows(v.follows), awaiting: !event && (v.awaiting === 'event' || v.awaiting === 'todo') ? v.awaiting : null,
     deadline, startDate: shifted === date ? null : shifted, status: event ? 'open' : STATUSES.find(s => s.id === v.status)?.id ?? 'open',
     type, partyOf: event && !type && isId(v.partyOf) ? v.partyOf : null,

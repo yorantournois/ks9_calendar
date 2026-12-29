@@ -35,7 +35,7 @@ export default function PriorSheet({ draft, lists, data, send, close, openParent
         </button>
         {!isNew && <LinkedLists {...lists} item={parent} leadId={lead.id} start={draft.start ?? ''} />}
         <div className="prior plain"><PriorFields focus={isNew} lead={lead} date={draft.start ?? parent.date} time={parent.time} people={data.people} places={data.places} send={send} set={p => { setLead(l => ({ ...l, ...p })); setError('') }} /></div>
-        <PriorMore lead={lead} parent={parent} data={data} set={p => { setLead(l => ({ ...l, ...p })); setError('') }} change={f => setLead(l => ({ ...l, extras: f(l.extras ?? []) }))} setBusy={setBusy} {...(!isNew && { closed, setClosed })} />
+        <PriorMore lead={lead} parent={parent} date={draft.start ?? parent.date} time={parent.time} data={data} set={p => { setLead(l => ({ ...l, ...p })); setError('') }} change={f => setLead(l => ({ ...l, extras: f(l.extras ?? []) }))} setBusy={setBusy} {...(!isNew && { closed, setClosed })} />
         {parent.repeat !== 'none' && <p className="explain">{parent.title} repeats, so this counts every time.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{isNew ? 'Add' : 'Save'}</button>

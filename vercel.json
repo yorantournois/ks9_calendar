@@ -1,5 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["fra1"],
-  "crons": [{ "path": "/api/sync", "schedule": "0 3 * * *" }]
+  "crons": [{ "path": "/api/sync", "schedule": "0 3 * * *" }],
+  "functions": {
+    "app/api/remind/route.ts": {
+      "maxDuration": 60,
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "reminders", "retryAfterSeconds": 60, "maxDeliveries": 5 }]
+    }
+  }
 }

@@ -1,5 +1,6 @@
 import { generateVAPIDKeys, sendNotification } from 'web-push'
 import { q } from './db.ts'
+import { BOTH } from './types.ts'
 
 /** What one phone gives to be reached: an address at Apple, Google or Mozilla, and the keys to lock a message with. */
 export type Phone = { endpoint: string; keys: { p256dh: string; auth: string } }
@@ -24,11 +25,14 @@ export async function keys(): Promise<{ publicKey: string; privateKey: string }>
   await q(`insert into settings (key, value) values ('push', $1) on conflict do nothing`, [JSON.stringify(generateVAPIDKeys())])
   return (await read())!
 }
-export const savePhone = (p: Phone) => q('insert into phones (endpoint, p256dh, auth) values ($1, $2, $3) on conflict (endpoint) do update set p256dh = $2, auth = $3', [p.endpoint, p.keys.p256dh, p.keys.auth])
+/** Keeps whose phone it is, unless that is given. Returns it. */
+export const savePhone = async (p: Phone, person: string | null) => (await q<{ person: string | null }>(`insert into phones (endpoint, p256dh, auth, person_id) values ($1, $2, $3, $4)
+  on conflict (endpoint) do update set p256dh = $2, auth = $3, person_id = coalesce($4, phones.person_id) returning person_id person`, [p.endpoint, p.keys.p256dh, p.keys.auth, person])).rows[0].person
 export const dropPhone = (endpoint: string) => q('delete from phones where endpoint = $1', [endpoint])
-export async function findPhone(endpoint: string): Promise<Phone | null> {
-  const { rows: [r] } = await q<{ endpoint: string; p256dh: string; auth: string }>('select endpoint, p256dh, auth from phones where endpoint = $1', [endpoint])
-  return r ? { endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } } : null
+/** Who gets the reminders of someone: their own phones, and those that nobody said whose they are. Things for both or for nobody go to all. */
+export async function phonesFor(person: string | null): Promise<Phone[]> {
+  const { rows } = await q<{ endpoint: string; p256dh: string; auth: string; person: string | null }>('select endpoint, p256dh, auth, person_id person from phones')
+  return rows.filter(r => !person || person === BOTH || !r.person || r.person === person).map(r => ({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }))
 }
 
 /** Sends one message. 'gone' means that the phone no longer takes them; it is then forgotten. */

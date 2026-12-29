@@ -72,6 +72,10 @@ async function setup(pool: pg.Pool) {
     // Once: which day of the municipality's calendar an item came from.
     const v10 = await c.query(`insert into meta values ('source') on conflict do nothing`)
     if (v10.rowCount) await c.query(`alter table items add column if not exists source text`)
+    // Once: taking out the trash moves from 16:00 to 20:00, except where someone already picked another moment.
+    const v11 = await c.query(`insert into meta values ('trash-at-20') on conflict do nothing`)
+    if (v11.rowCount) await c.query(`update items set leads = (select jsonb_agg(case when l->>'id' = 'out' and l->>'unit' = 'hours' and l->>'amount' = '8' then l || '{"amount":4}' else l end order by n)
+      from jsonb_array_elements(leads) with ordinality x(l, n)) where source is not null and leads <> '[]'`)
     await c.query(`create table if not exists places (id uuid primary key, name text not null, place text not null default '')`)
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }

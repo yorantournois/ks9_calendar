@@ -21,11 +21,11 @@ const NAMES: [RegExp, string][] = [
   [/^gf/i, 'food and garden waste'], [/papier/i, 'paper and cardboard'], [/rest.*pmd/i, 'rest and plastic'], [/kerstbo/i, 'Christmas trees'],
   [/pmd|plastic/i, 'plastic'], [/rest/i, 'rest waste'],
 ]
-/** An external event on the day itself, with a prior for Yoran to take it outside. */
+/** An external event on the day itself, with a prior for Yoran to take it outside: 4 hours before the day starts, so at 20:00. */
 export function pickupItem(p: Pickup, id: string): Item {
   const what = NAMES.find(([r]) => r.test(p.what))?.[1] ?? p.what
   return {
     id, kind: 'event', title: `Pick-up: ${what}`, notes: '', place: '', extras: [], categoryId: null, personId: null, date: p.date, endDate: null, time: null, endTime: null, repeat: 'none',
-    leads: [{ id: 'out', text: `Take out the trash: ${what}`, amount: 8, unit: 'hours', personId: PEOPLE[1].id }], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', synced: true,
+    leads: [{ id: 'out', text: `Take out the trash: ${what}`, amount: 4, unit: 'hours', personId: PEOPLE[1].id }], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', synced: true,
   }
 }

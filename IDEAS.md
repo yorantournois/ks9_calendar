@@ -3,7 +3,7 @@
 ## To build
 
 
-- [ ] Holidays (Yoran, 29 Dec 2026, not yet): an itinerary with travel, locations and files per day; repeating to-dos pause while a holiday is going on, except the ones marked to keep going, like allergy medicine. Collected in the doc "Holidays in KS9 Home"; read that first
+- [ ] Holidays (Yoran, 29 Dec 2026, not yet): an itinerary with travel, locations and files per day; repeating to-dos pause while a holiday is going on, except the ones marked to keep going, like allergy medicine; any other task or event can be put on hold, skipped or removed. Skipped may become a status of to-dos. Collected in the doc "Holidays in KS9 Home"; read that first
 
 ## Suggested, not decided
 

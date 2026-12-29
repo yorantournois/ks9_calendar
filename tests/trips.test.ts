@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { daysOf, endsAt, nextTravel, plansFor, startsAt, trips } from '../lib/trips.ts'
+import { AIRPORTS } from '../lib/airports.ts'
+import { checkInAt, connection, daysOf, endsAt, nextTravel, plansFor, startsAt, trips } from '../lib/trips.ts'
 import { BOTH, PEOPLE, type Item } from '../lib/types.ts'
 import { cleanItem, cleanPlan } from '../lib/validate.ts'
 import { CITIES, clockIn, isZone, lasting, moment } from '../lib/zones.ts'
@@ -46,4 +47,19 @@ test('a plan is for everyone on the trip, unless it says otherwise', () => {
 test('the trip that matters now comes first', () => {
   const t = [trip({ title: 'later', date: '2027-03-01', endDate: '2027-03-04' }), trip({ title: 'over', date: '2026-12-01', endDate: '2026-12-04' }), trip({ title: 'now' })]
   assert.deepEqual(trips(t, '2027-01-02').map(i => i.title), ['now', 'later', 'over'])
+})
+test('flights connect with a layover, unless you sleep in between', () => {
+  const LON = 'Europe/London', leg = (from: string, to: string, checkIn?: string) => ({ by: 'flight', from, to, checkIn })
+  const a = plan({ id: 'a', kind: 'travel', zone: AMS, time: '10:20', endZone: LON, endTime: '10:45', leg: leg('ams', 'LHR', '08:20') }), b = plan({ id: 'b', kind: 'travel', zone: LON, time: '12:50', endZone: NY, endTime: '15:50', leg: leg('LHR', 'JFK') })
+  assert.equal(a.leg?.from, 'AMS')
+  assert.equal(lasting(connection(a, [b, a])!.wait), '2 h 5 min')
+  assert.equal(connection(b, [b, a]), null)
+  const c = { ...b, date: '2027-01-03', time: '08:00', endTime: '11:00' }, bed = plan({ id: 's', kind: 'stay', zone: LON, time: '15:00', endDate: '2027-01-03' })
+  assert.ok(connection(a, [a, c])); assert.equal(connection(a, [a, c, bed]), null)
+  assert.equal(checkInAt(a), moment('2027-01-02', '08:20', AMS))
+  assert.equal(checkInAt(plan({ kind: 'travel', time: '00:30', leg: leg('JFK', 'AMS', '22:00') })), moment('2027-01-01', '22:00', NY))
+})
+test('every airport has a city and a real time zone', () => {
+  assert.ok(Object.keys(AIRPORTS).length > 130)
+  for (const [code, a] of Object.entries(AIRPORTS)) assert.ok(/^[A-Z]{3}$/.test(code) && a.city && isZone(a.zone), code)
 })

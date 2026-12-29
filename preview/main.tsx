@@ -2,7 +2,7 @@
 import { createRoot } from 'react-dom/client'
 import App from '../components/App.tsx'
 import { addDays, today, weekStart } from '../lib/dates.ts'
-import { PEOPLE, type Plan, type Data, type Follow, type Item, type List } from '../lib/types.ts'
+import { PEOPLE, type Leg, type Plan, type Data, type Follow, type Item, type List } from '../lib/types.ts'
 import { endOfDay, tickLists } from '../lib/lists.ts'
 import { dueFollows, spawn, type Moment } from '../lib/follow.ts'
 import { nest, nestAfter, unnest } from '../lib/nest.ts'
@@ -22,21 +22,24 @@ function sampleLists(link = true): List[] {
   return [of('Groceries', ['Eggs', 'Milk', 'Coffee', 'Dishwasher tablets', 'Bananas', 'Rice', 'Butter', 'Apples', 'Olive oil'], link ? { itemId: GROCERIES, leadId: 'a' } : {}), of('Questions for the landlord', ['When is the boiler check?', 'Can we paint the hallway?'])]
 }
 const sampleWords = [{ id: id(960), name: 'Errands', color: 'purple' }, { id: id(961), name: 'Returns', color: 'pink' }, { id: id(962), name: 'Cooking', color: 'sand' }]
-const NY = 'America/New_York', AMS = 'Europe/Amsterdam', TICKET = { type: 'image/png', size: 4200 }
+const leg = (by: Leg['by'], number: string, from: string, to: string, checkIn: string | null = null, terminal = '', spot = '', seat = '', toTerminal = ''): Leg => ({ by, number, from, to, checkIn, terminal, spot, seat, toTerminal })
+const LON = 'Europe/London', NY = 'America/New_York', AMS = 'Europe/Amsterdam', TICKET = { type: 'image/png', size: 4200 }
 function sampleTrip(): Item {
   const [su] = PEOPLE.map(p => p.id), D = (n: number) => addDays(today(), n)
   const plan = (p: Partial<Plan> & Pick<Plan, 'id' | 'kind' | 'title' | 'date'>): Plan => ({ time: null, zone: NY, endDate: null, endTime: null, endZone: p.zone ?? NY, place: '', toPlace: '', notes: '', personId: null, extras: [], ...p })
   const text = (n: number, label: string, t: string) => ({ id: id(n), label, text: t, file: null }), code = (n: number, label: string) => ({ id: id(n), label, text: '', file: TICKET })
-  return { id: id(990), kind: 'event', title: 'New York and Boston', type: 'holiday', notes: '', place: '', extras: [text(991, 'Travel insurance', 'Policy 88-1203')], categoryId: null, personId: PEOPLE[2].id, date: D(-1), endDate: D(6), time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', plans: [
-    plan({ id: 'fly1', kind: 'travel', title: 'Flight to New York', date: D(-1), time: '13:15', zone: AMS, endTime: '15:30', endZone: NY, extras: [text(9001, 'Booking', 'X7K2PQ'), code(9002, 'Boarding pass')] }),
-    plan({ id: 'hotel1', kind: 'stay', title: 'Hotel in Brooklyn', date: D(-1), time: '16:00', endDate: D(1), endTime: '11:00', place: 'Brooklyn Bridge Park, New York', extras: [text(9003, 'Confirmation', '40921')] }),
-    plan({ id: 'museum', kind: 'activity', title: 'Museum of Modern Art', date: D(0), time: '10:30', place: 'MoMA, New York', extras: [code(9004, 'Tickets')] }),
-    plan({ id: 'walk', kind: 'activity', title: 'Walk over the Brooklyn Bridge', date: D(0) }),
-    plan({ id: 'train', kind: 'travel', title: 'Train to Boston', date: D(1), time: '11:00', endTime: '14:55', place: 'Moynihan Train Hall, New York', extras: [text(9005, 'Seats', 'Coach 4, 12A and 12B'), code(9006, 'Train tickets')] }),
-    plan({ id: 'hotel2', kind: 'stay', title: 'Apartment in Boston', date: D(1), time: '15:00', endDate: D(5), endTime: '10:00', place: 'Beacon Hill, Boston', extras: [text(9007, 'Door code', '7714')] }),
-    plan({ id: 'dinner', kind: 'activity', title: 'Dinner with an old classmate', date: D(3), time: '19:00', personId: su }),
-    plan({ id: 'whales', kind: 'activity', title: 'Boat trip', date: D(4), time: '12:00', endTime: '15:30', place: 'Long Wharf, Boston' }),
-    plan({ id: 'fly2', kind: 'travel', title: 'Flight home', date: D(5), time: '18:10', endDate: D(6), endTime: '07:20', endZone: AMS, place: 'Logan Airport, Boston', extras: [text(9008, 'Booking', 'X7K2PQ')] }),
+  return { id: id(990), kind: 'event', title: 'New York and Boston', type: 'holiday', notes: '', place: '', extras: [text(991, 'Travel insurance', 'Policy 88-1203')], categoryId: null, personId: PEOPLE[2].id, date: D(1), endDate: D(8), time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', plans: [
+    plan({ id: 'fly1', kind: 'travel', title: 'Flight to London', date: D(1), time: '10:20', zone: AMS, endTime: '10:45', endZone: LON, place: 'Schiphol Airport', leg: leg('flight', 'KS 101', 'AMS', 'LHR', '08:20', '2', 'D14', '14A, 14B', '4'), extras: [text(9001, 'Booking', 'X7K2PQ'), code(9002, 'Boarding pass')] }),
+    plan({ id: 'fly1b', kind: 'travel', title: 'Flight to New York', date: D(1), time: '12:50', zone: LON, endTime: '15:50', endZone: NY, place: 'Heathrow Terminal 4', leg: leg('flight', 'KS 204', 'LHR', 'JFK', null, '4', 'B32', '31H, 31J', '8'), extras: [code(9009, 'Boarding pass')] }),
+    plan({ id: 'taxi', kind: 'travel', title: 'Taxi to the hotel', date: D(1), time: '17:00', endTime: '17:50', leg: leg('car', '', 'JFK', 'Brooklyn') }),
+    plan({ id: 'hotel1', kind: 'stay', title: 'Hotel in Brooklyn', date: D(1), time: '16:00', endDate: D(3), endTime: '11:00', place: 'Brooklyn Bridge Park, New York', extras: [text(9003, 'Confirmation', '40921'), text(9010, 'Breakfast', 'Included, 07:00 to 10:30')] }),
+    plan({ id: 'museum', kind: 'activity', title: 'Museum of Modern Art', date: D(2), time: '10:30', place: 'MoMA, New York', extras: [code(9004, 'Tickets')] }),
+    plan({ id: 'walk', kind: 'activity', title: 'Walk over the Brooklyn Bridge', date: D(2) }),
+    plan({ id: 'train', kind: 'travel', title: 'Train to Boston', date: D(3), time: '12:00', endTime: '15:55', place: 'Moynihan Train Hall, New York', leg: leg('train', 'KS 2160', 'New York', 'Boston', null, '', '11', '12A and 12B'), extras: [code(9006, 'Train tickets')] }),
+    plan({ id: 'hotel2', kind: 'stay', title: 'Apartment in Boston', date: D(3), time: '15:00', endDate: D(7), endTime: '10:00', place: 'Beacon Hill, Boston', extras: [text(9007, 'Door code', '7714'), text(9011, 'Wifi', 'beaconhill / lighthouse')] }),
+    plan({ id: 'dinner', kind: 'activity', title: 'Dinner with an old classmate', date: D(5), time: '19:00', personId: su }),
+    plan({ id: 'whales', kind: 'activity', title: 'Boat trip', date: D(6), time: '12:00', endTime: '15:30', place: 'Long Wharf, Boston' }),
+    plan({ id: 'fly2', kind: 'travel', title: 'Flight home', date: D(7), time: '18:10', endDate: D(8), endTime: '07:20', endZone: AMS, place: 'Logan Airport, Boston', leg: leg('flight', 'KS 618', 'BOS', 'AMS', '15:10', 'E', 'E8', '22A, 22B', '3'), extras: [text(9008, 'Booking', 'X7K2PQ'), code(9012, 'Boarding pass')] }),
   ] }
 }
 /** A picture that looks like a code but holds nothing. */
@@ -108,9 +111,9 @@ try {
   }
 } catch {}
 try {
-  if (!localStorage.getItem(KEY + '-trip')) {
-    localStorage.setItem(KEY + '-trip', '1')
-    if (!data.items.some(i => i.id === id(990))) data.items = [...data.items.map(i => (i.title === 'Weekend in Ghent' ? { ...i, date: addDays(today(), 19), endDate: addDays(today(), 21) } : i)), sampleTrip()]
+  if (localStorage.getItem(KEY + '-trip') !== '2') {
+    localStorage.setItem(KEY + '-trip', '2')
+    data.items = [...data.items.filter(i => i.id !== id(990)).map(i => (i.title === 'Weekend in Ghent' ? { ...i, date: addDays(today(), 19), endDate: addDays(today(), 21) } : i)), sampleTrip()]
   }
 } catch {}
 try { const day = localStorage.getItem(KEY + '-day'); if (day && day < today()) data.lists = endOfDay(data.lists, data.items) } catch {}
@@ -230,7 +233,7 @@ async function pretendFiles(id: string, init?: RequestInit) {
   if (init?.method !== 'POST') {
     let kept = files.get(id)
     try { kept ??= localStorage.getItem(`${KEY}-file-${id}`) ?? undefined } catch {}
-    if (!kept && [9002, 9004, 9006].some(n => id === sampleId(n))) return fakeCode()
+    if (!kept && [9002, 9004, 9006, 9009, 9012].some(n => id === sampleId(n))) return fakeCode()
     if (!kept) return Response.json({ error: 'The preview did not keep this file.' }, { status: 404 })
     const [head, body] = kept.split(',')
     return new Response(Uint8Array.from(atob(body), c => c.charCodeAt(0)), { headers: { 'Content-Type': head.slice(5, -7) } })

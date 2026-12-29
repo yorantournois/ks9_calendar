@@ -19,13 +19,27 @@ export const sorted = (plans: Plan[]) => [...plans].sort(order)
 /** The journey you are on, or else the next one. */
 export const nextTravel = (plans: Plan[], now: number) => sorted(plans.filter(p => p.kind === 'travel')).find(p => endsAt(p) > now)
 
-export type TripDay = { day: string; n: number; stay: Plan[]; list: Plan[] }
+/** When to be at check-in. A time after the departure means the evening before. */
+export function checkInAt(p: Plan): number | null {
+  if (!p.leg?.checkIn || !p.time) return null
+  return moment(p.leg.checkIn > p.time ? addDays(p.date, -1) : p.date, p.leg.checkIn, p.zone)
+}
+/** The journey that connects to this one, with the time in between: from the same place, within a day. */
+export function connection(p: Plan, plans: Plan[]): { to: Plan; wait: number } | null {
+  if (!p.leg?.to || !p.endTime) return null
+  const at = endsAt(p), to = sorted(plans).find(x => x.kind === 'travel' && x.id !== p.id && x.time && x.leg?.by !== 'car' && x.leg?.from.toLowerCase() === p.leg!.to.toLowerCase() && startsAt(x) >= at && startsAt(x) - at < 864e5)
+  // Sleeping in between makes it a stop, not a layover.
+  return to && !plans.some(s => s.kind === 'stay' && startsAt(s) >= at - 36e5 && startsAt(s) < startsAt(to)) ? { to, wait: startsAt(to) - at } : null
+}
+export const nightsOf = (p: Plan) => (p.endDate ? diffDays(p.date, p.endDate) : 0)
+
+export type TripDay = { day: string; n: number; leaving: Plan[]; landing: Plan[]; stay: Plan[]; list: Plan[] }
 /** The days of a trip, with where you sleep that night and what is planned. A plan just outside the trip gets its day too. */
 export function daysOf(trip: Item, plans: Plan[]): TripDay[] {
   const first = [trip.date!, ...plans.map(p => p.date)].sort()[0], last = [trip.endDate ?? trip.date!, ...plans.map(lastDay)].sort().at(-1)!
   return Array.from({ length: Math.min(120, diffDays(first, last) + 1) }, (_, i) => {
     const day = addDays(first, i)
-    return { day, n: diffDays(trip.date!, day) + 1, stay: sorted(plans.filter(p => p.kind === 'stay' && p.date <= day && day < lastDay(p))), list: sorted(plans.filter(p => p.kind !== 'stay' && p.date === day)) }
+    return { day, n: diffDays(trip.date!, day) + 1, landing: sorted(plans.filter(p => p.kind === 'travel' && p.endDate === day)), leaving: sorted(plans.filter(p => p.kind === 'stay' && p.endDate === day)), stay: sorted(plans.filter(p => p.kind === 'stay' && p.date <= day && day < lastDay(p))), list: sorted(plans.filter(p => p.kind !== 'stay' && p.date === day)) }
   })
 }
 /** Trips to choose from, the one that matters now first: going on, then coming up, then just over. */

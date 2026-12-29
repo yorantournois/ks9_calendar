@@ -103,4 +103,9 @@ export type Plan = {
   id: string; kind: PlanKind; title: string; date: string; time: string | null; zone: string
   endDate: string | null; endTime: string | null; endZone: string
   place: string; toPlace: string; notes: string; personId: string | null; extras: Extra[]
+  /** Travel only. */
+  leg?: Leg | null
 }
+export const LEG_KINDS = ['flight', 'train', 'car', 'other'] as const
+/** from and to are airport codes for a flight, else names of stations or places. spot is the gate or platform. checkIn is on the clock where you leave. */
+export type Leg = { by: typeof LEG_KINDS[number]; number: string; from: string; to: string; checkIn: string | null; terminal: string; spot: string; toTerminal: string; seat: string }

@@ -2,7 +2,7 @@ import { HOME_ZONE, isZone, moment } from './zones.ts'
 import { addDays, diffDays, isDate } from './dates.ts'
 import { tidy } from './repeat.ts'
 import { MAX_FILE, TYPES } from './files.ts'
-import { STATUSES, type Category, type EventType, type Extra, type Follow, type Item, type Lead, type ListKind, type Plan, type Spot, type Tag } from './types.ts'
+import { LEG_KINDS, STATUSES, type Leg, type Category, type EventType, type Extra, type Follow, type Item, type Lead, type ListKind, type Plan, type Spot, type Tag } from './types.ts'
 
 /** Colours for to-do categories. Red is left out: it always means an event. Teal and orange are Su and Yoran. */
 export const COLORS = ['blue', 'green', 'purple', 'lime', 'pink', 'sand']
@@ -108,6 +108,10 @@ export function cleanList(v: any) {
   return { id: v.id, name, kind: (v.kind === 'checklist' ? 'checklist' : 'list') as ListKind, itemId, leadId: itemId && isLeadId(v.leadId) ? v.leadId : null }
 }
 export const MAX_PLANS = 100
+function cleanLeg(v: any): Leg {
+  const by = LEG_KINDS.find(k => k === v?.by) ?? 'other', code = (x: unknown) => { const t = text(x, 60); return by === 'flight' && t.length === 3 ? t.toUpperCase() : t }
+  return { by, number: text(v?.number, 20), from: code(v?.from), to: code(v?.to), checkIn: isTime(v?.checkIn) ? v.checkIn : null, terminal: text(v?.terminal, 20), spot: text(v?.spot, 20), toTerminal: text(v?.toTerminal, 20), seat: text(v?.seat, 40) }
+}
 export function cleanPlan(v: any): Plan {
   if (!isLeadId(v?.id)) throw new Invalid('This plan has no valid id.')
   const kind = v.kind === 'travel' || v.kind === 'stay' ? v.kind : 'activity', title = text(v.title, 200)
@@ -119,7 +123,7 @@ export function cleanPlan(v: any): Plan {
   const time = isTime(v.time) ? v.time : null, endTime = isTime(v.endTime) ? v.endTime : null
   const at = (d: string, t: string | null, z: string) => moment(d, t ?? '12:00', z)
   if ((kind === 'travel' || (time && endTime)) && (time && endTime ? at(endDate ?? v.date, endTime, endZone) <= at(v.date, time, zone) : !!endDate && diffDays(v.date, endDate) < -1)) throw new Invalid(kind === 'travel' ? 'This arrives before it leaves. Check the dates and time zones.' : 'This ends before it starts.')
-  return { id: v.id, kind, title, date: v.date, time, zone, endDate, endTime, endZone, place: text(v.place, 1000), toPlace: text(v.toPlace, 1000), notes: text(v.notes, 4000), personId: isId(v.personId) ? v.personId : null, extras: cleanExtras(v.extras) }
+  return { id: v.id, kind, title, date: v.date, time, zone, endDate, endTime, endZone, place: text(v.place, 1000), toPlace: text(v.toPlace, 1000), notes: text(v.notes, 4000), personId: isId(v.personId) ? v.personId : null, extras: cleanExtras(v.extras), leg: kind === 'travel' && v.leg ? cleanLeg(v.leg) : null }
 }
 export function cleanEntry(v: any) {
   const t = text(v?.text, 200)

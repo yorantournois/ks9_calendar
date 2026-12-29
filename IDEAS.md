@@ -8,6 +8,7 @@
 - [ ] "Paste a list" box: every line becomes a to-do
 - [ ] Phone notifications (parked by Yoran on 28 Dec 2026): morning overview around 8:00, plus a message when a timed item is due; exact times need a timer service such as Upstash QStash. To decide: minutes before an event, and who gets unassigned items
 - [ ] Suggest things often added to a list ("mi" gives "milk")
+- [ ] Address search inside the app (skipped on 29 Dec 2026): Photon for places and PDOK Locatieserver for Dutch addresses are free, but could not be tested from here
 - [ ] Layout for a laptop screen
 
 ## Already there

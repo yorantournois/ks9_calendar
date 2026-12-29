@@ -192,8 +192,7 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
             hint={`It waits under ${target.i.title}${it.date ? ' and loses its date' : ''}. When that is ${target.i.kind === 'event' ? 'over' : 'done'}, you pick the date.${target.i.repeat !== 'none' ? ' That repeats, so this comes after it every time.' : ''}`} />}
         </fieldset>
         {draft.isNew ? <NewLists data={data} links={links} setLinks={setLinks} /> : <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
-        <div><label>Location<input value={it.place} maxLength={1000} onChange={e => set({ place: e.target.value })} placeholder="Address, name or Google Maps link" autoComplete="off" /></label>
-          {place(it.place) && <a className="link maplink" href={place(it.place)!.url} target="_blank" rel="noreferrer">Open in {/google|goo\.gl/.test(place(it.place)!.url) ? 'Google Maps' : 'browser'}</a>}</div>
+        <PlaceField value={it.place} set={place => set({ place })} />
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{target ? `Add as ${target.as === 'prior' ? 'prior' : 'posterior'}` : draft.isNew || draft.intro ? 'Add' : 'Save'}</button>
@@ -204,6 +203,28 @@ export default function ItemSheet({ draft, lists, data, send, close }: { lists: 
       {picking && <Picker data={data} done={lists.done} now={now} title={picking === 'prior' ? 'Add as prior to' : 'Add as posterior of'} without={it.id} close={() => setPicking(null)} onPick={x => { setInto({ id: x.itemId, start: x.start, as: picking }); setError('') }} />}
     </Sheet>
   )
+}
+/** A location to type, or to find in Google Maps and bring back as a copied link. */
+function PlaceField({ value, set }: { value: string; set: (v: string) => void }) {
+  const [hint, setHint] = useState('')
+  const found = place(value), linked = /https?:\/\//i.test(value)
+  async function paste() {
+    try {
+      const text = (await navigator.clipboard.readText()).trim()
+      if (!text) return setHint('Nothing is copied yet. In Google Maps, tap Share and then Copy link.')
+      // What was typed stays as the name in front of a bare link.
+      const name = value.replace(/https?:\/\/\S+/gi, '').trim()
+      set((/^https?:\/\/\S+$/i.test(text) && name ? `${name} ${text}` : text).slice(0, 1000)); setHint('')
+    } catch { setHint('Pasting is not allowed here. Hold the field and choose Paste instead.') }
+  }
+  return <div>
+    <label>Location<input value={value} maxLength={1000} onChange={e => { set(e.target.value); setHint('') }} placeholder="Address, name or Google Maps link" autoComplete="off" /></label>
+    <div className="placelinks">
+      <a className="link maplink" href={found?.url ?? 'https://www.google.com/maps'} target="_blank" rel="noreferrer">{linked ? 'Open link' : 'Find in Google Maps'}</a>
+      <button type="button" className="link" onClick={paste}>Paste link</button>
+    </div>
+    {hint && <p className="explain" role="status">{hint}</p>}
+  </div>
 }
 function Under({ text, title, hint, change, cancel }: { text: string; title: string; hint: string; change: () => void; cancel: () => void }) {
   return <div className="prior">

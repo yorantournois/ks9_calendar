@@ -11,3 +11,7 @@ const SHAPES: Record<Status | 'closed', React.ReactNode> = {
 export default function StatusIcon({ status }: { status: Status | 'closed' }) {
   return <svg className="sicon" viewBox="0 0 24 24" aria-hidden>{SHAPES[status]}</svg>
 }
+/** Behind the name of anything that repeats. It stays with the last word, so it never ends up alone on a line. */
+export function Repeats() {
+  return <span className="repeats">{'\u2060'}<svg viewBox="0 0 24 24" aria-hidden><path d="M4.500 11V9.500a3.500 3.500 0 0 1 3.500-3.500h11.500M16 2.500 19.500 6 16 9.500M19.500 13v1.500a3.500 3.500 0 0 1-3.500 3.500H4.500M8 21.500 4.500 18 8 14.500" /></svg><span className="vh"> repeats</span></span>
+}

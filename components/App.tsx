@@ -17,7 +17,7 @@ import { Pin } from './Places.tsx'
 import PriorSheet from './PriorSheet.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Settings from './Settings.tsx'
-import StatusIcon from './StatusIcon.tsx'
+import StatusIcon, { Repeats } from './StatusIcon.tsx'
 
 export type Send = (body: Record<string, unknown>, optimistic?: (d: Data) => Data) => Promise<string | null>
 type Tab = 'home' | 'calendar' | 'todo' | 'board' | 'lists'
@@ -216,7 +216,7 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested }
     <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-lead={!!lead} data-nested={!!nested} data-deadline={e.role === 'deadline'}>
       {e.tickable ? <Check on={e.done} label={`Done: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}
       <div className="cellbody"><button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
-        <span className="title">{title}</span>
+        <span className="title">{title}{item.repeat !== 'none' && !nested && <Repeats />}</span>
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
         {!lead && !e.done && item.kind === 'todo' && item.status !== 'open' && <span className="status"><StatusIcon status={item.status} />{STATUSES.find(s => s.id === item.status)?.name}</span>}
       </button>

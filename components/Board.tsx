@@ -6,7 +6,7 @@ import { STATUSES, type Data, type Item, type Status } from '../lib/types.ts'
 import { DAY, KEEP_DAYS } from '../lib/wipe.ts'
 import useFilters, { passes, Switch, type Filter } from './Filters.tsx'
 import type { Draft } from './ItemSheet.tsx'
-import StatusIcon from './StatusIcon.tsx'
+import StatusIcon, { Repeats } from './StatusIcon.tsx'
 
 type Column = Status | 'closed'
 type Card = { item: Item; start: string; col: Column; open: number; sort: string }
@@ -148,7 +148,7 @@ export default function Board({ data, done, now, filter, setFilter, tick, setSta
 function Face({ card: { item, start, col, open }, data, now }: { card: Card; data: Data; now: string }) {
   const cat = data.categories.find(c => c.id === item.categoryId), person = data.people.find(p => p.id === item.personId)
   return <>
-    <span className="title" data-closed={col === 'closed'}>{item.title}</span>
+    <span className="title" data-closed={col === 'closed'}>{item.title}{item.repeat !== 'none' && <Repeats />}</span>
     {(cat || person || start || open > 0) && <span className="facts">
       {start && <span className={item.deadline ? 'due' : ''} data-late={col !== 'closed' && start < now}>{item.deadline ? `Deadline ${relative(start, now)}` : relative(start, now)}</span>}
       {open > 0 && <span>{open === 1 ? '1 prior first' : `${open} priors first`}</span>}

@@ -176,3 +176,4 @@ button.where { text-align: left } .filekind { color: var(--soft); font-size: .93
 .shot { display: block; width: 100%; max-height: 70dvh; object-fit: contain; background: #fff; border-radius: 8px }
 .placefield { display: grid; gap: 8px } .placefield .placelinks { flex-wrap: wrap; gap: 0 20px } .spot { display: grid; gap: 14px } ul + .chip.new { margin-top: 10px } .empty + .chip.new { margin-top: 8px } .row.place { padding-left: 14px }
 .prior .placelinks .link { margin-left: 0 } .prior .placelinks .link.red { margin-left: auto }
+.repeats { position: relative; white-space: nowrap } .repeats svg { display: inline-block; width: 16px; height: 16px; margin-left: 6px; vertical-align: -1px; color: var(--soft); stroke-width: 2.2 }

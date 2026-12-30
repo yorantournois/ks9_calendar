@@ -1,11 +1,10 @@
 import { addDays, diffDays } from './dates.ts'
-import { isFor, type Item, type Plan } from './types.ts'
+import type { Item, Plan } from './types.ts'
 import { HOME_ZONE, moment } from './zones.ts'
 
 export const isTrip = (i: Item) => i.kind === 'event' && i.type === 'holiday' && !!i.date
-/** A plan without a person is for whoever the trip is for. */
-export const planFor = (trip: Item, p: Plan) => p.personId ?? trip.personId
-export const plansFor = (trip: Item, who: string) => (trip.plans ?? []).filter(p => { if (p.id === PAGE) return false; const id = planFor(trip, p); return !id || isFor(id, who) })
+/** Every plan is for whoever the trip is for. */
+export const plansOf = (trip: Item) => (trip.plans ?? []).filter(p => p.id !== PAGE)
 
 const lastDay = (p: Plan) => p.endDate ?? p.date
 export const startsAt = (p: Plan) => moment(p.date, p.time ?? (p.kind === 'stay' ? '15:00' : '00:00'), p.zone)

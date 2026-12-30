@@ -44,7 +44,7 @@ function sampleTrip(): Item {
     plan({ id: 'page', kind: 'other', title: 'Notes and links', date: D(1), notes: 'Video with things to do in Boston:\nhttps://www.youtube.com/watch?v=example\n\nList of ferries: www.example.com/ferries\n\nAsk Mum which museum she liked.' }),
     plan({ id: 'idea1', kind: 'stay', title: 'Harbour hotel', date: D(1), endDate: D(2), place: 'Seaport, Boston', notes: 'Nice view, but further from the centre.', idea: true }), plan({ id: 'idea2', kind: 'stay', title: 'Bed and breakfast in Cambridge', date: D(1), endDate: D(2), place: 'Cambridge, Massachusetts', idea: true }),
     plan({ id: 'idea3', kind: 'activity', title: 'Baseball game', date: D(1), place: 'Fenway Park, Boston', idea: true }), plan({ id: 'idea4', kind: 'activity', title: 'Seafood restaurant', date: D(1), notes: 'Tip from Su. Book a few days ahead.', idea: true }), plan({ id: 'idea5', kind: 'activity', title: 'Day trip to Salem', date: D(1), idea: true }),
-    plan({ id: 'dinner', kind: 'activity', title: 'Dinner with an old classmate', date: D(5), time: '19:00', personId: su }),
+    plan({ id: 'dinner', kind: 'activity', title: 'Dinner with an old classmate', date: D(5), time: '19:00' }),
     plan({ id: 'whales', kind: 'activity', title: 'Boat trip', date: D(6), time: '12:00', endTime: '15:30', place: 'Long Wharf, Boston' }),
     plan({ id: 'fly2', kind: 'travel', title: 'Flight home', date: D(7), time: '18:10', endDate: D(8), endTime: '07:20', endZone: AMS, place: 'Logan Airport, Boston', leg: leg('flight', 'KS 618', 'BOS', 'AMS', '15:10', 'E', 'E8', '22A, 22B', '3'), extras: [text(9008, 'Booking', 'X7K2PQ'), code(9012, 'Boarding pass Su'), code(9112, 'Boarding pass Yoran')] }),
   ] }
@@ -144,8 +144,8 @@ try {
   }
 } catch {}
 try {
-  if (localStorage.getItem(KEY + '-trip') !== '9') {
-    localStorage.setItem(KEY + '-trip', '9')
+  if (localStorage.getItem(KEY + '-trip') !== '10') {
+    localStorage.setItem(KEY + '-trip', '10')
     data.items = [...data.items.filter(i => i.id !== id(990)).map(i => (i.title === 'Weekend in Ghent' ? { ...i, date: addDays(today(), 45), endDate: addDays(today(), 47) } : i)), sampleTrip()]
   }
 } catch {}
@@ -298,7 +298,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   return <>
-    <div className="previewbar"><span>V3 preview of 11:00, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
+    <div className="previewbar"><span>V3 preview of 11:01, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
     <App />
   </>
 }

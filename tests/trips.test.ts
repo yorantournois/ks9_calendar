@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AIRPORTS } from '../lib/airports.ts'
-import { checkInAt, connection, daysOf, endsAt, nextTravel, plansFor, startsAt, trips } from '../lib/trips.ts'
-import { BOTH, PEOPLE, type Item } from '../lib/types.ts'
+import { checkInAt, connection, daysOf, endsAt, nextTravel, startsAt, trips } from '../lib/trips.ts'
+import { type Item } from '../lib/types.ts'
 import { cleanItem, cleanPlan } from '../lib/validate.ts'
 import { CITIES, clockIn, isZone, lasting, moment } from '../lib/zones.ts'
 
@@ -38,11 +38,6 @@ test('the next journey is the one under way, or else the next', () => {
 test('every day says where you sleep', () => {
   const s = plan({ id: 's', kind: 'stay', date: '2027-01-01', endDate: '2027-01-03' }), w = plan({ id: 'w' }), after = plan({ id: 'z', date: '2027-01-05' })
   assert.deepEqual(daysOf(trip(), [s, w, after]).map(d => [d.day.slice(8), d.stay.length, d.list.length]), [['01', 1, 0], ['02', 1, 1], ['03', 0, 0], ['04', 0, 0], ['05', 0, 1]])
-})
-test('a plan is for everyone on the trip, unless it says otherwise', () => {
-  const [su, yoran] = PEOPLE.map(p => p.id), t = trip({ personId: BOTH }, [plan({ id: 'a' }), plan({ id: 'b', personId: su })])
-  assert.deepEqual([su, yoran, BOTH, ''].map(w => plansFor(t, w).map(p => p.id).join('')), ['ab', 'a', 'a', 'ab'])
-  assert.equal(plansFor(trip({ personId: yoran }, [plan({})]), su).length, 0)
 })
 test('the trip that matters now comes first', () => {
   const t = [trip({ title: 'later', date: '2027-03-01', endDate: '2027-03-04' }), trip({ title: 'over', date: '2026-12-01', endDate: '2026-12-04' }), trip({ title: 'now' })]

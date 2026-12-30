@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inOrder, openIn, planForGap, routeOf, routesFor, WAYS } from '../lib/route.ts'
+import { inOrder, planForGap, routeOf, WAYS } from '../lib/route.ts'
 import { moment } from '../lib/zones.ts'
-import { beforeLeaving, lockIn, nowIndex, PAGE, pageOf, plansFor, progress } from '../lib/trips.ts'
-import { BOTH, PEOPLE, type Item, type Plan } from '../lib/types.ts'
+import { beforeLeaving, lockIn, nowIndex, PAGE, locked, pageOf, plansOf, progress } from '../lib/trips.ts'
+import { BOTH, type Item, type Plan } from '../lib/types.ts'
 import { cleanPlan } from '../lib/validate.ts'
 
-const NL = 'Europe/Amsterdam', NY = 'America/New_York', UK = 'Europe/London', [su, yo] = PEOPLE.map(p => p.id)
+const NL = 'Europe/Amsterdam', NY = 'America/New_York', UK = 'Europe/London'
 const trip = (plans: Plan[] = []): Item => ({ id: 'x', kind: 'event', type: 'holiday', title: 'New York', date: '2027-03-01', endDate: '2027-03-08', personId: BOTH, leads: [], plans } as unknown as Item)
 const fly = (id: string, from: string, to: string, date: string, time: string, endTime: string, z1: string, z2: string, p = {}) => cleanPlan({ id, kind: 'travel', title: `Flight ${id}`, date, time, zone: z1, endTime, endZone: z2, leg: { by: 'flight', from, to }, ...p })
 const stay = (id: string, date: string, endDate: string, p = {}) => cleanPlan({ id, kind: 'stay', title: `Hotel ${id}`, date, endDate, zone: NY, ...p })
@@ -37,7 +37,7 @@ test('rides fill the gap at their time, one between two hotels as well, and a da
   assert.deepEqual(keys([f1, f2, a, c, home, go('d', '2027-03-02', '09:00')]).length, 5)
 })
 test('a gap can be closed without a time, and stays closed when the hotel changes', () => {
-  const g = routeOf(trip(), [f1, f2, h, home]).gaps, made = g.map((x, i) => cleanPlan(planForGap(x, `g${i}`, WAYS[1], null, null)))
+  const g = routeOf(trip(), [f1, f2, h, home]).gaps, made = g.map((x, i) => cleanPlan(planForGap(x, `g${i}`, WAYS[1], null)))
   assert.deepEqual(keys([f1, f2, h, home, ...made]), [])
   assert.equal(made[1].title, 'Taxi to Hotel h'); assert.equal(made[3].title, 'Taxi home')
   assert.deepEqual(keys([f1, f2, stay('k', '2027-03-01', '2027-03-07'), home, ...made]), [])
@@ -46,16 +46,10 @@ test('a gap can be closed without a time, and stays closed when the hotel change
 })
 test('a time past midnight lands on the right day', () => {
   const early = fly('e', 'AMS', 'JFK', '2027-03-01', '01:00', '03:00', NL, NY), [g] = routeOf(trip(), [early]).gaps
-  assert.equal(planForGap(g, 'a', WAYS[0], '22:30', null).date, '2027-02-28'); assert.equal(planForGap(g, 'a', WAYS[0], '00:10', null).date, '2027-03-01')
+  assert.equal(planForGap(g, 'a', WAYS[0], '22:30').date, '2027-02-28'); assert.equal(planForGap(g, 'a', WAYS[0], '00:10').date, '2027-03-01')
 })
 test('nights without a bed are found, not those in the air', () => {
   assert.deepEqual(nights([f1, f2, stay('a', '2027-03-01', '2027-03-03'), stay('c', '2027-03-05', '2027-03-07'), home]), [['2027-03-03', 2]])
-})
-test('two people who fly apart each have their own way', () => {
-  const s = { ...fly('s', 'AMS', 'JFK', '2027-03-01', '10:00', '12:00', NL, NY), personId: su }, y = { ...fly('y', 'RTM', 'JFK', '2027-03-02', '10:00', '12:00', NL, NY), personId: yo }
-  const rs = routesFor(trip([s, y, h, home]), ''), open = openIn(rs)
-  assert.equal(rs.length, 2); assert.deepEqual(open.gaps.map(g => [g.key, g.person]), [['home>s', su], ['s>h', su], ['h>f3', null], ['f3>home', null], ['home>y', yo], ['y>h', yo]])
-  assert.equal(routesFor(trip([f1, f2, h, home]), '').length, 1); assert.equal(routesFor(trip([s, y]), su)[0].route.gaps[0].key, 'home>s')
 })
 test('the last reminder is before the flight, but never after you left home', () => {
   const at = (p: Plan[]) => new Date(beforeLeaving(trip(p), 240).at).toISOString().slice(11, 16)
@@ -64,20 +58,20 @@ test('the last reminder is before the flight, but never after you left home', ()
 test('an idea counts for nothing until it is locked in', () => {
   const idea = cleanPlan({ ...h, id: 'i', time: '15:00', idea: true }), ride = cleanPlan({ ...go('r', '2027-03-01', '05:00', { zone: NL }), idea: true }), t = trip([f1, f2, home, idea, ride])
   assert.equal(idea.time, null); assert.equal(idea.idea, true); assert.equal('idea' in h, false)
-  const open = openIn(routesFor(t, ''))
+  const open = routeOf(t, locked(t.plans!))
   assert.deepEqual(open.sleeps.map(x => x.nights), [6]); assert.ok(open.gaps.some(g => g.key === 'home>f1'))
   assert.equal(beforeLeaving(t, 240).plan?.id, 'f1')
   const sure = cleanPlan(lockIn(t, idea, '2027-01-01', open.sleeps[0]))
   assert.deepEqual([sure.date, sure.endDate, sure.zone, sure.idea], ['2027-03-01', '2027-03-07', NL, undefined].map((x, i) => (i === 2 ? sure.zone : x)))
-  assert.equal(openIn(routesFor(trip([f1, f2, home, sure]), '')).sleeps.length, 0)
+  assert.equal(routeOf(t, [f1, f2, home, sure]).sleeps.length, 0)
 })
 test('a ride to the airport stays one when another hotel comes in between', () => {
-  const a = stay('a', '2027-03-01', '2027-03-06'), g = routeOf(trip(), [f1, f2, a, home]).gaps.find(x => x.key === 'a>f3')!, ride = cleanPlan(planForGap(g, 'r', WAYS[1], null, null))
+  const a = stay('a', '2027-03-01', '2027-03-06'), g = routeOf(trip(), [f1, f2, a, home]).gaps.find(x => x.key === 'a>f3')!, ride = cleanPlan(planForGap(g, 'r', WAYS[1], null))
   assert.ok(!keys([f1, f2, a, stay('b', '2027-03-06', '2027-03-07'), home, ride]).some(k => k.endsWith('>f3')))
 })
 test('the notes of a trip are kept, and are no plan', () => {
   const page = cleanPlan({ id: PAGE, kind: 'other', title: 'Notes and links', date: '2027-03-01', notes: 'x'.repeat(9000) }), t = trip([f1, page])
-  assert.equal(page.notes.length, 9000); assert.equal(pageOf(t)?.id, PAGE); assert.deepEqual(plansFor(t, '').map(p => p.id), ['f1'])
+  assert.equal(page.notes.length, 9000); assert.equal(pageOf(t)?.id, PAGE); assert.deepEqual(plansOf(t).map(p => p.id), ['f1'])
 })
 test('now sits before what is going on or comes next', () => {
   const list = [f1, { key: 'x' }, f2, go('m', '2027-03-01', '18:00'), go('u', '2027-03-01', null)], at = (z: string, t: string) => moment('2027-03-01', t, z)

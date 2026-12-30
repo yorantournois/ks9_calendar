@@ -1,7 +1,7 @@
 import { AIRPORTS } from './airports.ts'
 import { addDays } from './dates.ts'
-import { endsAt, locked, plansFor, startsAt } from './trips.ts'
-import { BOTH, PEOPLE, type Item, type Plan } from './types.ts'
+import { endsAt, startsAt } from './trips.ts'
+import type { Item, Plan } from './types.ts'
 import { clockIn, HOME_ZONE, moment } from './zones.ts'
 
 /**
@@ -72,29 +72,12 @@ export function routeOf(trip: Item, all: Plan[]): Route {
   return { gaps, sleeps: nights }
 }
 
-/** One route for everyone, or one each when they do not travel the same way. */
-export function routesFor(trip: Item, who: string): { person: string | null; route: Route }[] {
-  const people = who && who !== BOTH ? [who] : trip.personId && trip.personId !== BOTH ? [trip.personId] : PEOPLE.filter(p => p.id !== BOTH).map(p => p.id)
-  const each = people.map(person => ({ person, plans: locked(plansFor(trip, person)) })), ids = (p: Plan[]) => p.filter(x => x.kind === 'travel' || x.kind === 'stay').map(x => x.id).sort().join()
-  if (each.every(e => ids(e.plans) === ids(each[0].plans))) return [{ person: null, route: routeOf(trip, each[0].plans) }]
-  return each.map(e => ({ person: e.person, route: routeOf(trip, e.plans) }))
-}
-/** Everything that is still open, each once; person is set when it is only for that one. */
-export function openIn(routes: { person: string | null; route: Route }[]) {
-  const gaps = new Map<string, Gap & { person: string | null }>(), sleeps = new Map<string, Night & { person: string | null }>()
-  for (const { person, route } of routes) {
-    for (const g of route.gaps) gaps.set(g.key, { ...g, person: gaps.has(g.key) ? null : person })
-    for (const s of route.sleeps) { const k = s.from + s.to; sleeps.set(k, { ...s, person: sleeps.has(k) ? null : person }) }
-  }
-  return { gaps: [...gaps.values()], sleeps: [...sleeps.values()] }
-}
-
 export const WAYS = [['Train', 'train'], ['Taxi', 'car'], ['Shuttle or pickup', 'shuttle'], ['Own car', 'car'], ['Rental car', 'car'], ['Bus or metro', 'other'], ['Someone drives us', 'car'], ['Walk', 'other']] as const
 /** The plan that closes a gap. A time that does not fit the day of the flight belongs to the day before or after it. */
-export function planForGap(g: Gap, id: string, way: typeof WAYS[number], time: string | null, personId: string | null): Plan {
+export function planForGap(g: Gap, id: string, way: typeof WAYS[number], time: string | null): Plan {
   const shift = !time || !g.limit ? 0 : g.before && time > g.limit ? -1 : g.after && time < g.limit ? 1 : 0
   return {
-    id, kind: 'travel', title: `${way[1] === 'shuttle' ? 'Shuttle' : way[0]} ${g.to === 'Home' ? 'home' : `to ${g.to}`}`.slice(0, 200), date: addDays(g.day, shift), time, zone: g.zone, endDate: null, endTime: null, endZone: g.zone, place: '', toPlace: '', notes: '', personId, extras: [], step: g.key,
+    id, kind: 'travel', title: `${way[1] === 'shuttle' ? 'Shuttle' : way[0]} ${g.to === 'Home' ? 'home' : `to ${g.to}`}`.slice(0, 200), date: addDays(g.day, shift), time, zone: g.zone, endDate: null, endTime: null, endZone: g.zone, place: '', toPlace: '', notes: '', personId: null, extras: [], step: g.key,
     leg: { by: way[1], number: '', from: g.from.slice(0, 60), to: g.to.slice(0, 60), checkIn: null, terminal: '', spot: '', toTerminal: '', seat: '' },
   }
 }

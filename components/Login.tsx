@@ -1,7 +1,9 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { forgetAll } from './offline.ts'
 
 export default function Login() {
+  useEffect(() => { forgetAll() }, [])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [show, setShow] = useState(false)

@@ -46,5 +46,5 @@ export function daysOf(trip: Item, all: Plan[]): TripDay[] {
 /** Trips to choose from, the one that matters now first: going on, then coming up, then just over. */
 export function trips(items: Item[], now: string): Item[] {
   const over = (i: Item) => (i.endDate ?? i.date!) < now
-  return items.filter(isTrip).sort((a, b) => Number(over(a)) - Number(over(b)) || a.date!.localeCompare(b.date!))
+  return items.filter(isTrip).sort((a, b) => Number(over(a)) - Number(over(b)) || a.date!.localeCompare(b.date!) * (over(a) ? -1 : 1))
 }

@@ -83,7 +83,8 @@ test('priors need a date and a sensible amount', () => {
   const id = '11111111-1111-4111-8111-111111111111'
   assert.throws(() => cleanItem({ id, title: 'x', leads: [prior()] }), /date/)
   assert.equal(cleanItem({ id, title: 'x', leads: [prior({ unit: 'none', amount: 5 })] }).leads[0].amount, 0)
-  assert.throws(() => cleanItem({ id, title: 'x', date: '2027-01-02', leads: [prior({ amount: 0 })] }), /1 to 365/)
+  assert.throws(() => cleanItem({ id, title: 'x', date: '2027-01-02', leads: [prior({ amount: -1 })] }), /0 to 365/)
+  assert.throws(() => cleanItem({ id, title: 'x', date: '2027-01-02', leads: [prior({ amount: 0, unit: 'hours' })] }), /1 to 720/)
   assert.equal(cleanItem({ id, title: 'x', date: '2027-01-02', leads: [prior()] }).leads.length, 1)
 })
 

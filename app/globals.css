@@ -229,3 +229,5 @@ button.where { text-align: left } .filekind { color: var(--soft); font-size: .93
 .preferences { gap: 26px } .preferences section h3 { font-size: 1.0625rem; color: var(--ink); margin: 0 0 6px } .setting { display: grid; gap: 14px } .setting > * { margin: 0 } .setting .remindwhen { margin-top: 6px } .setting .chip, .setting > .link { justify-self: start }
 .option { display: flex; align-items: flex-start; gap: 4px; margin-left: -8px; font-weight: 500 } .option .check { flex: none } .option > span:last-child { padding-top: 11px } .option small { display: block; margin-top: 2px; font-size: .9375rem; color: var(--soft) }
 .toast span { white-space: normal; overflow: visible }
+.usual { display: grid; gap: 0 } .usual .option { margin-top: 2px } .usual .check { height: 46px } .usual .option > span:last-child { padding-top: 8px }
+.offline { margin: 12px 0 0; padding: 10px 14px 8px; background: #ffd23f; color: #14213d; border-radius: 8px; font-weight: 600; font-size: .9375rem } .kept { margin-top: 22px } .days > li > .chip { margin-top: 10px }

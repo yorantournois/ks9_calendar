@@ -7,9 +7,10 @@ import { firstTurn } from '../lib/kinds.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
 import { canRestart } from '../lib/late.ts'
+import { leadOf, missing, usualFor, type Planned } from '../lib/usual.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
 import { STATUSES, TYPE_NAMES, type Data, type EventType, type Extra, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
-import { nextColor } from '../lib/validate.ts'
+import { MAX_LEADS, nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import { bundleOf, partsOf } from '../lib/bundle.ts'
 import { BundleField } from './Bundle.tsx'
@@ -35,6 +36,15 @@ export function newId() {
 export const blank = (kind: Item['kind'], date: string | null): Item => ({
   id: newId(), kind, title: '', notes: '', place: '', extras: [], categoryId: null, personId: null, date, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open',
 })
+/** Makes the checklists that go with the standard priors of a trip. */
+export async function sendChecklists(send: Send, trip: Item, made: { u: Planned; lead: Lead }[]) {
+  for (const { u, lead } of made) if (u.list) {
+    const list = { id: newId(), name: `${u.list.name}: ${trip.title.trim()}`.slice(0, 60), kind: 'checklist' as const, itemId: trip.id, leadId: lead.id }, entries = u.list.entries.map(text => ({ id: newId(), text }))
+    const failed = await send({ action: 'saveList', isNew: true, list, entries })
+    if (failed) return failed
+  }
+  return null
+}
 /** Priors that events often need, one tap away. */
 const suggested = (type?: EventType | null): Pick<Lead, 'text' | 'amount' | 'unit'>[] => [type === 'birthday' ? { text: 'Buy a present', amount: 7, unit: 'days' } : { text: 'Plan dogsitter', amount: 14, unit: 'days' }]
 const REPEATS: [Repeat, string][] = [['none', 'Never'], ['daily', 'Every day'], ['weekly', 'Every week'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Every month'], ['yearly', 'Every year']]
@@ -138,7 +148,8 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
     const categoryId = newCat?.trim() ? await addCategory() : it.categoryId
     if (newCat?.trim() && !categoryId) return
     // Without a date there is nothing to count back from, as the form already shows.
-    const leads = it.date ? it.leads : it.leads.map(l => ({ ...l, amount: 0, unit: 'none' as const, deadline: undefined, run: undefined, time: undefined, remind: undefined }))
+    const extra = missing(it, usual.filter(u => !without.includes(u.id))).slice(0, Math.max(0, MAX_LEADS - it.leads.length)).map(u => ({ u, lead: leadOf(u, newId().slice(0, 8), diffDays(now, it.date!)) }))
+    const leads = it.date ? [...it.leads, ...extra.map(x => x.lead)] : it.leads.map(l => ({ ...l, amount: 0, unit: 'none' as const, deadline: undefined, run: undefined, time: undefined, remind: undefined }))
     const body = { action: 'save', item: { ...it, skips: it.type || it.repeat === 'none' ? [] : live?.skips ?? it.skips, categoryId, leads, date: firstTurn(was, it, now) }, isNew: draft.isNew }
     const key = turn(body.item), tick = !event && !draft.isNew && closed !== lists.done.has(`${it.id}#${key}`)
     setBusy(true)
@@ -147,6 +158,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
       const loose = data.lists.find(x => x.id === l.id)
       failed ??= loose ? await send({ action: 'saveList', list: { ...loose, itemId: it.id, leadId: null } }) : await createList(send, l.name, it.id).saved
     }
+    if (!failed) failed = await sendChecklists(send, it, extra)
     if (!failed && birthday && party && !has) failed = await send({ action: 'save', isNew: true, item: { ...blank('event', party.date || turnsOn), title: partyTitle(it.title), time: party.time || null, personId: it.personId, partyOf: it.id } })
     if (!failed && target) failed = await send(target.as === 'prior' ? { action: 'nest', id: it.id, parentId: target.i.id, start: target.start } : { action: 'nestAfter', id: it.id, parentId: target.i.id, since: now })
     if (failed) { setError(failed); return setBusy(false) }
@@ -154,6 +166,9 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
     close()
     if (tick) lists.tick(body.item, key, closed)
   }
+  // What every trip needs, as a list to untick from; they become priors when the trip is saved.
+  const [without, setWithout] = useState<string[]>([])
+  const usual = draft.isNew && holiday && it.date ? usualFor(it.date, now) : []
   const setFollow = (id: string, to: Follow) => set({ follows: it.follows.map(f => (f.id === id ? to : f)) })
   const setLead = (id: string, p: Partial<Lead>) => set({ leads: it.leads.map(l => (l.id === id ? { ...l, ...p } : l)) })
   const addLead = () => set({ leads: [...it.leads, { id: newId().slice(0, 8), text: '', personId: null, ...(!it.date ? { amount: 0, unit: 'none' } : it.time ? { amount: 24, unit: 'hours' } : { amount: 1, unit: 'days' }) } as Lead] })
@@ -220,6 +235,10 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
           </>}
         </div>}
         {it.date && <RemindField value={it.remind ?? null} day={birthday ? turnsOn : draft.start && repeating && it.date === was.date ? draft.start : it.date} time={it.time} repeats={it.repeat !== 'none'} set={remind => set({ remind })} />}
+        {usual.length > 0 && <fieldset className="usual"><legend>Before you go</legend>
+          <p className="explain">Added as priors. Untick what you don’t need; you can change them later on the Trip tab.</p>
+          {usual.map(u => <label key={u.id} className="option c-blue"><span className="check"><input type="checkbox" checked={!without.includes(u.id)} onChange={() => setWithout(without.includes(u.id) ? without.filter(x => x !== u.id) : [...without, u.id])} /><span aria-hidden /></span>
+            <span>{u.text}<small>{u.amount === 0 ? 'On the day itself' : `By ${fmt(addDays(it.date!, -u.amount), { weekday: 'short', day: 'numeric', month: 'short' })}`}{u.list && ', with a checklist'}</small></span></label>)}</fieldset>}
         {skipped.length > 0 && <div className="learn"><p className="explain">Skipped. Tap one to bring it back.</p>
           <div className="chips">{skipped.map(d => <button key={d} type="button" className="chip skip" aria-pressed onClick={async () => { const e = await skip(was, d, false); if (e) setError(e) }}>{fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}</button>)}</div></div>}
         {!draft.isNew && !event && it.repeat === 'none' && <BundleField item={data.items.find(i => i.id === it.id) ?? it} data={data} done={lists.done} now={now} send={send} open={openItem} />}
@@ -327,7 +346,7 @@ function CustomRepeat({ date, repeat, set }: { date: string; repeat: string; set
 }
 /** What a prior has besides its name, moment, person and location: the same as any to-do. */
 export function PriorMore({ lead: l, parent, date, time, data, set, change, setBusy, closed, setClosed }: { lead: Lead; parent: Pick<Item, 'kind'>; date: string | null; time: string | null; data: Data; set: (p: Partial<Lead>) => void; change: (f: (x: Extra[]) => Extra[]) => void; setBusy: (b: boolean) => void; closed?: boolean; setClosed?: (c: boolean) => void }) {
-  const at = date && l.amount > 0 ? leadMoment(date, time, l) : null
+  const at = date && (l.amount > 0 || l.unit === 'days') ? leadMoment(date, time, l) : null
   return <>
     {at?.day && <RemindField value={l.remind ?? null} day={at.day} time={at.time} set={n => set({ remind: n ?? undefined })} />}
     <Pick label="Category" tags={data.categories} value={l.categoryId ?? null} none={parent.kind === 'event' ? 'None' : 'Same category'} onPick={id => set({ categoryId: id ?? undefined })} />
@@ -340,12 +359,12 @@ export function PriorMore({ lead: l, parent, date, time, data, set, change, setB
   </>
 }
 export function PriorFields({ lead: l, date, time, people, places, send, focus, set, children }: { places: Spot[]; send: Send; lead: Lead; date: string | null; time: string | null; people: Tag[]; focus?: boolean; set: (p: Partial<Lead>) => void; children?: React.ReactNode }) {
-  const at = date && l.amount > 0 ? leadMoment(date, time, l) : null
+  const at = date && (l.amount > 0 || l.unit === 'days') ? leadMoment(date, time, l) : null
   const [located, setLocated] = useState(!!l.place)
   return <>
     <input autoFocus={focus} value={l.text} maxLength={200} placeholder="What has to happen first?" aria-label="What has to happen first?" onChange={e => set({ text: e.target.value })} />
     {date ? <div className="when" data-loose={l.unit === 'none'}>
-      {l.unit !== 'none' && <input type="number" inputMode="numeric" min={1} max={l.unit === 'hours' ? 720 : 365} value={l.amount || ''} aria-label="How long before" onChange={e => set({ amount: Math.trunc(Number(e.target.value)) || 0 })} />}
+      {l.unit !== 'none' && <input type="number" inputMode="numeric" min={l.unit === 'hours' ? 1 : 0} max={l.unit === 'hours' ? 720 : 365} value={l.unit === 'days' ? l.amount : l.amount || ''} aria-label="How long before" onChange={e => set({ amount: Math.trunc(Number(e.target.value)) || 0 })} />}
       <select value={l.unit} aria-label="Hours, days or any time" onChange={e => { const unit = e.target.value as Lead['unit']; set({ unit, amount: unit === 'none' ? 0 : l.amount || (unit === 'hours' ? 24 : 1) }) }}>
         {(time || l.unit === 'hours') && <option value="hours">{l.amount === 1 ? 'hour' : 'hours'}</option>}
         <option value="days">{l.amount === 1 ? 'day' : 'days'}</option>
@@ -355,7 +374,7 @@ export function PriorFields({ lead: l, date, time, people, places, send, focus, 
     </div> : null}
     {date && l.unit !== 'none' && <div className="chips"><Chip on={!l.deadline} onClick={() => set({ deadline: undefined, run: undefined })}>On that day</Chip><Chip on={!!l.deadline} onClick={() => set({ deadline: true })}>Deadline</Chip></div>}
     {date && l.unit === 'days' && <div className="pair">
-      <label>{l.deadline ? 'Finish by' : 'Date'}<input type="date" value={at?.day ?? ''} min={addDays(date, -365)} max={addDays(date, -1)} onChange={e => { const n = e.target.value ? diffDays(e.target.value, date) : 0; if (n > 0 && n <= 365) set({ amount: n }) }} /></label>
+      <label>{l.deadline ? 'Finish by' : 'Date'}<input type="date" value={at?.day ?? ''} min={addDays(date, -365)} max={date} onChange={e => { const n = e.target.value ? diffDays(e.target.value, date) : -1; if (n >= 0 && n <= 365) set({ amount: n }) }} /></label>
       <label>Time<input type="time" value={l.time ?? ''} onChange={e => set({ time: e.target.value || undefined })} /></label>
     </div>}
     {l.deadline && at?.day && <label>Start, if you like<input type="date" max={at.day} value={l.run ? addDays(at.day, -l.run) : ''} onChange={e => { const n = e.target.value ? diffDays(e.target.value, at.day) : 0; set({ run: n > 0 && n <= 365 ? n : undefined }) }} /></label>}

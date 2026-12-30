@@ -11,7 +11,7 @@ import { planReminders } from '../../../lib/reminders.ts'
 import { sweep } from '../../../lib/store.ts'
 import { syncPickups } from '../../../lib/sync.ts'
 import { STATUSES, type Follow, type Item, type Plan } from '../../../lib/types.ts'
-import { KEEP_DAYS } from '../../../lib/wipe.ts'
+import { KEEP_DAYS, KEEP_TRIP } from '../../../lib/wipe.ts'
 import { cleanEntry, cleanFollows, cleanItem, cleanList, cleanSpot, cleanCategory, Invalid, isId, isLeadId, cleanPlan, MAX_PLANS } from '../../../lib/validate.ts'
 
 const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf", bundle_id "bundleId", until, remind, restart, plans from items`
@@ -28,10 +28,10 @@ async function endOfDay() {
   await q(`update lists l set closed_at = null, closed_key = null, item_id = case when ${repeats} then item_id end, lead_id = case when ${repeats} then lead_id end where ${over}`)
 }
 
-/** Deletes completed to-dos after a week and past events after a day; see lib/wipe.ts. Runs after endOfDay, so their lists are already dealt with. */
+/** Deletes completed to-dos after a week past events after a day and trips after a month; see lib/wipe.ts. Runs after endOfDay, so their lists are already dealt with. */
 async function wipe() {
   await q(`delete from items i using done d where d.item_id = i.id and i.kind = 'todo' and i.repeat = 'none' and d.key = coalesce(i.date, '') and d.at < now() - interval '${KEEP_DAYS} days'`)
-  await q(`delete from items where kind = 'event' and repeat = 'none' and coalesce(end_date, date) < to_char((now() at time zone 'Europe/Amsterdam')::date - 1, 'YYYY-MM-DD')
+  await q(`delete from items where kind = 'event' and repeat = 'none' and coalesce(end_date, date) < to_char((now() at time zone 'Europe/Amsterdam')::date - case when type = 'holiday' then ${KEEP_TRIP} else 1 end, 'YYYY-MM-DD')
     and created_at < now() - interval '24 hours'`)
 }
 
@@ -297,8 +297,10 @@ export const POST = (req: Request) => guarded(async () => {
     case 'saveList': {
       const l = cleanList(b.list)
       if (b.isNew) await q('insert into lists (id, name, item_id, lead_id, kind) values ($1, $2, $3, $4, $5) on conflict (id) do nothing', [l.id, l.name, l.itemId, l.leadId, l.kind])
+      // One by one, so that they keep their order.
+      if (b.isNew && Array.isArray(b.entries)) for (const e of b.entries.slice(0, 50).map(cleanEntry)) await q('insert into list_entries (id, list_id, text, created_at) values ($1, $2, $3, clock_timestamp()) on conflict (id) do nothing', [e.id, l.id, e.text])
       // Linking to something else opens a closed list again.
-      else await q(`update lists set name = $2, item_id = $3, lead_id = $4, kind = $5,
+      if (!b.isNew) await q(`update lists set name = $2, item_id = $3, lead_id = $4, kind = $5,
         closed_key = case when item_id is not distinct from $3 and lead_id is not distinct from $4 then closed_key end,
         closed_at = case when item_id is not distinct from $3 and lead_id is not distinct from $4 then closed_at end where id = $1`, [l.id, l.name, l.itemId, l.leadId, l.kind])
       break

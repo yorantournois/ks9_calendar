@@ -230,7 +230,7 @@ function apply(b: any) {
   else if (b.action === 'deletePlace') data.places = data.places.filter(p => p.id !== b.id)
   else if (b.action === 'saveList') {
     const l = cleanList(b.list)
-    if (b.isNew) data.lists = [...data.lists, { ...l, closedKey: null, entries: [] }]
+    if (b.isNew) data.lists = [...data.lists, { ...l, closedKey: null, entries: (b.entries ?? []).map((e: unknown) => ({ ...cleanEntry(e), checked: false, late: false })) }]
     else change(l.id, x => ({ ...x, ...l, closedKey: x.itemId === l.itemId && x.leadId === l.leadId ? x.closedKey : null }))
   } else if (b.action === 'deleteList') data.lists = data.lists.filter(l => l.id !== b.id)
   else if (b.action === 'addEntry') change(b.listId, l => ({ ...l, entries: [...l.entries, { ...cleanEntry(b.entry), checked: false, late: l.closedKey !== null }] }))
@@ -281,7 +281,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   return <>
-    <div className="previewbar"><span>V3 preview of 09:53, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
+    <div className="previewbar"><span>V3 preview of 10:05, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
     <App />
   </>
 }

@@ -23,6 +23,7 @@ import useFilters, { chosen, EVENTS, EXTERNAL, groupOf, loadHomeFilter, noFilter
 import ItemSheet, { blank, newId, type Draft } from './ItemSheet.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import { Pin } from './Places.tsx'
+import { keepApp, keepData, SAVED_AT } from './offline.ts'
 import Preferences from './Preferences.tsx'
 import { Bell } from './Remind.tsx'
 import PriorSheet from './PriorSheet.tsx'
@@ -64,6 +65,12 @@ export default function App() {
   // What the server last confirmed, to go back to when a change fails.
   const saved = useRef<Data | null>(null)
 
+  /** Set while what is on the screen comes from the phone itself: the moment it was saved. */
+  const [offline, setOffline] = useState<number | null>(null)
+  const [savedFiles, setSavedFiles] = useState<{ kept: number; of: number } | null>(null)
+  const canKeep = useRef(false), fresh = useRef(0), keeping = useRef(false)
+  useEffect(() => { keepApp().then(ok => { canKeep.current = ok; if (ok && saved.current && fresh.current) store(saved.current) }) }, [])
+  const store = (d: Data) => { if (!canKeep.current || keeping.current) return; keeping.current = true; keepData(d, today()).then(setSavedFiles).catch(() => {}).finally(() => { keeping.current = false }) }
   const load = useCallback(async (quiet = false) => {
     setNow(today())
     if (pending.current) return
@@ -73,8 +80,13 @@ export default function App() {
       if (r.status === 401) return location.reload()
       const j = await r.json()
       if (!r.ok) { if (!quiet) setToast(j.error); return }
+      const at = Number(r.headers.get(SAVED_AT)) || null
+      // What is on the screen can be newer than what the phone kept.
+      if (at && saved.current) return setOffline(fresh.current || at)
+      setOffline(at)
+      if (!at) { fresh.current = Date.now(); store(j) }
       if (v === version.current) { saved.current = j; setData(j) }
-    } catch { if (!quiet) setToast('No connection. Showing what was loaded last.') }
+    } catch { if (saved.current) setOffline(fresh.current || Date.now()); else if (!quiet) setToast('No connection. Try again when you have internet.') }
   }, [])
   useEffect(() => {
     load()
@@ -102,7 +114,7 @@ export default function App() {
       const j = await r.json()
       if (r.status === 401) location.reload()
       if (!r.ok) error = j.error
-      else { saved.current = j; if (v === version.current) setData(j) }
+      else { saved.current = j; fresh.current = Date.now(); setOffline(null); store(j); if (v === version.current) setData(j) }
     } catch { error = 'Not saved: no connection. Try again.' }
     next()
     pending.current--
@@ -180,13 +192,14 @@ export default function App() {
 
   return (
     <div className="app">
+      {offline !== null && <p className="offline" role="status">No internet. This is from {localDay(new Date(offline)) === now ? '' : `${fmt(localDay(new Date(offline)), { weekday: 'short', day: 'numeric', month: 'short' })} `}{new Date(offline).toTimeString().slice(0, 5)}, and changes can’t be saved now.</p>}
       {tab === 'home' && <Home {...ctx} all={data} onCategories={() => setSettings(true)} filter={homeFilter} setFilter={f => { setHomeFilter(f); saveHomeFilter(f) }} goTodo={() => { setTab('todo'); setCompleted(false) }} />}
       {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} filter={calFilter} setFilter={setCalFilter} />}
       {tab === 'todo' && completed && <Completed {...ctx} data={data} filter={todoFilter} setFilter={setTodoFilter} back={() => setCompleted(false)} />}
       {tab === 'todo' && !completed && <Todo {...ctx} send={send} goCompleted={() => { setCompleted(true); window.scrollTo(0, 0) }} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
       {tab === 'board' && <Board data={data} done={done} now={now} filter={boardFilter} setFilter={setBoardFilter} tick={tick} setStatus={setStatus} open={openDraft} say={setToast} />}
       {tab === 'lists' && <Lists {...lists} />}
-      {tab === 'trip' && <Trip data={shown} done={done} now={now} send={send} open={item => openDraft({ item, isNew: false })} openList={setListId} adding={planning} added={() => setPlanning(false)} before={(e: Entry) => <Row key={e.id} {...ctx} e={e} showDay nested />} addPrior={(item, start) => setDraft({ item, isNew: false, start, priorId: newId().slice(0, 8) })} newTrip={() => setDraft({ item: { ...blank('event', now), type: 'holiday' }, isNew: true })} />}
+      {tab === 'trip' && <Trip data={shown} done={done} now={now} send={send} open={item => openDraft({ item, isNew: false })} openList={setListId} adding={planning} added={() => setPlanning(false)} before={(e: Entry) => <Row key={e.id} {...ctx} e={e} showDay nested />} addPrior={(item, start) => setDraft({ item, isNew: false, start, priorId: newId().slice(0, 8) })} saved={savedFiles} newTrip={() => setDraft({ item: { ...blank('event', now), type: 'holiday' }, isNew: true })} />}
       <nav aria-label="Main">
         <NavButton on={tab === 'home'} label="Home" onClick={() => setTab('home')} d="M4 11 12 4l8 7v9h-5.5v-5.5h-5V20H4z" />
         <NavButton on={tab === 'calendar'} label="Calendar" onClick={() => setTab('calendar')} d="M4 6h16v14H4zM4 10.5h16M8.5 3.5V7M15.5 3.5V7" />

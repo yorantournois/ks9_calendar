@@ -10,7 +10,9 @@ import { priors, type Entry } from '../lib/occurrences.ts'
 import type { Send } from './App.tsx'
 import { DetailsButton, DetailsField, DetailsSheet, Extras, Tickets } from './Details.tsx'
 import { Switch } from './Filters.tsx'
-import { newId } from './ItemSheet.tsx'
+import { leadOf, missing, usualFor } from '../lib/usual.ts'
+import { MAX_LEADS } from '../lib/validate.ts'
+import { newId, sendChecklists } from './ItemSheet.tsx'
 import { ListLabels } from './Lists.tsx'
 import { Pin, PlaceField } from './Places.tsx'
 import Sheet from './Sheet.tsx'
@@ -24,12 +26,14 @@ type View = 'days' | PlanKind
 type Edit = { plan: Plan; isNew: boolean }
 
 /** Everything about one trip: what day it is, and the plans per day or per kind. */
-export default function Trip({ data, done, now, send, open, openList, adding, added, newTrip, before, addPrior }: {
+export default function Trip({ data, done, now, send, open, openList, adding, added, newTrip, before, addPrior, saved }: {
   data: Data; done: Set<string>; now: string; send: Send; open: (i: Item) => void; openList: (id: string) => void
   /** Set when Add is tapped in the bar. */
   adding: boolean; added: () => void; newTrip: () => void
   /** Draws one prior, the same as everywhere else. */
   before: (e: Entry) => React.ReactNode; addPrior: (trip: Item, start: string) => void
+  /** How many files of coming trips are on this phone. */
+  saved: { kept: number; of: number } | null
 }) {
   const [at, setAt] = useState(Date.now)
   useEffect(() => { const t = setInterval(() => setAt(Date.now()), 30_000); return () => clearInterval(t) }, [])
@@ -54,6 +58,14 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
   const props = { trip, data, at, plans, open: (plan: Plan) => setViewing(plan.id) }
   const add = (kind: PlanKind, day = now) => setEdit({ plan: blankPlan(trip, kind, day), isNew: true })
   const first = priors(trip, trip.date!, done).filter(e => !e.done && (!who || isFor(e.lead!.personId ?? trip.personId, who)))
+  const absent = now < trip.date! ? missing(trip, usualFor(trip.date!, now)) : []
+  const [filling, setFilling] = useState(false)
+  async function fill() {
+    setFilling(true)
+    const made = absent.slice(0, MAX_LEADS - trip.leads.length).map(u => ({ u, lead: leadOf(u, newId().slice(0, 8), diffDays(now, trip.date!)) }))
+    if (!(await send({ action: 'save', isNew: false, item: { ...trip, leads: [...trip.leads, ...made.map(x => x.lead)] } }))) await sendChecklists(send, trip, made)
+    setFilling(false)
+  }
   const viewed = plans.find(p => p.id === viewing)
   const here = hereZone(), abroad = here !== HOME_ZONE
   return (
@@ -68,7 +80,9 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
       <div className="viewpick"><Switch label="Show" value={view} options={[['days', 'Timeline'], ['travel', 'Travel'], ['stay', 'Stays'], ['activity', 'Activities'], ['other', 'Other']]} onPick={v => setView(v as View)} /></div>
       {view === 'days' ? <ol className="days">
         {(first.length > 0 || now < trip.date!) && <li><h3><b>Before you go</b><button className="link" aria-label="Add something to do before the trip" onClick={() => addPrior(trip, trip.date!)}>+ Add</button></h3>
-          {first.length ? <ul className="before">{first.map(before)}</ul> : <p className="empty">Nothing to do before this trip.</p>}</li>}
+          {first.length ? <ul className="before">{first.map(before)}</ul> : <p className="empty">Nothing to do before this trip.</p>}
+          {/* Offered to a trip from before there were any, not to one where some were left out or are done. */}
+          {absent.length === usualFor(trip.date!, now).length && absent.length > 0 && <button className="chip new" disabled={filling} onClick={fill}>{filling ? 'Adding…' : '+ Add the usual to-dos'}</button>}</li>}
         {daysOf(trip, plans).map(({ day, n, leaving, landing, stay, list }) => (
         <li key={day} data-now={day === now} data-past={day < now}>
           <h3><b>{fmt(day, { weekday: 'short', day: 'numeric', month: 'short' })}</b>{day === now ? <span className="tag">Today</span> : n > 0 && <span>Day {n}</span>}<button className="link" aria-label={`Add something on ${short(day)}`} onClick={() => add('activity', day)}>+ Add</button></h3>
@@ -80,6 +94,7 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
         </li>))}</ol>
         : <section>{sorted(plans.filter(p => p.kind === view)).length ? <ul>{sorted(plans.filter(p => p.kind === view)).map(p => <PlanRow key={p.id} {...props} plan={p} dated />)}</ul> : <p className="empty">{view === 'other' ? 'Nothing here yet. Keep papers for the whole trip here, like the insurance or copies of your passports.' : `No ${view === 'travel' ? 'travel' : view === 'stay' ? 'stays' : 'activities'} yet.`}</p>}
           <button className="chip new" onClick={() => add(view)}>+ Add {view === 'activity' ? 'an activity' : view === 'stay' ? 'a stay' : view === 'other' ? 'documents' : 'travel'}</button></section>}
+      {saved && saved.of > 0 && <p className="explain kept">{saved.kept === saved.of ? `Saved on this phone, so this also works without internet, with ${saved.of === 1 ? 'the file' : `all ${saved.of} files`} of your coming trips.` : `${saved.kept} of ${saved.of} files are saved on this phone so far.`}</p>}
       {edit && <PlanSheet key={edit.plan.id} {...edit} trip={trip} data={data} send={send} close={() => { setEdit(null); setViewing('') }} />}
       {viewed && !edit && <PlanView key={viewed.id} {...props} plan={viewed} close={() => setViewing('')} edit={() => setEdit({ plan: viewed, isNew: false })} />}
       {about && <DetailsSheet item={trip} close={() => setAbout(false)} edit={() => { setAbout(false); open(trip) }} />}

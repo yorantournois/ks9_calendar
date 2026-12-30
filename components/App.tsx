@@ -430,7 +430,9 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
   const coming = upcomingEvents(data.items.filter(i => !i.synced), now).filter(x => isFor(x.item.personId, filter.who)
     // A filter on kinds of events counts here too; one on to-do categories says nothing about them.
     && (!aboutEvents(filter.cats) || passes(filter, x.item, data)))
-  const events = coming.filter(x => x.item.type !== 'holiday'), trips = coming.filter(x => x.item.type === 'holiday')
+  const isBday = (i: Item) => i.type === 'birthday' || !!i.partyOf
+  const events = coming.filter(x => x.item.type !== 'holiday' && !isBday(x.item)), trips = coming.filter(x => x.item.type === 'holiday'), bdays = coming.filter(x => isBday(x.item))
+  const [allBdays, setAllBdays] = useState(false)
   const wants = (...ids: string[]) => !aboutEvents(filter.cats) || filter.cats.some(c => ids.includes(c))
   return (
     <main>
@@ -456,12 +458,16 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
       <section><h2>{fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
         {list.length ? <ul>{list.map(e => <RowWithPriors key={e.id} {...p} e={e} />)}</ul> : day >= now && <p className="empty">{filters.active ? 'Nothing on this day with this filter.' : 'Nothing planned. Tap Add to put something on this day.'}</p>}
       </section>
-      {wants(REGULAR, 'birthday') && <section><h2>Upcoming events</h2>
+      {wants(REGULAR) && <section><h2>Upcoming events</h2>
         {events.length ? <ul>{events.slice(0, more ? undefined : 5).map(x => <Row key={x.item.id} {...p} e={parent(x.item, x.start, false)} showDay />)}</ul> : <p className="empty">No events coming up{filter.who ? ' for this person' : ''}.</p>}
         {events.length > 5 && !more && <button className="link" onClick={() => setMore(true)}>Show all {events.length} events</button>}
       </section>}
       {wants('holiday') && (trips.length > 0 || filter.cats.includes('holiday')) && <section><h2>Upcoming trips</h2>
         {trips.length ? <ul>{trips.map(x => <Row key={x.item.id} {...p} e={parent(x.item, x.start, false)} showDay />)}</ul> : <p className="empty">No trips coming up{filter.who ? ' for this person' : ''}.</p>}
+      </section>}
+      {wants('birthday') && (bdays.length > 0 || filter.cats.includes('birthday')) && <section><h2>Upcoming birthdays</h2>
+        {bdays.length ? <ul>{bdays.slice(0, allBdays || bdays.length === 4 ? undefined : 3).map(x => <Row key={x.item.id} {...p} e={parent(x.item, x.start, false)} showDay />)}</ul> : <p className="empty">No birthdays coming up{filter.who ? ' for this person' : ''}.</p>}
+        {bdays.length > 4 && !allBdays && <button className="link" onClick={() => setAllBdays(true)}>Show all {bdays.length} birthdays</button>}
       </section>}
     </main>
   )

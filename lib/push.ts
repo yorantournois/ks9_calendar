@@ -35,12 +35,15 @@ export async function phonesFor(person: string | null): Promise<Phone[]> {
   return rows.filter(r => !person || person === BOTH || !r.person || r.person === person).map(r => ({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }))
 }
 
+/** Only the phones that are known to be of this person. */
+export const phonesOf = async (person: string): Promise<Phone[]> => (await q<{ endpoint: string; p256dh: string; auth: string }>('select endpoint, p256dh, auth from phones where person_id = $1', [person])).rows.map(r => ({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }))
+
 /** Sends one message. 'gone' means that the phone no longer takes them; it is then forgotten. */
-export async function notify(phone: Phone, message: Message): Promise<'sent' | 'gone' | 'failed'> {
+export async function notify(phone: Phone, message: Message, keep = 3600): Promise<'sent' | 'gone' | 'failed'> {
   const { publicKey, privateKey } = await keys()
   const site = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'example.com'}`
   try {
-    await sendNotification(phone, JSON.stringify(message), { vapidDetails: { subject: site, publicKey, privateKey }, TTL: 3600, urgency: 'high', timeout: 10_000 })
+    await sendNotification(phone, JSON.stringify(message), { vapidDetails: { subject: site, publicKey, privateKey }, TTL: keep, urgency: 'high', timeout: 10_000 })
     return 'sent'
   } catch (e) {
     const code = (e as { statusCode?: number }).statusCode

@@ -9,6 +9,7 @@ import { clockIn, HOME_ZONE } from '../../../lib/zones.ts'
 import { nest, nestAfter, unnest, withStatus } from '../../../lib/nest.ts'
 import { after } from 'next/server'
 import type pg from 'pg'
+import { record, tell, wasBefore, yesterday } from '../../../lib/changes.ts'
 import { planReminders } from '../../../lib/reminders.ts'
 import { sweep } from '../../../lib/store.ts'
 import { syncPickups } from '../../../lib/sync.ts'
@@ -86,7 +87,7 @@ async function all() {
   await follow()
   await skipPaused()
   await wipe()
-  const [items, categories, people, done, lists, places] = await Promise.all([
+  const [items, categories, people, done, lists, places, log] = await Promise.all([
     q(`${ITEMS} order by created_at, id`),
     q('select id, name, color, words from categories order by created_at, id'),
     q('select id, name, color from people order by created_at, id'),
@@ -95,8 +96,9 @@ async function all() {
       'id', e.id, 'text', e.text, 'checked', e.checked, 'late', coalesce(e.created_at > l.closed_at, false)) order by e.sort nulls last, e.created_at, e.id)
       from list_entries e where e.list_id = l.id), '[]') entries, exists (select 1 from list_entries e where e.list_id = l.id and e.sort is not null) own from lists l order by l.sort nulls last, l.kind = 'checklist', l.created_at, l.id`),
     q('select id, name, place from places order by name, id'),
+    yesterday(),
   ])
-  return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows, places: places.rows }, { headers: { 'Cache-Control': 'no-store' } })
+  return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows, places: places.rows, yesterday: log }, { headers: { 'Cache-Control': 'no-store' } })
 }
 async function guarded(run: () => Promise<Response>) {
   if (!(await signedIn())) return no('Sign in again.', 401)
@@ -126,6 +128,8 @@ export const GET = () => guarded(async () => {
 export const POST = (req: Request) => guarded(async () => {
   if (!req.headers.get('content-type')?.startsWith('application/json')) return no('Unknown request.', 415)
   const b = await req.json().catch(() => null)
+  // The log is an extra: whatever goes wrong with it, the change itself goes on.
+  const was = b ? await wasBefore(b).catch(e => { console.error('log not read', e); return {} }) : {}
   switch (b?.action) {
     case 'save': {
       const i = cleanItem(b.item)
@@ -373,6 +377,8 @@ export const POST = (req: Request) => guarded(async () => {
       break
     default: throw new Invalid('Unknown request.')
   }
+  const noted = await record(b, was).catch(e => { console.error('log not written', e); return [] })
+  after(() => tell(noted).catch(e => console.error('other not told', e)))
   after(remindLater)
   return all()
 })

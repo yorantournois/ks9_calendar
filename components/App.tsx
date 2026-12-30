@@ -24,6 +24,8 @@ import ExternalSheet from './ExternalSheet.tsx'
 import FollowSheet, { FollowRow } from './Follow.tsx'
 import useFilters, { aboutEvents, chosen, EVENTS, EXTERNAL, groupOf, loadHomeFilter, noFilter, passes, passesBundle, passesPrior, REGULAR, saveHomeFilter, Switch, type Filter } from './Filters.tsx'
 import ItemSheet, { blank, newId, type Draft } from './ItemSheet.tsx'
+import { getMe } from './me.ts'
+import Yesterday, { WhoseCard } from './Yesterday.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import { Pin } from './Places.tsx'
 import { keepApp, keepData, SAVED_AT } from './offline.ts'
@@ -113,7 +115,7 @@ export default function App() {
     queue.current = new Promise<void>(ok => { next = ok })
     await before
     try {
-      const r = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const r = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, by: getMe() || null }) })
       const j = await r.json()
       if (r.status === 401) location.reload()
       if (!r.ok) error = j.error
@@ -361,6 +363,8 @@ function Home({ filter, setFilter, all: everything, onCategories, ...p }: Ctx & 
       <input className="searchbox" type="search" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} placeholder="Search everything" aria-label="Search everything" autoComplete="off" enterKeyHint="search" />
       {query.trim() ? <Results {...p} all={everything} query={query} /> : <>
       {filters.panel}
+      <WhoseCard />
+      <Yesterday key={now} data={everything} now={now} open={item => p.open({ item, isNew: false })} />
       {late.length > 0 && <section><h2 className="late">Still open</h2><ul>{late.map(e => <RowWithPriors key={e.id} {...p} e={e} only={fits} showDay />)}</ul></section>}
       <section><h2>Today</h2>
         {todays.length ? <ul>{todays.map(e => <RowWithPriors key={e.id} {...p} e={e} only={fits} />)}</ul> : nothing(all.some(e => e.done && e.day === now) ? 'All done for today.' : 'Nothing planned today.')}

@@ -12,6 +12,7 @@ import { doneSet } from '../lib/occurrences.ts'
 import { finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { pickupItem } from '../lib/pickups.ts'
 import { sniff } from '../lib/files.ts'
+import type { LogDay } from '../lib/log.ts'
 import { usualStatus } from '../lib/kinds.ts'
 import { cleanEntry, cleanItem, cleanList, cleanSpot, cleanPlan, cleanCategory, COLORS, Invalid } from '../lib/validate.ts'
 
@@ -186,6 +187,18 @@ function follow() {
 }
 follow()
 
+/** A made-up yesterday. Here it is always the same; the real app writes down what happened. */
+function sampleYesterday() {
+  const [su, yoran] = PEOPLE.map(p => p.id), day = addDays(today(), -1)
+  const it = (title: string) => data.items.find(i => i.title === title)?.id ?? id(1)
+  const row = (n: number, by: string, what: string, title: string, p = {}) => ({ what, itemId: it(title) === id(1) ? id(9700 + n) : it(title), key: '', kind: 'todo', title, sub: '', who: null, day: null, time: null, by, at: `${day}T${10 + n % 10}:00:00Z`, ...p })
+  return { day, rows: [
+    row(1, yoran, 'done', 'Vacuum upstairs'), row(2, yoran, 'done', 'Take out the trash: paper', { sub: 'Pick-up: paper' }), row(3, su, 'done', 'Clean the oven'), row(4, su, 'done', 'Call the chimney sweep'), row(5, yoran, 'done', 'Fix the garden gate'), row(6, su, 'done', 'Water the plants'),
+    row(7, su, 'added', 'Pay the gym invoice', { who: yoran }), row(8, yoran, 'added', 'Prune the roses'), row(9, yoran, 'added', 'Hotel in Brooklyn', { kind: 'plan', sub: 'New York and Boston' }),
+    ...['Eggs', 'Milk', 'Coffee', 'Bananas', 'Rice'].map((t, n) => row(20 + n, su, 'listed', t, { kind: 'entry', sub: 'Groceries' })),
+    row(30, su, 'given', 'Fix the bathroom tap', { who: yoran }), row(31, yoran, 'moved', 'Do the tax return', { day: addDays(today(), 12) }), row(32, su, 'removed', 'Buy a new kettle'),
+  ] } as LogDay
+}
 function apply(b: any) {
   if (b.action === 'nestAfter') {
     const item = data.items.find(i => i.id === b.id)!, into = data.items.find(i => i.id === b.parentId)!
@@ -303,7 +316,7 @@ window.fetch = async (url, init) => {
   try { if (init?.method === 'POST') apply(JSON.parse(String(init.body))) } catch (e) {
     return Response.json({ error: e instanceof Invalid ? e.message : 'Something went wrong in the preview.' }, { status: 400 })
   }
-  return Response.json(data)
+  return Response.json({ ...data, yesterday: sampleYesterday() })
 }
 // The preview frame does not send forms, so hand the submit straight to the app.
 const submit = (e: Event, form: HTMLFormElement | null) => { if (form) { e.preventDefault(); form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) } }
@@ -313,12 +326,13 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 function Preview() {
   const again = (trips: boolean) => {
     data = sample()
+    try { localStorage.removeItem('ks9-yesterday'); if (trips) localStorage.removeItem('ks9-me') } catch {}
     if (!trips) data.items = data.items.filter(i => i.type !== 'holiday')
     try { localStorage.setItem(KEY + '-notrips', trips ? '0' : '1'); localStorage.setItem(KEY, JSON.stringify(data)) } catch {}
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 18:04</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 19:01</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
     <App />
   </>
 }

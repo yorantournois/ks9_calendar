@@ -123,7 +123,7 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
           {leaving.map(p => <button key={p.id} className="staying out" onClick={() => props.open(p)}><Icon kind="stay" /><span>Check out of <b>{p.title}</b>{p.endTime && ` before ${p.endTime}`}</span></button>)}
           {(list.length > 0 || gapsOn(day).length > 0 || day === now) && <ul>{withGaps(inOrder(list), gapsOn(day)).map((x, i, xs) => <Fragment key={'key' in x ? x.key : x.id}>{day === now && !landing.some(p => underway(p, at)) && nowIndex(xs, at) === i && line}{'key' in x ? <GapRow gap={x} data={data} ask={() => setAsking(x)} /> : <PlanRow {...props} plan={x} />}</Fragment>)}
             {day === now && !landing.some(p => underway(p, at)) && (xs => nowIndex(xs, at) === xs.length)(withGaps(inOrder(list), gapsOn(day))) && line}</ul>}
-          {stay.map(p => <NightRow key={p.id} {...props} plan={p} day={day} />)}
+          {stay.filter(p => p.date === day).map(p => <StayRow key={p.id} {...props} plan={p} />)}
           {sleepsOn(day).map(x => <SleepRow key={x.from} sleep={x} data={data} ideas={beds.length} ask={() => (beds.length ? setChoosing(x) : newStay(x))} />)}
           {!list.length && !gapsOn(day).length && !sleepsOn(day).length && !stay.length && !leaving.length && !landing.length && <p className="empty">Nothing planned.</p>}
         </li>))}</ol>
@@ -213,11 +213,11 @@ function Inside({ plan: p }: { plan: Plan }) {
   const more = [...names, ...(l && (l.spot || l.seat || l.terminal) ? [l.by === 'flight' ? 'gate and seat' : 'seat'] : [])]
   return <span className="inside">{more.length ? `Show ${more.slice(0, 3).map(x => x.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase())).join(', ')}` : 'Show details'}<svg viewBox="0 0 24 24" aria-hidden><path d="m9.500 5 7 7-7 7" /></svg></span>
 }
-/** Where you sleep that night. */
-function NightRow({ plan: p, day, open, trip, data }: RowProps & { day: string }) {
-  const n = diffDays(p.date, day) + 1, first = n === 1, where = place(p.place)
+/** A stay shows once, on the day it begins, with its dates. The day it ends says when to check out. */
+function StayRow({ plan: p, open, trip, data }: RowProps) {
+  const n = nightsOf(p), where = place(p.place)
   return <div className="night"><Icon kind="stay" />
-    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span><span className="sub">Night {n} of {nightsOf(p)}{first && p.time && `, check in from ${p.time}`}</span><Inside plan={p} /></button>
+    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span><span className="sub">{short(p.date)}{p.endDate && ` to ${short(p.endDate)}`}, {n} night{n > 1 ? 's' : ''}</span>{p.time && <span className="sub">Check in from {p.time}</span>}<Inside plan={p} /></button>
       {where && <a className="where" href={where.url} target="_blank" rel="noreferrer"><Pin /><span>{where.label || 'Open in Google Maps'}</span></a>}</div>
     <Who trip={trip} data={data} plan={p} /></div>
 }

@@ -62,6 +62,8 @@ section > h2 + ul, section > h2 + .dayrow { margin-top: 8px }
 .cell[data-out=true] b { color: #7f8eae; font-weight: 400 }
 .cell[data-today=true] b { color: var(--yellow); font-weight: 800 }
 .cell[aria-pressed=true] { background: #2f4170 }
+.bars { align-self: stretch; display: grid; gap: 3px } .bars i { height: 6px } .bars [class] { background: var(--c) } .bars [data-first=true] { margin-left: 7px; border-radius: 3px 0 0 3px } .bars [data-last=true] { margin-right: 7px; border-radius: 0 3px 3px 0 }
+.cell { padding-bottom: 5px }
 .marks { display: flex; gap: 3px; height: 6px } .marks i { width: 6px; height: 6px; border-radius: 2px; background: var(--c) }
 .marks i[data-lead=true] { border-radius: 50%; background: none; border: 1.5px solid var(--c) } .marks i[data-done=true] { opacity: .35 }
 

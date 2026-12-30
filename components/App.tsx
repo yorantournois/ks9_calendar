@@ -8,6 +8,7 @@ import { eventColor, usualStatus } from '../lib/kinds.ts'
 import { nearness } from '../lib/near.ts'
 import { spanText, within, type Span } from '../lib/ahead.ts'
 import { loadAhead } from './Ahead.tsx'
+import { bars } from '../lib/bars.ts'
 import { settled } from '../lib/pause.ts'
 import { entriesBetween, leadMoment, line, overdue, own as parent, priors, runUp, turnNow, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
 import { BOTH, isFor, STATUSES, type Data, type Follow, type Item, type Lead, type Status, type Tag } from '../lib/types.ts'
@@ -435,6 +436,7 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
   const weeks = weekStart(addDays(addMonths(month, 1), -1)) >= addDays(first, 35) ? 6 : 5
   const byDay = new Map<string, Entry[]>()
   for (const e of entries) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e])
+  const spans = useMemo(() => bars(entries), [entries])
   const go = (n: number) => { const m = addMonths(month, n); setMonth(m); setDay(m === monthStart(now) ? now : m) }
   const list = byDay.get(day) ?? []
   // Pick-up days are in the calendar itself; here they would push everything else away.
@@ -457,11 +459,12 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
       <div className="grid">
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <span key={d} className="wd" aria-hidden>{d}</span>)}
         {Array.from({ length: weeks * 7 }, (_, i) => addDays(first, i)).map(d => {
-          const es = byDay.get(d) ?? []
+          const es = byDay.get(d) ?? [], on = (spans.get(d) ?? []).filter(b => b.lane < 3), dots = es.filter(e => !on.some(b => b.e.id === e.id))
           return (
             <button key={d} className="cell" data-out={monthStart(d) !== month} data-today={d === now} aria-pressed={d === day} aria-label={`${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}, ${es.length} planned`} onClick={() => setDay(d)}>
               <b>{Number(d.slice(8))}</b>
-              <span className="marks">{es.slice(0, 4).map(e => <i key={e.id} data-done={e.done} data-lead={!!e.lead} data-deadline={e.role === 'deadline'} className={`c-${colorOf(e, data)}`} />)}</span>
+              {on.length > 0 && <span className="bars">{Array.from({ length: on[on.length - 1].lane + 1 }, (_, l) => on.find(b => b.lane === l)).map((b, l) => <i key={l} data-first={b?.first} data-last={b?.last} className={b && `c-${colorOf(b.e, data)}`} />)}</span>}
+              <span className="marks">{dots.slice(0, 4).map(e => <i key={e.id} data-done={e.done} data-lead={!!e.lead} data-deadline={e.role === 'deadline'} className={`c-${colorOf(e, data)}`} />)}</span>
             </button>
           )
         })}

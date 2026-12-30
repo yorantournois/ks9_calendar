@@ -4,15 +4,15 @@ import { fmt } from '../lib/dates.ts'
 import { beforeLeaving } from '../lib/trips.ts'
 import type { Item } from '../lib/types.ts'
 import { cleanRemind, goesOff, MOST, NEW_DAY, NEW_TIMED, said } from '../lib/remind.ts'
+import { readPref, savePref } from './prefs.ts'
 import { clockIn, HOME_ZONE } from '../lib/zones.ts'
 
-/** The reminder that the form offers, for things with a time and without. Kept on the phone itself, so Su and Yoran can each have their own. */
+/** The reminder that the form offers, for things with a time and without. Su and Yoran each have their own. */
 type Usual = { timed: number; day: number }
-const KEY = 'ks9-reminder'
 export function loadUsual(): Usual {
-  try { const u = JSON.parse(localStorage.getItem(KEY)!), timed = cleanRemind(u.timed), day = cleanRemind(u.day); return { timed: timed !== null && timed >= 0 ? timed : NEW_TIMED, day: day !== null && day <= 1440 ? day : NEW_DAY } } catch { return { timed: NEW_TIMED, day: NEW_DAY } }
+  try { const u = readPref('reminder') as any, timed = cleanRemind(u.timed), day = cleanRemind(u.day); return { timed: timed !== null && timed >= 0 ? timed : NEW_TIMED, day: day !== null && day <= 1440 ? day : NEW_DAY } } catch { return { timed: NEW_TIMED, day: NEW_DAY } }
 }
-export function saveUsual(u: Usual) { try { localStorage.setItem(KEY, JSON.stringify(u)) } catch {} }
+export function saveUsual(u: Usual) { savePref('reminder', u) }
 
 const UNITS: [number, string][] = [[1, 'minutes'], [60, 'hours'], [1440, 'days']]
 const unitOf = (n: number) => (n && n % 1440 === 0 ? 1440 : n && n % 60 === 0 ? 60 : 1)

@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { relative } from '../lib/dates.ts'
 import { counted, summary, type Logged, type Person } from '../lib/log.ts'
 import { PEOPLE, type Data, type Item } from '../lib/types.ts'
-import { setMe, useMe } from './me.ts'
 
 /** How many lines of one person show at first. */
 const PEEK = 8
@@ -36,12 +35,4 @@ function Text({ r, now }: { r: Logged; now: string }) {
   const to = PEOPLE.find(p => p.id === r.who)?.name, day = r.day && relative(r.day, now)
   const sub = [r.what === 'given' && to && `Passed on to ${to}`, r.what === 'moved' && (day ? `Moved to ${/^(Today|Tomorrow|Yesterday)/.test(day) ? day.toLowerCase() : day}${r.time ? ` at ${r.time}` : ''}` : 'No date any more'), r.what === 'skipped' && 'Skipped', r.what === 'removed' && 'Removed', r.sub && (r.what === 'listed' ? `On ${r.sub}` : `For ${r.sub}`)].filter(Boolean).join(', ')
   return <><span>{r.title}</span>{sub && <small>{sub}</small>}</>
-}
-
-/** Asked once on every phone, as everyone signs in with the same password. */
-export function WhoseCard() {
-  const me = useMe()
-  if (me) return null
-  return <section className="whose"><h2>Whose phone is this?</h2><p className="explain">Then you can both see who added or did something.</p>
-    <div className="chips">{PEOPLE.slice(0, 2).map(p => <button key={p.id} className={`chip c-${p.color}`} onClick={() => setMe(p.id)}><i aria-hidden />{p.name}</button>)}</div></section>
 }

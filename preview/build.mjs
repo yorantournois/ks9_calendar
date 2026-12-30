@@ -12,5 +12,6 @@ await writeFile('preview/index.html', `<!DOCTYPE html>
 <meta name="claude:search" content="Clickable preview of a household planner app: a home overview, month calendar and to-do lists with categories, repeats and reminders before events. Dark blue, made for phones. Uses made-up data. Also a family calendar or chore list.">
 <style>${css}
 .previewbar { display: flex; align-items: center; justify-content: center; gap: 12px; background: #060b19; color: #fff; font-size: .875rem; font-weight: 600; padding: env(safe-area-inset-top) 16px 0 }
+.previewnote { margin: 0; padding: 10px 16px 8px; text-align: center; background: #ffd23f; color: #14213d; font-weight: 600; font-size: .9375rem } .previewnote + .login { min-height: 70dvh }
 .previewbar .link { color: var(--yellow) } .previewbar + .app main { padding-top: 20px }
 </style></head><body><div id="root"></div><script>${js}</script></body></html>`)

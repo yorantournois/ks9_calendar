@@ -145,6 +145,8 @@ async function setup(pool: pg.Pool) {
     // Once: the days of the municipality were called pick-ups. A name somebody gave one stays.
     const v26 = await c.query(`insert into meta values ('wastename') on conflict do nothing`)
     if (v26.rowCount) await c.query(`update items set title = 'Waste collection: ' || substr(title, 10) where source is not null and title like 'Pick-up: %'`)
+    // What Su and Yoran each like, see components/prefs.ts.
+    await c.query(`create table if not exists prefs (person_id uuid not null references people on delete cascade, name text not null, value jsonb not null, primary key (person_id, name))`)
     // Notifications: the phones that want them, and the keys to send them with.
     await c.query(`create table if not exists settings (key text primary key, value jsonb not null)`)
     await c.query(`create table if not exists phones (endpoint text primary key, p256dh text not null, auth text not null, created_at timestamptz not null default now())`)

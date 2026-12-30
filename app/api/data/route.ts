@@ -1,5 +1,5 @@
 import { PACKING } from '../../../lib/packing.ts'
-import { signedIn } from '../../../lib/auth.ts'
+import { session } from '../../../lib/auth.ts'
 import { isDate } from '../../../lib/dates.ts'
 import { q, together } from '../../../lib/db.ts'
 import { dueFollows, spawn, type Moment } from '../../../lib/follow.ts'
@@ -10,6 +10,7 @@ import { nest, nestAfter, unnest, withStatus } from '../../../lib/nest.ts'
 import { after } from 'next/server'
 import type pg from 'pg'
 import { record, wasBefore, yesterday } from '../../../lib/changes.ts'
+import { someone } from '../../../lib/log.ts'
 import { planReminders } from '../../../lib/reminders.ts'
 import { sweep } from '../../../lib/store.ts'
 import { syncPickups } from '../../../lib/sync.ts'
@@ -81,13 +82,13 @@ async function follow() {
   })
 }
 
-async function all() {
+async function all(me: string | null) {
   await endOfDay()
   await unpack()
   await follow()
   await skipPaused()
   await wipe()
-  const [items, categories, people, done, lists, places, log] = await Promise.all([
+  const [items, categories, people, done, lists, places, log, prefs] = await Promise.all([
     q(`${ITEMS} order by created_at, id`),
     q('select id, name, color, words from categories order by created_at, id'),
     q('select id, name, color from people order by created_at, id'),
@@ -97,12 +98,14 @@ async function all() {
       from list_entries e where e.list_id = l.id), '[]') entries, exists (select 1 from list_entries e where e.list_id = l.id and e.sort is not null) own from lists l order by l.sort nulls last, l.kind = 'checklist', l.created_at, l.id`),
     q('select id, name, place from places order by name, id'),
     yesterday(),
+    q<{ name: string; value: unknown }>('select name, value from prefs where person_id = $1', [me]),
   ])
-  return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows, places: places.rows, yesterday: log }, { headers: { 'Cache-Control': 'no-store' } })
+  return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows, places: places.rows, yesterday: log, me, prefs: Object.fromEntries(prefs.rows.map(p => [p.name, p.value])) }, { headers: { 'Cache-Control': 'no-store' } })
 }
-async function guarded(run: () => Promise<Response>) {
-  if (!(await signedIn())) return no('Sign in again.', 401)
-  try { return await run() } catch (e) {
+async function guarded(run: (me: string | null) => Promise<Response>) {
+  const s = await session()
+  if (!s) return no('Sign in again.', 401)
+  try { return await run(s.person) } catch (e) {
     if (e instanceof Invalid) return no(e.message, 400)
     if ((e as { code?: string }).code === '23503') return no('Someone just removed that. The list is now up to date.', 409)
     console.error(e)
@@ -116,16 +119,16 @@ function moment(v: any): Moment {
 }
 let planned = 0
 const remindLater = () => planReminders().catch(e => console.error('reminders not planned', e))
-export const GET = () => guarded(async () => {
+export const GET = () => guarded(async me => {
   // After the answer, so nobody waits for it.
   after(() => sweep().catch(e => console.error('files not cleaned up', e)))
   after(() => syncPickups().catch(e => console.error('pick-up days not synced', e)))
   // The night does this too; now and then in between, in case that was missed.
   if (Date.now() - planned > 36e5) { planned = Date.now(); after(remindLater) }
-  return all()
+  return all(me)
 })
 
-export const POST = (req: Request) => guarded(async () => {
+export const POST = (req: Request) => guarded(async me => {
   if (!req.headers.get('content-type')?.startsWith('application/json')) return no('Unknown request.', 415)
   const b = await req.json().catch(() => null)
   // The log is an extra: whatever goes wrong with it, the change itself goes on.
@@ -377,7 +380,7 @@ export const POST = (req: Request) => guarded(async () => {
       break
     default: throw new Invalid('Unknown request.')
   }
-  await record(b, was).catch(e => console.error('log not written', e))
+  await record(b, was, me ?? someone(b.by)).catch(e => console.error('log not written', e))
   after(remindLater)
-  return all()
+  return all(me)
 })

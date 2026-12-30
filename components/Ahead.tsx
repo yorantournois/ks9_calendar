@@ -1,15 +1,13 @@
 'use client'
 import { useState } from 'react'
 import { cleanAhead, wholeSpan, type Ahead, type Span } from '../lib/ahead.ts'
+import { readPref, savePref, usePref } from './prefs.ts'
 
-/** Kept on the phone itself, like the usual reminder. */
-const KEY = 'ks9-ahead'
-export function loadAhead(): Ahead { try { return cleanAhead(JSON.parse(localStorage.getItem(KEY)!)) } catch { return cleanAhead(null) } }
-const save = (a: Ahead) => { try { localStorage.setItem(KEY, JSON.stringify(a)) } catch {} }
+export function loadAhead(): Ahead { try { return cleanAhead(readPref('ahead')) } catch { return cleanAhead(null) } }
 
 export default function AheadFields() {
-  const [ahead, setAhead] = useState(loadAhead)
-  const change = (k: keyof Ahead, s: Span) => { const a = { ...ahead, [k]: s }; setAhead(a); save(a) }
+  const ahead = usePref(loadAhead)
+  const change = (k: keyof Ahead, s: Span) => { savePref('ahead', { ...ahead, [k]: s }) }
   return <div className="aheads">{([['events', 'Events'], ['trips', 'Trips'], ['birthdays', 'Birthdays']] as const).map(([k, name]) => <Row key={k} name={name} value={ahead[k]} set={s => change(k, s)} />)}</div>
 }
 function Row({ name, value, set }: { name: string; value: Span; set: (s: Span) => void }) {

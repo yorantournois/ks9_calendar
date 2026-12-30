@@ -1,8 +1,8 @@
 import { after } from 'next/server'
-import { signedIn } from '../../../lib/auth.ts'
+import { session, signedIn } from '../../../lib/auth.ts'
 import { cleanPhone, dropPhone, keys, savePhone } from '../../../lib/push.ts'
 import { planReminders } from '../../../lib/reminders.ts'
-import { BOTH, PEOPLE } from '../../../lib/types.ts'
+import { someone } from '../../../lib/log.ts'
 
 const no = (error: string, status: number) => Response.json({ error }, { status })
 
@@ -20,7 +20,8 @@ export const POST = (req: Request) => guarded(async () => {
   const b = await req.json().catch(() => null), phone = cleanPhone(b?.phone)
   if (!phone) return no('This browser gave an address for notifications that the app does not know.', 400)
   if (b.action === 'on') {
-    const person = await savePhone(phone, PEOPLE.some(p => p.id === b.person) && b.person !== BOTH ? b.person : null)
+    // Whoever is signed in; only an app that is still open from before there were accounts says it itself.
+    const person = await savePhone(phone, (await session())?.person ?? someone(b.person))
     after(() => planReminders().catch(e => console.error('reminders not planned', e)))
     return Response.json({ person })
   }

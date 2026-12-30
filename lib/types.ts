@@ -113,7 +113,7 @@ export type ListKind = 'list' | 'checklist'
 export type List = { id: string; name: string; kind: ListKind; itemId: string | null; leadId: string | null; closedKey: string | null; entries: ListEntry[]; own?: boolean }
 /** A favourite place, to pick as a location. place is an address or a link, or empty when the name alone finds it. */
 export type Spot = { id: string; name: string; place: string }
-export type Data = { places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[]; yesterday?: LogDay }
+export type Data = { places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[]; yesterday?: LogDay; me?: string | null; prefs?: Record<string, unknown> }
 
 /** 'other' is for papers, like the insurance: it belongs to the whole trip, so its date means nothing. */
 export type PlanKind = 'travel' | 'stay' | 'activity' | 'other'

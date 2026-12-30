@@ -13,6 +13,8 @@ import { finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { pickupItem } from '../lib/pickups.ts'
 import { sniff } from '../lib/files.ts'
 import type { LogDay } from '../lib/log.ts'
+import Login from '../components/Login.tsx'
+import { again } from '../components/phone.ts'
 import { usualStatus } from '../lib/kinds.ts'
 import { cleanEntry, cleanItem, cleanList, cleanSpot, cleanPlan, cleanCategory, COLORS, Invalid } from '../lib/validate.ts'
 
@@ -310,13 +312,24 @@ async function pretendFiles(id: string, init?: RequestInit) {
   try { localStorage.setItem(`${KEY}-file-${id}`, text) } catch {}
   return Response.json({ type, size: body.size })
 }
+let account = ''
+try { account = localStorage.getItem(KEY + '-account') ?? '' } catch {}
+function signedInAs(id: string) { account = id; try { localStorage.setItem(KEY + '-account', id) } catch {} }
+again.run = () => root.render(<Preview key={Date.now()} />)
 window.fetch = async (url, init) => {
   if (String(url).startsWith('/api/push')) return Response.json({ error: 'Notifications only work in the live app, not in this preview.' }, { status: 503 })
+  const PREFS = `${KEY}-prefs-${account}`, prefs = () => JSON.parse(localStorage.getItem(PREFS) ?? '{}')
+  if (String(url).startsWith('/api/prefs')) { const b = JSON.parse(String(init!.body)); localStorage.setItem(PREFS, JSON.stringify({ ...prefs(), [b.name]: b.value })); return Response.json({ ok: true }) }
+  if (String(url).startsWith('/api/login')) {
+    if (init?.method === 'DELETE') signedInAs('')
+    else { const { person, password } = JSON.parse(String(init!.body)); if (!password) return Response.json({ error: 'Type something. In this preview any password works.' }, { status: 401 }); signedInAs(person) }
+    return Response.json({ ok: true })
+  }
   if (String(url).startsWith('/api/files')) return pretendFiles(String(url).split('id=')[1], init)
   try { if (init?.method === 'POST') apply(JSON.parse(String(init.body))) } catch (e) {
     return Response.json({ error: e instanceof Invalid ? e.message : 'Something went wrong in the preview.' }, { status: 400 })
   }
-  return Response.json({ ...data, yesterday: sampleYesterday() })
+  return Response.json({ ...data, yesterday: sampleYesterday(), me: account, prefs: prefs() })
 }
 // The preview frame does not send forms, so hand the submit straight to the app.
 const submit = (e: Event, form: HTMLFormElement | null) => { if (form) { e.preventDefault(); form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) } }
@@ -324,16 +337,15 @@ document.addEventListener('click', e => { const b = (e.target as Element).closes
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target instanceof HTMLInputElement && !('ownEnter' in e.target.dataset)) submit(e, e.target.form) }, true)
 
 function Preview() {
-  const again = (trips: boolean) => {
+  const restart = (trips: boolean) => {
     data = sample()
-    try { if (trips) localStorage.removeItem('ks9-me') } catch {}
     if (!trips) data.items = data.items.filter(i => i.type !== 'holiday')
     try { localStorage.setItem(KEY + '-notrips', trips ? '0' : '1'); localStorage.setItem(KEY, JSON.stringify(data)) } catch {}
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 23:48</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
-    <App />
+    <div className="previewbar"><span>Preview of 23:52</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button></div>
+    {account ? <App /> : <><p className="previewnote">Any password works here. Don’t use your real one.</p><Login /></>}
   </>
 }
 const root = createRoot(document.getElementById('root')!)

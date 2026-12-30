@@ -26,8 +26,9 @@ import ExternalSheet from './ExternalSheet.tsx'
 import FollowSheet, { FollowRow } from './Follow.tsx'
 import useFilters, { aboutEvents, chosen, EVENTS, EXTERNAL, groupOf, loadHomeFilter, noFilter, passes, passesBundle, passesPrior, REGULAR, saveHomeFilter, Switch, type Filter } from './Filters.tsx'
 import ItemSheet, { blank, newId, type Draft } from './ItemSheet.tsx'
-import { getMe } from './me.ts'
-import Yesterday, { WhoseCard } from './Yesterday.tsx'
+import { claimPhone } from './phone.ts'
+import { prefsNow, takePrefs, usePref } from './prefs.ts'
+import Yesterday from './Yesterday.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import { Pin } from './Places.tsx'
 import { keepApp, keepData, SAVED_AT } from './offline.ts'
@@ -61,8 +62,7 @@ export default function App() {
   const [day, setDay] = useState(now)
   const [todoFilter, setTodoFilter] = useState(noFilter)
   const [calFilter, setCalFilter] = useState(noFilter)
-  const [homeFilter, setHomeFilter] = useState(noFilter)
-  useEffect(() => setHomeFilter(loadHomeFilter()), [])
+  const homeFilter = usePref(loadHomeFilter, () => noFilter)
   const [boardFilter, setBoardFilter] = useState(noFilter)
   const [completed, setCompleted] = useState(false)
   // Every change gets a number; an answer older than the newest change is ignored.
@@ -81,7 +81,7 @@ export default function App() {
   const load = useCallback(async (quiet = false) => {
     setNow(today())
     if (pending.current) return
-    const v = version.current
+    const v = version.current, asked = prefsNow()
     try {
       const r = await fetch('/api/data', { cache: 'no-store' })
       if (r.status === 401) return location.reload()
@@ -91,7 +91,7 @@ export default function App() {
       // What is on the screen can be newer than what the phone kept.
       if (at && saved.current) return setOffline(fresh.current || at)
       setOffline(at)
-      if (!at) { fresh.current = Date.now(); store(j) }
+      if (!at) { fresh.current = Date.now(); store(j); takePrefs(j, asked) }
       if (v === version.current) { saved.current = j; setData(j) }
     } catch { if (saved.current) setOffline(fresh.current || Date.now()); else if (!quiet) setToast('No connection. Try again when you have internet.') }
   }, [])
@@ -117,7 +117,7 @@ export default function App() {
     queue.current = new Promise<void>(ok => { next = ok })
     await before
     try {
-      const r = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, by: getMe() || null }) })
+      const r = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       const j = await r.json()
       if (r.status === 401) location.reload()
       if (!r.ok) error = j.error
@@ -130,6 +130,8 @@ export default function App() {
     return error
   }, [load])
 
+  const me = data?.me
+  useEffect(() => { if (me) claimPhone(me).catch(() => {}) }, [me])
   const done = useMemo(() => (data ? settled(data.items, data.done, now) : new Set<string>()), [data, now])
   const clock = (): Moment => ({ day: today(), time: new Date().toTimeString().slice(0, 5) })
   /** Opens the forms of posteriors that ask for details, and names the ones that simply started. */
@@ -203,7 +205,7 @@ export default function App() {
   return (
     <div className="app">
       {offline !== null && <p className="offline" role="status">No internet. This is from {localDay(new Date(offline)) === now ? '' : `${fmt(localDay(new Date(offline)), { weekday: 'short', day: 'numeric', month: 'short' })} `}{new Date(offline).toTimeString().slice(0, 5)}, and changes can’t be saved now.</p>}
-      {tab === 'home' && <Home {...ctx} all={data} onCategories={() => setSettings(true)} filter={homeFilter} setFilter={f => { setHomeFilter(f); saveHomeFilter(f) }} goTodo={() => { setTab('todo'); setCompleted(false) }} />}
+      {tab === 'home' && <Home {...ctx} all={data} onCategories={() => setSettings(true)} filter={homeFilter} setFilter={saveHomeFilter} goTodo={() => { setTab('todo'); setCompleted(false) }} />}
       {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} filter={calFilter} setFilter={setCalFilter} />}
       {tab === 'todo' && completed && <Completed {...ctx} data={data} filter={todoFilter} setFilter={setTodoFilter} back={() => setCompleted(false)} />}
       {tab === 'todo' && !completed && <Todo {...ctx} send={send} goCompleted={() => { setCompleted(true); window.scrollTo(0, 0) }} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
@@ -365,7 +367,6 @@ function Home({ filter, setFilter, all: everything, onCategories, ...p }: Ctx & 
       <input className="searchbox" type="search" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} placeholder="Search everything" aria-label="Search everything" autoComplete="off" enterKeyHint="search" />
       {query.trim() ? <Results {...p} all={everything} query={query} /> : <>
       {filters.panel}
-      <WhoseCard />
       <Yesterday key={now} data={everything} now={now} open={item => p.open({ item, isNew: false })} />
       {late.length > 0 && <section><h2 className="late">Still open</h2><ul>{late.map(e => <RowWithPriors key={e.id} {...p} e={e} only={fits} showDay />)}</ul></section>}
       <section><h2>Today</h2>
@@ -388,7 +389,7 @@ function Home({ filter, setFilter, all: everything, onCategories, ...p }: Ctx & 
       </section>
       </>}
       <button className="version" onClick={() => setNews(true)} aria-label={`Version ${VERSION}, see what is new`}>KS9 Home v{VERSION}</button>
-      {prefs && <Preferences close={() => setPrefs(false)} categories={onCategories} />}
+      {prefs && <Preferences me={everything.me ?? ''} close={() => setPrefs(false)} categories={onCategories} />}
       {news && <Versions close={() => setNews(false)} />}
     </main>
   )
@@ -442,7 +443,7 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
     && (!aboutEvents(filter.cats) || passes(filter, x.item, data)))
   const isBday = (i: Item) => i.type === 'birthday' || !!i.partyOf
   const events = coming.filter(x => x.item.type !== 'holiday' && !isBday(x.item)), trips = coming.filter(x => x.item.type === 'holiday'), bdays = coming.filter(x => isBday(x.item))
-  const [ahead] = useState(loadAhead)
+  const ahead = usePref(loadAhead)
   const wants = (...ids: string[]) => !aboutEvents(filter.cats) || filter.cats.some(c => ids.includes(c))
   return (
     <main>

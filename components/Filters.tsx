@@ -1,4 +1,5 @@
 'use client'
+import { readPref, savePref } from './prefs.ts'
 import { useState } from 'react'
 import { openParts } from '../lib/bundle.ts'
 import StatusIcon from './StatusIcon.tsx'
@@ -24,16 +25,15 @@ export const aboutEvents = (cats: string[]) => cats.some(c => KINDS.includes(c))
 export const EXTERNAL = 'external'
 export const noFilter: Filter = { cats: [], who: '', when: '', statuses: [], hide: [], repeatToday: false, repeats: '' }
 
-/** The Home filter is kept on the phone itself, so Su and Yoran can each have their own. */
-const KEY = 'ks9-home-filter'
+/** Su and Yoran each have their own Home filter. */
 export function loadHomeFilter(): Filter {
   try {
-    const f = JSON.parse(localStorage.getItem(KEY)!), strings = (v: unknown) => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : [])
+    const f = readPref('home') as any, strings = (v: unknown) => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : [])
     return { ...noFilter, // What was saved before trips, and later birthdays, were apart still shows the same.
       cats: [...new Set(strings(f.cats).flatMap(c => (c === EVENTS ? [REGULAR, 'birthday', 'holiday'] : c === 'regular' ? [REGULAR, 'birthday'] : [c])))], statuses: strings(f.statuses).filter(x => STATUSES.some(s => s.id === x)), hide: strings(f.hide), when: ['dated', 'loose'].includes(f.when) ? f.when : '', repeatToday: f.repeatToday === true }
   } catch { return noFilter }
 }
-export function saveHomeFilter(f: Filter) { try { localStorage.setItem(KEY, JSON.stringify(f)) } catch {} }
+export function saveHomeFilter(f: Filter) { savePref('home', f) }
 export const groupOf = (i: Item) => (i.synced ? EXTERNAL : i.kind === 'event' ? EVENTS : i.categoryId ?? '')
 /** A category that was removed stops counting. */
 export const chosen = (f: Filter, data: Data) => f.cats.filter(c => !c || KINDS.includes(c) || data.categories.some(x => x.id === c))
@@ -105,7 +105,7 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
       <div className="chips" role="group" aria-label={calendar ? 'Events and to-do categories' : 'Categories'}>
         {options.map(o => <button key={o.id} className={`chip c-${o.color}`} aria-pressed={cats.includes(o.id)} onClick={() => flip(o.id)}><i aria-hidden />{o.name}</button>)}
       </div>
-      {home && <p className="empty">Saved on this phone.</p>}
+      {home && <p className="empty">Only for you.</p>}
       <div className="filterend">
         {onCategories && <button className="link" onClick={onCategories}>Edit categories</button>}
         {active.length > 0 && <button className="link" onClick={() => set({ ...noFilter, who: calendar ? '' : filter.who })}>Clear</button>}

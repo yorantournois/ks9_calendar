@@ -1,6 +1,6 @@
 import { q } from './db.ts'
 import { addDays } from './dates.ts'
-import { changeOf, needless, someone, type LogDay, type Logged, type Was } from './log.ts'
+import { changeOf, needless, type LogDay, type Logged, type Was } from './log.ts'
 import { isId } from './validate.ts'
 import { clockIn, HOME_ZONE } from './zones.ts'
 
@@ -15,8 +15,8 @@ export async function wasBefore(b: any): Promise<Was> {
   return {}
 }
 /** Writes down who did what. */
-export async function record(b: any, was: Was): Promise<void> {
-  const by = someone(b.by), { add, drop } = changeOf(b, was)
+export async function record(b: any, was: Was, by: string | null): Promise<void> {
+  const { add, drop } = changeOf(b, was)
   let fresh = false
   for (const d of drop) { const r = await q(`delete from log where what = $1 and item_id = $2 and key = $3 and at >= ${TODAY}`, [d.what, d.itemId, d.key]); if (d.what === 'added' && r.rowCount) fresh = true }
   for (const a of add) {

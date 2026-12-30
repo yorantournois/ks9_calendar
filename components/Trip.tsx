@@ -22,9 +22,11 @@ import TripDays from './TripDays.tsx'
 
 const ICONS: Record<PlanKind, string> = { travel: 'M3 13.500 21 5l-5 15-4-6zM12 14l9-9', stay: 'M4 19V6M4 16h16v3M20 16v-3a3 3 0 0 0-3-3h-6v6M7.500 10.500h.01', activity: 'M4 8h16v3a1.500 1.500 0 0 0 0 3v3H4v-3a1.500 1.500 0 0 0 0-3zM14 8v9', other: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6' }
 const NAMES: Record<PlanKind, string> = { travel: 'Travel', stay: 'Stay', activity: 'Activity', other: 'Other' }
-const MODES: [Leg['by'], string, string][] = [['flight', 'Flight', 'Flights'], ['train', 'Train', 'Trains'], ['taxi', 'Taxi', 'Taxis'], ['shuttle', 'Shuttle or pickup', 'Shuttles'], ['car', 'Car', 'Car'], ['bus', 'Bus or metro', 'Bus or metro'], ['walk', 'Walk', 'Walks'], ['other', 'Other', 'Other']]
+const MODES: [Leg['by'], string, string][] = [['flight', 'Flight', 'Flights'], ['train', 'Train', 'Trains'], ['taxi', 'Taxi', 'Taxis'], ['shuttle', 'Shuttle or pickup', 'Shuttles'], ['car', 'Car', 'Car'], ['bus', 'Bus or metro', 'Bus or metro'], ['ferry', 'Ferry', 'Ferries'], ['walk', 'Walk', 'Walks'], ['other', 'Other', 'Other']]
 const modeOf = (p: Plan): Leg['by'] => p.leg?.by ?? 'other'
-const BY: Partial<Record<Leg['by'], string>> = { taxi: 'M4 16v-4l2-5.500h12l2 5.500v4zM4 12h16M7 16v2.500M17 16v2.500M7.500 14h.01M16.500 14h.01M9.500 6.500v-3h5v3', bus: 'M6 4h12a2 2 0 0 1 2 2v11H4V6a2 2 0 0 1 2-2zM4 12h16M7.500 14.500h.01M16.500 14.500h.01M7 17v2.500M17 17v2.500', walk: 'M13 4.500h.01M9 20l2.500-6 -2-2.500L11 7.500l3 .5 1.500 3 2.500 1M14 20l-1.500-4-1-2', shuttle: 'M3 7a2 2 0 0 1 2-2h11l5 6v5H3zM3 11h18M9 5v6M15 5v6M7.500 16v2.500M16.500 16v2.500', train: 'M7 4h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 11h14M9 14.200h.01M15 14.200h.01M8 17l-2 3M16 17l2 3', car: 'M4 16v-4l2-5.500h12l2 5.500v4zM4 12h16M7 16v2.500M17 16v2.500M7.500 14h.01M16.500 14h.01', other: 'M4 12h15M13 6l6 6-6 6' }
+/** What the place to board is called. */
+const SPOT: Partial<Record<Leg['by'], string>> = { train: 'Platform', bus: 'Stop', ferry: 'Pier' }
+const BY: Partial<Record<Leg['by'], string>> = { ferry: 'M3 13.500h18l-2.500 4.500h-13zM6 13.500V9.500h12v4M9.500 9.500V6h5v3.500M3 21c1.500 0 1.500-1 3-1s1.500 1 3 1 1.500-1 3-1 1.500 1 3 1 1.500-1 3-1 1.500 1 3 1', taxi: 'M4 16v-4l2-5.500h12l2 5.500v4zM4 12h16M7 16v2.500M17 16v2.500M7.500 14h.01M16.500 14h.01M9.500 6.500v-3h5v3', bus: 'M6 4h12a2 2 0 0 1 2 2v11H4V6a2 2 0 0 1 2-2zM4 12h16M7.500 14.500h.01M16.500 14.500h.01M7 17v2.500M17 17v2.500', walk: 'M13 4.500h.01M9 20l2.500-6 -2-2.500L11 7.500l3 .5 1.500 3 2.500 1M14 20l-1.500-4-1-2', shuttle: 'M3 7a2 2 0 0 1 2-2h11l5 6v5H3zM3 11h18M9 5v6M15 5v6M7.500 16v2.500M16.500 16v2.500', train: 'M7 4h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 11h14M9 14.200h.01M15 14.200h.01M8 17l-2 3M16 17l2 3', car: 'M4 16v-4l2-5.500h12l2 5.500v4zM4 12h16M7 16v2.500M17 16v2.500M7.500 14h.01M16.500 14h.01', other: 'M4 12h15M13 6l6 6-6 6' }
 const Icon = ({ kind, by }: { kind: PlanKind; by?: Leg['by'] }) => <svg className="planicon" viewBox="0 0 24 24" aria-hidden><path d={(kind === 'travel' && by && BY[by]) || ICONS[kind]} /></svg>
 const short = (d: string) => fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })
 type View = 'days' | 'ideas' | PlanKind
@@ -213,7 +215,7 @@ type RowProps = { at: number; plans: Plan[]; plan: Plan; open: (p: Plan) => void
 function Inside({ plan: p }: { plan: Plan }) {
   const tickets = p.extras.filter(x => x.file), l = p.leg
   const names = [...(tickets.length > 1 ? [`${tickets.length} ${p.kind === 'stay' || p.kind === 'other' ? 'files' : 'tickets'}`] : tickets.map(x => x.label || 'ticket')), ...p.extras.filter(x => !x.file).map(x => x.label || 'note')]
-  const more = [...names, ...(l && (l.spot || l.seat || l.terminal) ? [l.by === 'flight' ? 'gate and seat' : 'seat'] : [])]
+  const more = [...names, ...(l && (l.spot || l.seat || l.terminal) ? [l.by === 'flight' ? 'gate and seat' : [l.spot && (SPOT[l.by] ?? 'gate').toLowerCase(), l.seat && 'seat'].filter(Boolean).join(' and ')] : [])]
   return <span className="inside">{more.length ? `Show ${more.slice(0, 3).map(x => x.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase())).join(', ')}` : 'Show details'}<svg viewBox="0 0 24 24" aria-hidden><path d="m9.500 5 7 7-7 7" /></svg></span>
 }
 /** A stay shows once, on the day it begins, with its dates. The day it ends says when to check out. */
@@ -241,8 +243,8 @@ function LegLine({ plan: p, big, at }: { plan: Plan; big?: boolean; at: number }
   return <span className="leg" data-big={big}>{end('from')}<span className="way" data-moving={done !== null} style={done === null ? undefined : { '--done': done } as React.CSSProperties}><i>{p.time && p.endTime ? lasting(endsAt(p) - startsAt(p)) : ''}</i><svg viewBox="0 0 24 24" aria-label="to"><path d={flight ? ICONS.travel : 'M4 12h15M13 6l6 6-6 6'} /></svg></span>{end('to')}</span>
 }
 /** What to know before leaving, as far as it is filled in. */
-const facts = (p: Plan): [string, string][] => { const l = p.leg, rail = l?.by === 'train'
-  return l ? ([['Check-in', l.checkIn ? (p.time && l.checkIn > p.time ? `${l.checkIn}, day before` : l.checkIn) : ''], ['Terminal', l.terminal], [rail ? 'Platform' : l?.by === 'bus' ? 'Stop' : 'Gate', l.spot], [l.seat.includes(',') || l.seat.includes(' and ') ? 'Seats' : 'Seat', l.seat], ['Arrival', l.toTerminal && `Terminal ${l.toTerminal}`]] as [string, string][]).filter(f => f[1]) : [] }
+const facts = (p: Plan): [string, string][] => { const l = p.leg
+  return l ? ([['Check-in', l.checkIn ? (p.time && l.checkIn > p.time ? `${l.checkIn}, day before` : l.checkIn) : ''], ['Terminal', l.terminal], [SPOT[l.by] ?? 'Gate', l.spot], [l.seat.includes(',') || l.seat.includes(' and ') ? 'Seats' : 'Seat', l.seat], ['Arrival', l.toTerminal && `Terminal ${l.toTerminal}`]] as [string, string][]).filter(f => f[1]) : [] }
 const Facts = ({ plan }: { plan: Plan }) => { const f = facts(plan); return f.length > 0 ? <span className="facts2">{f.map(([k, v]) => <span key={k}><small>{k}</small><b>{v}</b></span>)}</span> : null }
 
 /** "13:15 Amsterdam to 15:30 New York, 8 h 15 min". The cities only show when the clock changes on the way. */
@@ -346,7 +348,7 @@ function PlanSheet({ plan, isNew, pick, trip, data, send, lock, close }: Edit & 
   /** A known airport brings its time zone. */
   const setCode = (side: 'from' | 'to', v: string) => { const code = flight && /^[a-z]{3}$/i.test(v.trim()) ? v.trim().toUpperCase() : v, zone = flight ? AIRPORTS[code]?.zone : undefined
     set({ leg: { ...leg, [side]: code }, ...(zone && (side === 'from' ? { zone, ...(!leg.to && { endZone: zone }) } : { endZone: zone })) }) }
-  const title = p.title.trim() || (travel && leg.to ? `${flight ? 'Flight' : ({ train: 'Train', shuttle: 'Shuttle', taxi: 'Taxi', bus: 'Bus', walk: 'Walk' } as Partial<Record<Leg['by'], string>>)[leg.by] ?? 'Trip'} to ${cityAt(leg, 'to') || leg.to}` : idea ? '' : travel ? MODES.find(m => m[0] === leg.by)![1] : stay ? NO_NAME : '')
+  const title = p.title.trim() || (travel && leg.to ? `${flight ? 'Flight' : ({ train: 'Train', shuttle: 'Shuttle', taxi: 'Taxi', bus: 'Bus', ferry: 'Ferry', walk: 'Walk' } as Partial<Record<Leg['by'], string>>)[leg.by] ?? 'Trip'} to ${cityAt(leg, 'to') || leg.to}` : idea ? '' : travel ? MODES.find(m => m[0] === leg.by)![1] : stay ? NO_NAME : '')
   const setKind = (kind: PlanKind) => set({ kind, ...(kind === 'travel' && !p.leg && { leg: blankLeg }), endDate: null, ...(kind === 'stay' && (p.kind === 'stay' ? { endDate: p.endDate } : nightsFrom(trip, p.date))), ...(kind !== 'travel' && { endZone: p.zone, toPlace: '' }) })
   const within = daysFor(trip, plan)
   async function run(body: Record<string, unknown>) { setBusy(true); const e = await send(body); if (e) { setError(e); setBusy(false) } else close() }
@@ -371,7 +373,7 @@ function PlanSheet({ plan, isNew, pick, trip, data, send, lock, close }: Edit & 
       {travel && <PickupNote trip={trip} plan={{ ...p, title: title || 'the pickup' }} />}
       {travel && !idea && !isRide(leg.by) && <fieldset><legend>{flight ? 'Flight details' : 'Details of the journey'}</legend>
         <div className="pair"><label>{flight ? 'Flight number' : 'Number'}<input value={leg.number} maxLength={20} onChange={e => setLeg({ number: e.target.value })} /></label><label>Check-in at<input type="time" value={leg.checkIn ?? ''} onChange={e => setLeg({ checkIn: e.target.value || null })} /></label></div>
-        <div className="pair">{flight && <label>Terminal<input value={leg.terminal} maxLength={20} onChange={e => setLeg({ terminal: e.target.value })} /></label>}<label>{leg.by === 'train' ? 'Platform' : leg.by === 'bus' ? 'Stop' : 'Gate'}<input value={leg.spot} maxLength={20} onChange={e => setLeg({ spot: e.target.value })} /></label></div>
+        <div className="pair">{flight && <label>Terminal<input value={leg.terminal} maxLength={20} onChange={e => setLeg({ terminal: e.target.value })} /></label>}<label>{SPOT[leg.by] ?? 'Gate'}<input value={leg.spot} maxLength={20} onChange={e => setLeg({ spot: e.target.value })} /></label></div>
         <div className="pair"><label>Seat<input value={leg.seat} maxLength={40} onChange={e => setLeg({ seat: e.target.value })} /></label>{flight && <label>Arrival terminal<input value={leg.toTerminal} maxLength={20} onChange={e => setLeg({ toTerminal: e.target.value })} /></label>}</div>
       </fieldset>}
       {!other && <PlaceField value={p.place} set={v => set({ place: v })} places={data.places} send={send} />}

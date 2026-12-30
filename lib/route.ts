@@ -81,7 +81,7 @@ export function nightsFrom(trip: Item, day: string): { date: string; endDate: st
   const next = sleeps.find(x => x.from > day) ?? sleeps[0]
   return next ? { date: next.from, endDate: next.to } : { date: day, endDate: addDays(day, 1) }
 }
-export const WAYS = [['Train', 'train'], ['Taxi', 'taxi'], ['Shuttle or pickup', 'shuttle'], ['Own car', 'car'], ['Rental car', 'car'], ['Bus or metro', 'bus'], ['Someone drives us', 'car'], ['Walk', 'walk']] as const
+export const WAYS = [['Train', 'train'], ['Taxi', 'taxi'], ['Shuttle or pickup', 'shuttle'], ['Own car', 'car'], ['Rental car', 'car'], ['Bus or metro', 'bus'], ['Ferry', 'ferry'], ['Someone drives us', 'car'], ['Walk', 'walk']] as const
 /** The plan that closes a gap. A time that does not fit the day of the flight belongs to the day before or after it. */
 export function planForGap(g: Gap, id: string, way: typeof WAYS[number], time: string | null): Plan {
   const shift = !time || !g.limit ? 0 : g.before && time > g.limit ? -1 : g.after && time < g.limit ? 1 : 0

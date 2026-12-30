@@ -131,7 +131,7 @@ export type Plan = {
   /** Something you might do, not decided yet: its dates mean nothing until it is locked in. */
   idea?: true
 }
-export const LEG_KINDS = ['flight', 'train', 'taxi', 'shuttle', 'car', 'bus', 'walk', 'other'] as const
+export const LEG_KINDS = ['flight', 'train', 'taxi', 'shuttle', 'car', 'bus', 'ferry', 'walk', 'other'] as const
 /** Door to door: no number, gate or seat, and nothing to connect to. */
 export const isRide = (by?: Leg['by']) => by === 'taxi' || by === 'shuttle' || by === 'car' || by === 'walk'
 /** from and to are airport codes for a flight, else names of stations or places. spot is the gate or platform. checkIn is on the clock where you leave. */

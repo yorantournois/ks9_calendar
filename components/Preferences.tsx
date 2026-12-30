@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { PEOPLE } from '../lib/types.ts'
 import { Switch } from './Filters.tsx'
 import { setMe, useMe } from './me.ts'
+import AheadFields from './Ahead.tsx'
 import Notify from './Notify.tsx'
 import { Before, loadUsual, OnDay, saveUsual } from './Remind.tsx'
 import Sheet from './Sheet.tsx'
@@ -21,6 +22,8 @@ export default function Preferences({ close, categories }: { close: () => void; 
         <div className="setting"><p className="explain">The one you can pick with one tap. New things start without a reminder. Saved on this phone; reminders you already set stay as they are.</p>
           <div><p>With a time</p><Before value={usual.timed} set={timed => change({ timed })} /></div>
           <div><p>Without a time</p><OnDay value={usual.day} set={day => change({ day })} /></div></div></section>
+      <section><h3>Upcoming in the calendar</h3>
+        <div className="setting"><p className="explain">How far the lists under the calendar look ahead. Later ones are behind a button. Saved on this phone.</p><AheadFields /></div></section>
       <section><h3>Categories</h3>
         <div className="setting"><p className="explain">Shared by both of you.</p><button type="button" className="chip" onClick={categories}>Edit categories</button></div></section>
     </div>

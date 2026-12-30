@@ -6,6 +6,8 @@ import { place } from '../lib/place.ts'
 import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { eventColor, usualStatus } from '../lib/kinds.ts'
 import { nearness } from '../lib/near.ts'
+import { spanText, within, type Span } from '../lib/ahead.ts'
+import { loadAhead } from './Ahead.tsx'
 import { settled } from '../lib/pause.ts'
 import { entriesBetween, leadMoment, line, overdue, own as parent, priors, runUp, turnNow, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
 import { BOTH, isFor, STATUSES, type Data, type Follow, type Item, type Lead, type Status, type Tag } from '../lib/types.ts'
@@ -414,6 +416,15 @@ function Results({ query, all, ...p }: Ctx & { query: string; all: Data }) {
 
 type Filtered = { filter: Filter; setFilter: (f: Filter) => void }
 
+/** One of the lists under the calendar, as far ahead as Settings says, with a button for what comes later. */
+function Coming({ name, list, span, who, ...p }: Ctx & { name: string; list: { item: Item; start: string }[]; span: Span; who: boolean }) {
+  const [all, setAll] = useState(false), near = list.filter(x => within(x.start, p.now, span)), later = list.length - near.length, seen = all ? list : near
+  return <section><h2>Upcoming {name}</h2>
+    {seen.length ? <ul>{seen.map(x => <Row key={x.item.id} {...p} e={parent(x.item, x.start, false)} showDay />)}</ul> : <p className="empty">No {name} {later ? `in the next ${spanText(span)}` : 'coming up'}{who ? ' for this person' : ''}.</p>}
+    {later > 0 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${later} later ${later === 1 ? name.slice(0, -1) : name}`}</button>}
+  </section>
+}
+
 function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { day: string; setDay: (d: string) => void }) {
   const { data, done, now } = p
   const [month, setMonth] = useState(monthStart(day))
@@ -425,14 +436,13 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
   for (const e of entries) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e])
   const go = (n: number) => { const m = addMonths(month, n); setMonth(m); setDay(m === monthStart(now) ? now : m) }
   const list = byDay.get(day) ?? []
-  const [more, setMore] = useState(false)
   // Pick-up days are in the calendar itself; here they would push everything else away.
   const coming = upcomingEvents(data.items.filter(i => !i.synced), now).filter(x => isFor(x.item.personId, filter.who)
     // A filter on kinds of events counts here too; one on to-do categories says nothing about them.
     && (!aboutEvents(filter.cats) || passes(filter, x.item, data)))
   const isBday = (i: Item) => i.type === 'birthday' || !!i.partyOf
   const events = coming.filter(x => x.item.type !== 'holiday' && !isBday(x.item)), trips = coming.filter(x => x.item.type === 'holiday'), bdays = coming.filter(x => isBday(x.item))
-  const [allBdays, setAllBdays] = useState(false)
+  const [ahead] = useState(loadAhead)
   const wants = (...ids: string[]) => !aboutEvents(filter.cats) || filter.cats.some(c => ids.includes(c))
   return (
     <main>
@@ -458,17 +468,9 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
       <section><h2>{fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
         {list.length ? <ul>{list.map(e => <RowWithPriors key={e.id} {...p} e={e} />)}</ul> : day >= now && <p className="empty">{filters.active ? 'Nothing on this day with this filter.' : 'Nothing planned. Tap Add to put something on this day.'}</p>}
       </section>
-      {wants(REGULAR) && <section><h2>Upcoming events</h2>
-        {events.length ? <ul>{events.slice(0, more ? undefined : 5).map(x => <Row key={x.item.id} {...p} e={parent(x.item, x.start, false)} showDay />)}</ul> : <p className="empty">No events coming up{filter.who ? ' for this person' : ''}.</p>}
-        {events.length > 5 && !more && <button className="link" onClick={() => setMore(true)}>Show all {events.length} events</button>}
-      </section>}
-      {wants('holiday') && (trips.length > 0 || filter.cats.includes('holiday')) && <section><h2>Upcoming trips</h2>
-        {trips.length ? <ul>{trips.map(x => <Row key={x.item.id} {...p} e={parent(x.item, x.start, false)} showDay />)}</ul> : <p className="empty">No trips coming up{filter.who ? ' for this person' : ''}.</p>}
-      </section>}
-      {wants('birthday') && (bdays.length > 0 || filter.cats.includes('birthday')) && <section><h2>Upcoming birthdays</h2>
-        {bdays.length ? <ul>{bdays.slice(0, allBdays || bdays.length === 4 ? undefined : 3).map(x => <Row key={x.item.id} {...p} e={parent(x.item, x.start, false)} showDay />)}</ul> : <p className="empty">No birthdays coming up{filter.who ? ' for this person' : ''}.</p>}
-        {bdays.length > 4 && !allBdays && <button className="link" onClick={() => setAllBdays(true)}>Show all {bdays.length} birthdays</button>}
-      </section>}
+      {wants(REGULAR) && <Coming {...p} name="events" list={events} span={ahead.events} who={!!filter.who} />}
+      {wants('holiday') && (trips.length > 0 || filter.cats.includes('holiday')) && <Coming {...p} name="trips" list={trips} span={ahead.trips} who={!!filter.who} />}
+      {wants('birthday') && (bdays.length > 0 || filter.cats.includes('birthday')) && <Coming {...p} name="birthdays" list={bdays} span={ahead.birthdays} who={!!filter.who} />}
     </main>
   )
 }

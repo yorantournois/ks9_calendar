@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { diffDays, fmt, today } from '../lib/dates.ts'
+import { eventColor } from '../lib/kinds.ts'
 import type { Data, Lead } from '../lib/types.ts'
 import type { Send } from './App.tsx'
 import { endOf, PriorFields, PriorMore, type Draft, type ListTools } from './ItemSheet.tsx'
@@ -30,7 +31,7 @@ export default function PriorSheet({ draft, lists, data, send, close, openParent
   return (
     <Sheet title={isNew ? 'New prior' : 'Edit prior'} close={close}>
       <form noValidate onSubmit={e => { e.preventDefault(); if (busy) return; if (isNew && !lead.text.trim()) return setError('Type what has to happen first.'); store(edited) }}>
-        <button type="button" className={`parentlink c-${parent.synced ? 'white' : parent.kind === 'event' ? 'red' : data.categories.find(c => c.id === parent.categoryId)?.color ?? 'grey'}`} onClick={openParent}>
+        <button type="button" className={`parentlink c-${parent.kind === 'event' ? eventColor(parent) : data.categories.find(c => c.id === parent.categoryId)?.color ?? 'grey'}`} onClick={openParent}>
           <i aria-hidden /><span>Before <b>{parent.title}</b><small>{draft.start && fmt(draft.start, { weekday: 'short', day: 'numeric', month: 'short' })}{parent.time && ` ${parent.time}`}</small></span><em>{parent.synced ? 'View' : 'Edit'}</em>
         </button>
         {!isNew && <LinkedLists {...lists} item={parent} leadId={lead.id} start={draft.start ?? ''} />}

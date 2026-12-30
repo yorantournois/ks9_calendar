@@ -245,3 +245,4 @@ button.where { text-align: left } .filekind { color: var(--soft); font-size: .93
 .daygrid .planicon { width: 13px; height: 13px; margin: 0; color: var(--yellow); stroke-width: 2.6 } .daykey .planicon { width: 16px; height: 16px; margin: 0; color: var(--yellow) } .daykey li { align-items: flex-start } .daykey i { margin-top: 2px }
 .modes { margin: 14px 0 4px }
 .row[data-skipped=true] .title { text-decoration: none } .row[data-skipped=true] .check input:checked + span { background: none; border-color: var(--soft) } .row[data-skipped=true] .check input:checked + span::after { content: ''; width: 9px; height: 2.5px; margin: 0; border: 0; border-radius: 2px; background: var(--soft); transform: none; rotate: none }
+.c-trip { --c: var(--yellow) } .row[data-trip=true][data-nested=false] { box-shadow: inset 4px 0 0 var(--yellow) } .marks i.c-trip[data-deadline=true] { border-color: var(--yellow) } .title .c-trip .typeicon { margin-right: 6px }

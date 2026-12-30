@@ -108,7 +108,7 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
     <main className="trip">
       <header className="today"><div><h1>{fmt(now, { weekday: 'long' })}</h1><p>{fmt(now, { day: 'numeric', month: 'long', year: 'numeric' })}{abroad && `, ${clockIn(here, at).time} here and ${clockIn(HOME_ZONE, at).time} at home`}</p></div></header>
       {all.length > 1 && <div className="chips" role="group" aria-label="Which trip?">{all.map(t => <button key={t.id} className="chip" aria-pressed={t.id === trip.id} onClick={() => setId(t.id)}>{t.title}</button>)}</div>}
-      <div className="triphead c-red"><i aria-hidden /><div><h2>{trip.title}</h2><p>{where}. {short(trip.date!)} to {short(end)}</p>
+      <div className="triphead c-trip"><i aria-hidden /><div><h2>{trip.title}</h2><p>{where}. {short(trip.date!)} to {short(end)}</p>
         <div className="placelinks">{trip.extras.length > 0 && <DetailsButton item={trip} show={() => setAbout(true)} />}<ListLabels data={data} done={done} now={now} openList={openList} item={trip} leadId={null} start={trip.date!} /></div></div>
         {person && <span className={`who c-${person.color}`}>{person.name}</span>}<button className="link" onClick={() => open(trip)}>Edit</button></div>
 

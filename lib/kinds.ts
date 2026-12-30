@@ -13,3 +13,6 @@ export function firstTurn(was: Item, is: Item, now: string): string | null {
   const after = starts({ ...is, date: next }, now, addDays(now, 2 * horizon(is)))
   return starts(is, now, addDays(now, 2 * horizon(is))).join() === after.join() ? next : is.date
 }
+
+/** The colour of an event itself: trips have their own, and what comes from the pick-up calendar is white. */
+export const eventColor = (i: { type?: string | null; synced?: boolean }) => (i.synced ? 'white' : i.type === 'holiday' ? 'trip' : 'red')

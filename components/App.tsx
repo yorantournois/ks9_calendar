@@ -4,6 +4,7 @@ import { addDays, addMonths, fmt, localDay, monthStart, relative, today, weekSta
 import { tickLists } from '../lib/lists.ts'
 import { place } from '../lib/place.ts'
 import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
+import { eventColor } from '../lib/kinds.ts'
 import { settled } from '../lib/pause.ts'
 import { entriesBetween, leadMoment, line, overdue, own as parent, priors, runUp, turnNow, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
 import { BOTH, isFor, STATUSES, type Data, type Follow, type Item, type Lead, type Status, type Tag } from '../lib/types.ts'
@@ -240,7 +241,8 @@ const find = (tags: Tag[], id: string | null) => tags.find(t => t.id === id)
 const personOf = (e: Pick<Entry, 'item' | 'lead'>) => e.lead?.personId ?? e.item.personId
 
 /** Red is only for events themselves. To-dos have the colour of their category, and a prior without one that of its parent. */
-const colorOf = (e: Entry, data: Data) => (e.item.synced && !e.lead ? 'white' : e.item.kind === 'event' && !e.lead ? 'red' : (find(data.categories, e.lead?.categoryId ?? null) ?? find(data.categories, e.item.categoryId))?.color ?? 'grey')
+/** What has to happen before a trip has the colour of the trip, whatever its category. */
+const colorOf = (e: Entry, data: Data) => (e.item.type === 'holiday' ? 'trip' : e.item.kind === 'event' && !e.lead ? eventColor(e.item) : (find(data.categories, e.lead?.categoryId ?? null) ?? find(data.categories, e.item.categoryId))?.color ?? 'grey')
 
 function Who({ data, id }: { data: Data; id: string | null }) {
   const p = find(data.people, id)
@@ -279,10 +281,10 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, 
   else if (!lead && item.type === 'birthday') { const p = partyOf(data, item.id); if (p?.date) bits.push(`${bits.length ? 'party' : 'Party'} ${p.date === e.start ? 'the same day' : fmt(p.date, { weekday: 'short', day: 'numeric', month: 'short' })}`) }
   else if (!lead && item.endDate) bits.push(`${bits.length ? 'until' : 'Until'} ${fmt(addDays(e.start, (Date.parse(item.endDate) - Date.parse(item.date!)) / 864e5), { weekday: 'short', day: 'numeric', month: 'short' })}`)
   return (
-    <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-skipped={skipped} data-lead={!!lead} data-nested={!!nested} data-deep={!!deep} data-deadline={e.role === 'deadline'}>
+    <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-skipped={skipped} data-lead={!!lead} data-nested={!!nested} data-deep={!!deep} data-deadline={e.role === 'deadline'} data-trip={(!!lead && item.type === 'holiday') || undefined}>
       {e.tickable ? <Check on={e.done} label={`${skipped ? 'Skipped' : 'Done'}: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}
       <div className="cellbody"><button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
-        <span className="title">{!lead && item.type && <TypeIcon type={item.type} />}{parts > 0 && <BundleIcon />}{title}{item.repeat !== 'none' && !nested && <Repeats />}{!e.done && (lead ? lead.remind ?? lead.travel : item.remind) != null && <Bell />}</span>
+        <span className="title">{item.type && (!lead || (item.type === 'holiday' && !nested)) && <TypeIcon type={item.type} />}{parts > 0 && <BundleIcon />}{title}{item.repeat !== 'none' && !nested && <Repeats />}{!e.done && (lead ? lead.remind ?? lead.travel : item.remind) != null && <Bell />}</span>
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
         {!e.done && (lead || item.kind === 'todo') && status !== 'open' && <span className="status"><StatusIcon status={status} />{STATUSES.find(s => s.id === status)?.name}</span>}
         {skipped && <span className="status"><StatusIcon status="skipped" />Skipped</span>}
@@ -326,8 +328,8 @@ function Home({ filter, setFilter, all: everything, onCategories, ...p }: Ctx & 
   const [news, setNews] = useState(false)
   const [prefs, setPrefs] = useState(false)
   const todays = week.filter(e => e.day === now)
-  // Deadlines after today have a section of their own, so they are left out of the days below it.
-  const deadlines = useMemo(() => upcomingDeadlines(data.items, done, now), [data, done, now]).filter(e => show(e) && later(e))
+  // Deadlines of the coming week have a section of their own, so they are left out of the days below it.
+  const deadlines = useMemo(() => upcomingDeadlines(data.items, done, now), [data, done, now]).filter(e => e.day <= addDays(now, 7) && show(e) && later(e))
   const [more, setMore] = useState(false)
   const days = Array.from({ length: 6 }, (_, i) => addDays(now, i + 1)).map(d => [d, week.filter(e => e.day === d && e.role !== 'deadline')] as const).filter(([, l]) => l.length)
   const loose = data.items.filter(i => i.kind === 'todo' && !i.date && !done.has(i.id + '#')).map(i => parent(i, '', false)).filter(show)

@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { fmt } from '../lib/dates.ts'
+import { eventColor } from '../lib/kinds.ts'
 import type { Data, Follow, Item, Kind, Tag } from '../lib/types.ts'
 import { MAX_STEPS } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
@@ -90,7 +91,7 @@ export default function FollowSheet({ draft, lists, data, send, close, openParen
   return (
     <Sheet title="Edit posterior" close={close}>
       <form noValidate onSubmit={e => { e.preventDefault(); if (!busy) store(edited) }}>
-        <button type="button" className={`parentlink c-${parent.kind === 'event' ? 'red' : data.categories.find(c => c.id === parent.categoryId)?.color ?? 'grey'}`} onClick={openParent}>
+        <button type="button" className={`parentlink c-${parent.kind === 'event' ? eventColor(parent) : data.categories.find(c => c.id === parent.categoryId)?.color ?? 'grey'}`} onClick={openParent}>
           <i aria-hidden /><span>After <b>{parent.title}</b><small>{draft.start && fmt(draft.start, { weekday: 'short', day: 'numeric', month: 'short' })}{parent.time && ` ${parent.time}`}</small></span><em>Edit</em>
         </button>
         <LinkedLists {...lists} item={parent} leadId={follow.id} start={draft.start ?? ''} />

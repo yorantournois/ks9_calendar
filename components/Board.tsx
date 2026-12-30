@@ -7,7 +7,7 @@ import { isFor, STATUSES, type Data, type Item, type Lead, type Status } from '.
 import { DAY, KEEP_DAYS } from '../lib/wipe.ts'
 import useFilters, { passesBundle, passesPrior, Switch, type Filter } from './Filters.tsx'
 import type { Draft } from './ItemSheet.tsx'
-import StatusIcon, { BundleIcon, Repeats } from './StatusIcon.tsx'
+import StatusIcon, { BundleIcon, Repeats, TypeIcon } from './StatusIcon.tsx'
 
 type Column = Status | 'closed' | 'skipped'
 const over = (c: Column) => c === 'closed' || c === 'skipped'
@@ -162,7 +162,7 @@ function Face({ card: { item, lead, start, at, col, open, parts = 0 }, data, now
   const cat = data.categories.find(c => c.id === (lead?.categoryId ?? item.categoryId)), person = data.people.find(p => p.id === (lead?.personId ?? item.personId))
   const deadline = lead ? lead.deadline : item.deadline
   return <>
-    <span className="title" data-closed={col === 'closed'}>{parts > 0 && <BundleIcon />}{lead ? lead.text || `Get ready for ${item.title}` : item.title}{item.repeat !== 'none' && <Repeats />}</span>
+    <span className="title" data-closed={col === 'closed'}>{parts > 0 && <BundleIcon />}{item.type === 'holiday' && <span className="c-trip"><TypeIcon type="holiday" /></span>}{lead ? lead.text || `Get ready for ${item.title}` : item.title}{item.repeat !== 'none' && <Repeats />}</span>
     {(cat || person || at || lead || open > 0 || parts > 0) && <span className="facts">
       {at && <span className={deadline ? 'due' : ''} data-late={!over(col) && at < now}>{deadline ? `Deadline ${relative(at, now)}` : relative(at, now)}</span>}
       {lead && <span>For {item.title}{start && item.kind === 'event' && `, ${relative(start, now)}`}</span>}

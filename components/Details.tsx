@@ -108,6 +108,10 @@ export function Tickets({ tickets, what = 'ticket' }: { tickets: Extra[]; what?:
     </div>
   </section>
 }
+/** Text in which links can be tapped. A full stop or comma after a link is not part of it. */
+export function Linked({ text }: { text: string }) {
+  return <>{text.split(/((?:https?:\/\/|\bwww\.)[^\s<>"]*[^\s<>"().,;:!?])/).map((t, n) => (n % 2 ? <a key={n} href={t.startsWith('www.') ? `https://${t}` : t} target="_blank" rel="noreferrer">{t}</a> : t))}</>
+}
 function TextView({ text }: { text: string }) {
   const [said, setSaid] = useState('')
   async function copy() {
@@ -115,7 +119,7 @@ function TextView({ text }: { text: string }) {
     setTimeout(() => setSaid(''), 2500)
   }
   return <>
-    <p className="value" data-long={text.length > 40}>{text.split(/(https?:\/\/[^\s<>"]+)/).map((t, n) => (n % 2 ? <a key={n} href={t} target="_blank" rel="noreferrer">{t}</a> : t))}</p>
+    <p className="value" data-long={text.length > 40}><Linked text={text} /></p>
     <button type="button" className="link" onClick={copy}><span role="status">{said || 'Copy'}</span></button>
   </>
 }

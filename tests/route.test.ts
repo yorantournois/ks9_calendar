@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inOrder, openIn, planForGap, routeOf, routesFor, WAYS } from '../lib/route.ts'
-import { beforeLeaving, lockIn } from '../lib/trips.ts'
+import { beforeLeaving, lockIn, PAGE, pageOf, plansFor } from '../lib/trips.ts'
 import { BOTH, PEOPLE, type Item, type Plan } from '../lib/types.ts'
 import { cleanPlan } from '../lib/validate.ts'
 
@@ -73,4 +73,8 @@ test('an idea counts for nothing until it is locked in', () => {
 test('a ride to the airport stays one when another hotel comes in between', () => {
   const a = stay('a', '2027-03-01', '2027-03-06'), g = routeOf(trip(), [f1, f2, a, home]).gaps.find(x => x.key === 'a>f3')!, ride = cleanPlan(planForGap(g, 'r', WAYS[1], null, null))
   assert.ok(!keys([f1, f2, a, stay('b', '2027-03-06', '2027-03-07'), home, ride]).some(k => k.endsWith('>f3')))
+})
+test('the notes of a trip are kept, and are no plan', () => {
+  const page = cleanPlan({ id: PAGE, kind: 'other', title: 'Notes and links', date: '2027-03-01', notes: 'x'.repeat(9000) }), t = trip([f1, page])
+  assert.equal(page.notes.length, 9000); assert.equal(pageOf(t)?.id, PAGE); assert.deepEqual(plansFor(t, '').map(p => p.id), ['f1'])
 })

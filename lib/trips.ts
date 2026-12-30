@@ -5,7 +5,7 @@ import { HOME_ZONE, moment } from './zones.ts'
 export const isTrip = (i: Item) => i.kind === 'event' && i.type === 'holiday' && !!i.date
 /** A plan without a person is for whoever the trip is for. */
 export const planFor = (trip: Item, p: Plan) => p.personId ?? trip.personId
-export const plansFor = (trip: Item, who: string) => (trip.plans ?? []).filter(p => { const id = planFor(trip, p); return !id || isFor(id, who) })
+export const plansFor = (trip: Item, who: string) => (trip.plans ?? []).filter(p => { if (p.id === PAGE) return false; const id = planFor(trip, p); return !id || isFor(id, who) })
 
 const lastDay = (p: Plan) => p.endDate ?? p.date
 export const startsAt = (p: Plan) => moment(p.date, p.time ?? (p.kind === 'stay' ? '15:00' : '00:00'), p.zone)
@@ -15,6 +15,10 @@ export const endsAt = (p: Plan) => (p.endTime ? moment(lastDay(p), p.endTime, p.
 const rank = (p: Plan) => (p.time || p.kind === 'stay' ? startsAt(p) : moment(p.date, '23:58', p.zone))
 const order = (a: Plan, b: Plan) => (a.kind === 'other' && b.kind === 'other' ? 0 : rank(a) - rank(b)) || a.title.localeCompare(b.title)
 export const sorted = (plans: Plan[]) => [...plans].sort(order)
+
+/** The one page of loose notes, links and files of a trip is kept as a plan of its own, so two phones do not overwrite the trip with it. */
+export const PAGE = 'page'
+export const pageOf = (trip: Item) => (trip.plans ?? []).find(p => p.id === PAGE)
 
 /** What is decided, and what is still only an idea. */
 export const locked = (plans: Plan[]) => plans.filter(p => !p.idea)

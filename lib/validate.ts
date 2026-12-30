@@ -124,12 +124,14 @@ function cleanLeg(v: any): Leg {
   const by = LEG_KINDS.find(k => k === v?.by) ?? 'other', code = (x: unknown) => { const t = text(x, 60); return by === 'flight' && t.length === 3 ? t.toUpperCase() : t }
   return { by, number: text(v?.number, 20), from: code(v?.from), to: code(v?.to), checkIn: isTime(v?.checkIn) ? v.checkIn : null, terminal: text(v?.terminal, 20), spot: text(v?.spot, 20), toTerminal: text(v?.toTerminal, 20), seat: text(v?.seat, 40) }
 }
+/** The loose notes of a whole trip may be longer than the rest. */
+export const MAX_PAGE = 20_000
 export function cleanPlan(v: any): Plan {
   if (!isLeadId(v?.id)) throw new Invalid('This plan has no valid id.')
   const kind = v.kind === 'travel' || v.kind === 'stay' || v.kind === 'other' ? v.kind : 'activity', title = text(v.title, 200)
   if (!title) throw new Invalid('Give it a name first.')
   if (!isDate(v.date)) throw new Invalid('Pick a date first.')
-  if (kind === 'other') return { id: v.id, kind, title, date: v.date, time: null, zone: HOME_ZONE, endDate: null, endTime: null, endZone: HOME_ZONE, place: '', toPlace: '', notes: text(v.notes, 4000), personId: isId(v.personId) ? v.personId : null, extras: cleanExtras(v.extras), leg: null }
+  if (kind === 'other') return { id: v.id, kind, title, date: v.date, time: null, zone: HOME_ZONE, endDate: null, endTime: null, endZone: HOME_ZONE, place: '', toPlace: '', notes: text(v.notes, v.id === 'page' ? MAX_PAGE : 4000), personId: isId(v.personId) ? v.personId : null, extras: cleanExtras(v.extras), leg: null }
   const idea = v.idea === true
   // An idea has no moment yet. Its date only holds the place until it is locked in.
   if (idea) v = { ...v, time: null, endTime: null, endDate: kind === 'stay' ? addDays(v.date, 1) : null, step: undefined }

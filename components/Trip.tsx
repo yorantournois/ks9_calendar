@@ -3,16 +3,16 @@ import { useEffect, useState } from 'react'
 import { addDays, diffDays, fmt } from '../lib/dates.ts'
 import { place } from '../lib/place.ts'
 import { AIRPORTS } from '../lib/airports.ts'
-import { connection, daysOf, endsAt, ideasOf, lockIn, locked, nightsOf, planFor, plansFor, sorted, startsAt, trips } from '../lib/trips.ts'
+import { connection, daysOf, endsAt, ideasOf, lockIn, locked, nightsOf, PAGE, pageOf, planFor, plansFor, sorted, startsAt, trips } from '../lib/trips.ts'
 import { inOrder, isFlight, openIn, planForGap, routesFor, WAYS, type Gap, type Night } from '../lib/route.ts'
 import { BOTH, isFor, type Data, type Item, type Leg, type Plan, type PlanKind } from '../lib/types.ts'
 import { CITIES, cityOf, clockIn, hereZone, HOME_ZONE, lasting } from '../lib/zones.ts'
 import { priors, type Entry } from '../lib/occurrences.ts'
 import type { Send } from './App.tsx'
-import { DetailsButton, DetailsField, DetailsSheet, Extras, Tickets } from './Details.tsx'
+import { DetailsButton, DetailsField, DetailsSheet, Extras, Linked, Tickets } from './Details.tsx'
 import { Switch } from './Filters.tsx'
 import { leadOf, missing, usualFor } from '../lib/usual.ts'
-import { MAX_LEADS } from '../lib/validate.ts'
+import { MAX_LEADS, MAX_PAGE } from '../lib/validate.ts'
 import { newId, sendChecklists } from './ItemSheet.tsx'
 import { ListLabels } from './Lists.tsx'
 import { Pin, PlaceField } from './Places.tsx'
@@ -50,6 +50,7 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
   const [choosing, setChoosing] = useState<Open<Night> | null>(null)
   const [asking, setAsking] = useState<Open<Gap> | null>(null)
   const [about, setAbout] = useState(false)
+  const [paper, setPaper] = useState<'' | 'files' | 'edit'>('')
   const trip = all.find(t => t.id === id) ?? all[0]
   useEffect(() => {
     if (!adding) return
@@ -66,6 +67,7 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
   const onDay = (d: string) => (days.some(x => x.day === d) ? d : d < days[0].day ? days[0].day : days.at(-1)!.day)
   const gapsOn = (d: string) => (d < now ? [] : open0.gaps.filter(g => onDay(g.day) === d)), sleepsOn = (d: string) => open0.sleeps.filter(x => (x.from < now && now < x.to ? now : x.from) === d && x.to > now)
   const props = { trip, data, at, plans, open: (plan: Plan) => setViewing(plan.id) }
+  const page = pageOf(trip)
   const free = open0.sleeps.find(x => x.from >= now)
   const pick = (p: Plan, nights = free) => { setChoosing(null); setViewing(''); setEdit({ plan: lockIn(trip, p, now, nights), isNew: false, pick: true }) }
   const newStay = (x: Open<Night>) => { setChoosing(null); setEdit({ plan: { ...blankPlan(trip, 'stay', x.from), endDate: x.to, personId: x.person }, isNew: true }) }
@@ -110,10 +112,15 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
         : view === 'ideas' ? <section className="ideas">
           {!ideas.length && <p className="empty">No ideas yet. Keep what you might do here, like restaurants or hotels to choose from. Lock one in when you are sure, and it moves to the timeline.</p>}
           {(['stay', 'activity', 'travel'] as const).map(k => { const list = ideas.filter(p => p.kind === k); return list.length > 0 && <div key={k}><h3><b>{k === 'stay' ? 'Stays' : k === 'activity' ? 'Activities' : 'Travel'}</b></h3><ul>{list.map(p => <IdeaRow key={p.id} {...props} plan={p} pick={() => pick(p)} />)}</ul></div> })}
-          <button className="chip new" onClick={() => setEdit({ plan: { ...blankPlan(trip, 'activity', now), idea: true }, isNew: true })}>+ Add an idea</button></section>
+          <button className="chip new" onClick={() => setEdit({ plan: { ...blankPlan(trip, 'activity', now), idea: true }, isNew: true })}>+ Add an idea</button>
+          <div className="page"><h3><b>Notes and links</b>{page && <button className="link" aria-label="Edit the notes and links" onClick={() => setPaper('edit')}>Edit</button>}</h3>
+            {page ? <>{page.notes && <p className="plannotes"><Linked text={page.notes} /></p>}{page.extras.length > 0 && <div className="placelinks"><DetailsButton item={page} show={() => setPaper('files')} /></div>}</>
+              : <><p className="empty">One page for the whole trip: a video, a blog, anything you find.</p><button className="chip new" onClick={() => setPaper('edit')}>+ Add notes or links</button></>}</div></section>
         : <section>{sorted(plans.filter(p => p.kind === view)).length ? <ul>{sorted(plans.filter(p => p.kind === view)).map(p => <PlanRow key={p.id} {...props} plan={p} dated />)}</ul> : <p className="empty">{view === 'other' ? 'Nothing here yet. Keep papers for the whole trip here, like the insurance or copies of your passports.' : `No ${view === 'travel' ? 'travel' : view === 'stay' ? 'stays' : 'activities'} yet.`}</p>}
           <button className="chip new" onClick={() => add(view)}>+ Add {view === 'activity' ? 'an activity' : view === 'stay' ? 'a stay' : view === 'other' ? 'documents' : 'travel'}</button></section>}
       {saved && saved.of > 0 && <p className="explain kept">{saved.kept === saved.of ? `Saved on this phone, so this also works without internet, with ${saved.of === 1 ? 'the file' : `all ${saved.of} files`} of your coming trips.` : `${saved.kept} of ${saved.of} files are saved on this phone so far.`}</p>}
+      {paper === 'edit' && <PageSheet trip={trip} send={send} close={() => setPaper('')} />}
+      {paper === 'files' && page && <DetailsSheet item={page} close={() => setPaper('')} edit={() => setPaper('edit')} />}
       {choosing && !edit && <Sheet title="Where do you sleep?" close={() => setChoosing(null)}><div className="details"><p className="explain">{nightsLine(choosing)}. Pick one of your ideas, or add something else.</p><ul className="ideas">{beds.map(p => <IdeaRow key={p.id} {...props} plan={p} pick={() => pick(p, choosing)} />)}</ul><button type="button" className="chip new" onClick={() => newStay(choosing)}>+ Something else</button></div></Sheet>}
       {asking && !edit && <GapSheet key={asking.key} gap={asking} trip={trip} send={send} close={() => setAsking(null)} more={plan => { setAsking(null); setEdit({ plan, isNew: true }) }} />}
       {edit && <PlanSheet key={edit.plan.id} {...edit} trip={trip} data={data} send={send} lock={p => lockIn(trip, p, now, free)} close={() => { setEdit(null); setViewing('') }} />}
@@ -250,6 +257,28 @@ function PlanView({ trip, data, plans, plan: p, close, edit, pick }: RowProps & 
   </Sheet>
 }
 
+/** Loose notes for the whole trip: just text, and files if you like. */
+function PageSheet({ trip, send, close }: { trip: Item; send: Send; close: () => void }) {
+  const old = pageOf(trip)
+  const [p, setP] = useState<Plan>(() => old ?? { ...blankPlan(trip, 'other', trip.date!), id: PAGE, title: 'Notes and links' })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function save() {
+    const empty = !p.notes.trim() && !p.extras.length
+    if (empty && !old) return close()
+    setBusy(true)
+    const e = await send(empty ? { action: 'deletePlan', tripId: trip.id, planId: PAGE } : { action: 'savePlan', tripId: trip.id, plan: p })
+    if (e) { setError(e); setBusy(false) } else close()
+  }
+  return <Sheet title="Notes and links" close={close}>
+    <form noValidate onSubmit={e => { e.preventDefault(); if (!busy) save() }}>
+      <textarea className="pagetext" data-focus={!old || undefined} aria-label="Notes and links" rows={10} value={p.notes} maxLength={MAX_PAGE} placeholder="Paste links or type anything" onChange={e => { setP(o => ({ ...o, notes: e.target.value })); setError('') }} />
+      <DetailsField extras={p.extras} change={f => setP(o => ({ ...o, extras: f(o.extras) }))} setBusy={setBusy} />
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="primary" disabled={busy}>Save</button>
+    </form>
+  </Sheet>
+}
 function blankPlan(trip: Item, kind: PlanKind, day: string): Plan {
   const before = sorted(locked(trip.plans ?? [])).filter(p => p.date <= day).at(-1), zone = before?.endZone ?? HOME_ZONE
   const inside = day < trip.date! ? trip.date! : day > (trip.endDate ?? trip.date!) ? trip.date! : day

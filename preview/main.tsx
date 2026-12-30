@@ -152,7 +152,9 @@ try {
     data.items = [...data.items.filter(i => i.id !== id(990)).map(i => (i.title === 'Weekend in Ghent' ? { ...i, date: addDays(today(), 45), endDate: addDays(today(), 47) } : i)), sampleTrip()]
   }
 } catch {}
-data.items = [...data.items.filter(i => i.id !== id(991)), liveTrip()]
+/** Whether someone cleared the trips, to add one from nothing. */
+const without = () => { try { return localStorage.getItem(KEY + '-notrips') === '1' } catch { return false } }
+data.items = [...data.items.filter(i => i.id !== id(991)), ...(without() ? [] : [liveTrip()])]
 try { const day = localStorage.getItem(KEY + '-day'); if (day && day < today()) data.lists = endOfDay(data.lists, data.items) } catch {}
 {
   const gone = new Set(data.items.filter(i => finished(i, data.done, today(), Date.now(), KEEP_DAYS)).map(i => i.id))
@@ -300,8 +302,14 @@ document.addEventListener('click', e => { const b = (e.target as Element).closes
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target instanceof HTMLInputElement && !('ownEnter' in e.target.dataset)) submit(e, e.target.form) }, true)
 
 function Preview() {
+  const again = (trips: boolean) => {
+    data = sample()
+    if (!trips) data.items = data.items.filter(i => i.type !== 'holiday')
+    try { localStorage.setItem(KEY + '-notrips', trips ? '0' : '1'); localStorage.setItem(KEY, JSON.stringify(data)) } catch {}
+    root.render(<Preview key={Date.now()} />)
+  }
   return <>
-    <div className="previewbar"><span>V3 preview of 11:08, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
+    <div className="previewbar"><span>V3 preview of 11:10</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
     <App />
   </>
 }

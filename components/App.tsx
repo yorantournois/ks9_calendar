@@ -5,7 +5,7 @@ import { tickLists } from '../lib/lists.ts'
 import { place } from '../lib/place.ts'
 import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { doneSet, entriesBetween, leadMoment, line, overdue, own as parent, priors, runUp, turnNow, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
-import { isFor, STATUSES, type Data, type Follow, type Item, type Lead, type Status, type Tag } from '../lib/types.ts'
+import { BOTH, isFor, STATUSES, type Data, type Follow, type Item, type Lead, type Status, type Tag } from '../lib/types.ts'
 import { VERSION } from '../lib/version.ts'
 import { picked, spawn, type Moment } from '../lib/follow.ts'
 import { partyOf } from '../lib/birthdays.ts'
@@ -199,7 +199,7 @@ export default function App() {
       {tab === 'todo' && !completed && <Todo {...ctx} send={send} goCompleted={() => { setCompleted(true); window.scrollTo(0, 0) }} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
       {tab === 'board' && <Board data={data} done={done} now={now} filter={boardFilter} setFilter={setBoardFilter} tick={tick} setStatus={setStatus} open={openDraft} say={setToast} />}
       {tab === 'lists' && <Lists {...lists} />}
-      {tab === 'trip' && <Trip data={shown} done={done} now={now} send={send} open={item => openDraft({ item, isNew: false })} openList={setListId} adding={planning} added={() => setPlanning(false)} before={(e: Entry) => <Row key={e.id} {...ctx} e={e} showDay nested />} addPrior={(item, start) => setDraft({ item, isNew: false, start, priorId: newId().slice(0, 8) })} saved={savedFiles} newTrip={() => setDraft({ item: { ...blank('event', now), type: 'holiday' }, isNew: true })} />}
+      {tab === 'trip' && <Trip data={shown} done={done} now={now} send={send} open={item => openDraft({ item, isNew: false })} openList={setListId} adding={planning} added={() => setPlanning(false)} before={(e: Entry) => <Row key={e.id} {...ctx} e={e} showDay nested />} addPrior={(item, start) => setDraft({ item, isNew: false, start, priorId: newId().slice(0, 8) })} saved={savedFiles} newTrip={() => setDraft({ item: { ...blank('event', now), type: 'holiday', personId: BOTH }, isNew: true })} />}
       <nav aria-label="Main">
         <NavButton on={tab === 'home'} label="Home" onClick={() => setTab('home')} d="M4 11 12 4l8 7v9h-5.5v-5.5h-5V20H4z" />
         <NavButton on={tab === 'calendar'} label="Calendar" onClick={() => setTab('calendar')} d="M4 6h16v14H4zM4 10.5h16M8.5 3.5V7M15.5 3.5V7" />

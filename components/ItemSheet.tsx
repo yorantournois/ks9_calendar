@@ -9,7 +9,7 @@ import { leadMoment, starts } from '../lib/occurrences.ts'
 import { canRestart } from '../lib/late.ts'
 import { leadOf, missing, usualFor, type Planned } from '../lib/usual.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
-import { STATUSES, TYPE_NAMES, type Data, type EventType, type Extra, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
+import { BOTH, STATUSES, TYPE_NAMES, type Data, type EventType, type Extra, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
 import { MAX_LEADS, nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import { bundleOf, partsOf } from '../lib/bundle.ts'
@@ -80,7 +80,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
   const [picked, setPicked] = useState(false)
   const learn = picked && !event && it.categoryId && hit?.id !== it.categoryId ? candidates(it.title) : []
   const birthday = event && it.type === 'birthday', holiday = event && it.type === 'holiday'
-  const setType = (v: string) => set(v === 'birthday' ? { type: 'birthday', repeat: 'yearly', endDate: null, skips: [] } : { type: v === 'holiday' ? v : null, ...((v === 'holiday' || birthday) && { repeat: 'none', skips: [] }) })
+  const setType = (v: string) => set(v === 'birthday' ? { type: 'birthday', repeat: 'yearly', endDate: null, skips: [] } : { type: v === 'holiday' ? v : null, ...(v === 'holiday' && draft.isNew && !it.personId && { personId: BOTH }), ...((v === 'holiday' || birthday) && { repeat: 'none', skips: [] }) })
   /** What only the other kind has, kept until saving so that switching back and forth loses nothing. */
   const [kept, setKept] = useState<Partial<Item>>({})
   const turnInto = (kind: Item['kind']) => {

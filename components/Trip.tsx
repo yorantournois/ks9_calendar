@@ -49,6 +49,7 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
   const [asking, setAsking] = useState<Gap | null>(null)
   const [about, setAbout] = useState(false)
   const spot0 = useRef<HTMLLIElement>(null)
+  const [filling, setFilling] = useState(false)
   const [paper, setPaper] = useState<'' | 'files' | 'edit'>('')
   const trip = all.find(t => t.id === id) ?? all[0]
   // During a trip the timeline opens where you are.
@@ -79,7 +80,6 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
   const add = (kind: PlanKind, day = now) => setEdit({ plan: blankPlan(trip, kind, day), isNew: true })
   const first = priors(trip, trip.date!, done).filter(e => !e.done)
   const absent = now < trip.date! ? missing(trip, usualFor(trip.date!, now)) : []
-  const [filling, setFilling] = useState(false)
   async function fill() {
     setFilling(true)
     const made = absent.slice(0, MAX_LEADS - trip.leads.length).map(u => ({ u, lead: leadOf(u, newId().slice(0, 8), diffDays(now, trip.date!)) }))
@@ -176,7 +176,7 @@ function GapSheet({ gap: g, trip, send, close, more }: { gap: Gap; trip: Item; s
     <form noValidate onSubmit={async e => { e.preventDefault(); if (busy) return; if (!way) return setError('Pick how you go first.'); setBusy(true); const x = await send({ action: 'savePlan', tripId: trip.id, plan: plan(way) }); if (x) { setError(x); setBusy(false) } else close() }}>
       <p className="explain">{[`From ${g.from === 'Home' ? 'home' : g.from}, ${short(g.day)}`, g.hint].filter(Boolean).join('. ')}.</p>
       <div className="chips" role="group" aria-label="How?">
-        {g.big && <button type="button" className="chip" onClick={() => more({ ...blankPlan(trip, 'travel', g.day), date: g.day })}>Flight</button>}
+        {g.big && <button type="button" className="chip" onClick={() => more(flightHome(trip, g) ?? { ...blankPlan(trip, 'travel', g.day), date: g.day })}>Flight</button>}
         {WAYS.map(w => <button type="button" key={w[0]} className="chip" aria-pressed={way === w} onClick={() => { setWay(w); setError('') }}>{w[0]}</button>)}
         <button type="button" className="chip" onClick={() => more({ ...plan(['', 'other'] as unknown as typeof WAYS[number]), title: '' })}>Something else</button></div>
       {way?.[1] === 'shuttle' && <PickupNote trip={trip} plan={plan(way)} />}
@@ -190,7 +190,7 @@ function GapSheet({ gap: g, trip, send, close, more }: { gap: Gap; trip: Item; s
 
 /** "KS 204, lands 15:50": what a driver wants to know. */
 const flightLine = (p: Plan, plans: Plan[]) => { const x = isPickup(p) ? flightFor(p, plans) : null
-  return x ? `${x.flight.leg!.number || x.flight.title}${x.landing ? (x.flight.endTime ? `, lands ${x.flight.endTime}` : '') : x.flight.time ? `, leaves ${x.flight.time}` : ''}` : '' }
+  return x ? `${x.flight.leg!.number ? `Flight ${x.flight.leg!.number}` : 'Flight number not filled in yet'}${x.landing ? (x.flight.endTime ? `, lands ${x.flight.endTime}` : '') : x.flight.time ? `, leaves ${x.flight.time}` : ''}` : '' }
 /** Says beforehand that a to-do comes along. */
 function PickupNote({ trip, plan }: { trip: Item; plan: Plan }) {
   const x = flightFor(plan, trip.plans ?? [])
@@ -250,7 +250,7 @@ function PlanRow({ at, plans, plan: p, open, dated }: RowProps & { dated?: boole
   const bits = p.kind === 'stay' ? [`${short(p.date)} to ${p.endDate ? short(p.endDate) : ''}, ${nights} night${nights > 1 ? 's' : ''}`, [p.time && `in from ${p.time}`, p.endTime && `out by ${p.endTime}`].filter(Boolean).join(', ')] : leg ? [[dated && short(p.date), leg.number].filter(Boolean).join(', ')] : p.kind === 'other' ? [] : ride ? [[dated && short(p.date), route(p)].filter(Boolean).join(', '), `${p.leg!.from} to ${p.leg!.to.replace(/^Home$/, 'home')}`] : [dated && short(p.date), route(p)]
   return <><li className="row plan" data-past={p.kind !== 'other' && endsAt(p) < at}>
     <Icon kind={p.kind} by={p.leg?.by} />
-    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span>{bits.filter(Boolean).map(b => <span key={String(b)} className="sub">{b}</span>)}{flightLine(p, plans) && <span className="sub">Flight {flightLine(p, plans)}</span>}{leg && <LegLine plan={p} at={at} />}{leg && dated && <Facts plan={p} />}<Inside plan={p} /></button>
+    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span>{bits.filter(Boolean).map(b => <span key={String(b)} className="sub">{b}</span>)}{flightLine(p, plans) && <span className="sub">{flightLine(p, plans)}</span>}{leg && <LegLine plan={p} at={at} />}{leg && dated && <Facts plan={p} />}<Inside plan={p} /></button>
       {dated && [where, to].map((w, i) => w && <a key={i} className="where" href={w.url} target="_blank" rel="noreferrer"><Pin /><span>{w.label || 'Open in Google Maps'}</span></a>)}
       {dated && p.kind !== 'other' && p.extras.length > 0 && <DetailsButton item={p} show={() => open(p)} />}</div>
   </li>
@@ -267,7 +267,7 @@ function PlanView({ at, plans, plan: p, close, edit, pick }: RowProps & { close:
       <div><p className="explain">{line}</p>
         {leg && <><LegLine plan={p} at={at} big /><Facts plan={p} /></>}
         {p.kind === 'stay' && !p.idea && <span className="facts2"><span><small>Check-in</small><b>{short(p.date)}{p.time && `, from ${p.time}`}</b></span>{p.endDate && <span><small>Check-out</small><b>{short(p.endDate)}{p.endTime && `, before ${p.endTime}`}</b></span>}</span>}
-        {flightLine(p, plans) && <span className="facts2"><span><small>Flight number to send them</small><b>{flightLine(p, plans)}</b></span></span>}
+        {flightLine(p, plans) && <span className="facts2"><span><small>To send them</small><b>{flightLine(p, plans)}</b></span></span>}
         {next && <p className="then">Then {next.to.title} at {next.to.time}, after a layover of {lasting(next.wait)}</p>}</div>
       {pictures.length > 0 && <Tickets tickets={pictures} what={p.kind === 'stay' || p.kind === 'other' ? 'file' : 'ticket'} />}
       <Extras extras={texts} />
@@ -301,6 +301,14 @@ function PageSheet({ trip, send, close }: { trip: Item; send: Send; close: () =>
       <button className="primary" disabled={busy}>Save</button>
     </form>
   </Sheet>
+}
+/** The flight back, with the airports of the way there turned around. */
+function flightHome(trip: Item, g: Gap): Plan | null {
+  const flights = sorted(locked(plansOf(trip)).filter(isFlight)), first = flights[0]
+  // Up to the first stop longer than a day it is all one way there.
+  const last = flights.filter((f, i) => flights.slice(1, i + 1).every((x, n) => startsAt(x) - endsAt(flights[n]) < 864e5)).at(-1)
+  if (g.to !== 'Home' || !first?.leg?.from || !last?.leg?.to || first.leg.from === last.leg.to) return null
+  return { ...blankPlan(trip, 'travel', g.day), date: g.day, zone: last.endZone, endZone: first.zone, leg: { ...blankLeg, from: last.leg.to, to: first.leg.from } }
 }
 function blankPlan(trip: Item, kind: PlanKind, day: string): Plan {
   const before = sorted(locked(trip.plans ?? [])).filter(p => p.date <= day).at(-1), zone = before?.endZone ?? HOME_ZONE

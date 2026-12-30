@@ -136,6 +136,9 @@ async function setup(pool: pg.Pool) {
     // Once: the lists themselves in your own order.
     const v24 = await c.query(`insert into meta values ('listsorder') on conflict do nothing`)
     if (v24.rowCount) await c.query('alter table lists add column if not exists sort int')
+    // Once: what repeats starts as scheduled instead of open.
+    const v25 = await c.query(`insert into meta values ('repeatscheduled') on conflict do nothing`)
+    if (v25.rowCount) await c.query(`update items set status = 'scheduled' where kind = 'todo' and repeat <> 'none' and status = 'open'`)
     // Notifications: the phones that want them, and the keys to send them with.
     await c.query(`create table if not exists settings (key text primary key, value jsonb not null)`)
     await c.query(`create table if not exists phones (endpoint text primary key, p256dh text not null, auth text not null, created_at timestamptz not null default now())`)

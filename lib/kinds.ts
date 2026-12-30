@@ -1,6 +1,6 @@
 import { addDays } from './dates.ts'
 import { horizon, starts } from './occurrences.ts'
-import type { Item } from './types.ts'
+import type { Item, Status } from './types.ts'
 
 /**
  * The first date to save. A repeating event that becomes a to-do starts at its next turn: nobody could tick the earlier
@@ -16,3 +16,6 @@ export function firstTurn(was: Item, is: Item, now: string): string | null {
 
 /** The colour of an event itself: trips and birthdays (with their party) have their own, and what comes from the pick-up calendar is white. */
 export const eventColor = (i: { type?: string | null; synced?: boolean; partyOf?: string | null }) => (i.synced ? 'white' : i.type === 'holiday' ? 'trip' : i.type === 'birthday' || i.partyOf ? 'bday' : 'red')
+
+/** The status something starts with, and which goes without saying. What repeats is planned already; the rest is still open. */
+export const usualStatus = (i: Pick<Item, 'kind' | 'repeat'>): Status => (i.kind === 'todo' && i.repeat !== 'none' ? 'scheduled' : 'open')

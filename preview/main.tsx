@@ -12,6 +12,7 @@ import { doneSet } from '../lib/occurrences.ts'
 import { finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { pickupItem } from '../lib/pickups.ts'
 import { sniff } from '../lib/files.ts'
+import { usualStatus } from '../lib/kinds.ts'
 import { cleanEntry, cleanItem, cleanList, cleanSpot, cleanPlan, cleanCategory, COLORS, Invalid } from '../lib/validate.ts'
 
 const KEY = 'ks9-preview-3'
@@ -89,7 +90,7 @@ function sample(): Data {
   const house = id(1), [su, yoran] = PEOPLE.map(p => p.id)
   let n = 100
   const thisWeek = addDays(weekStart(today()), 5), saturday = thisWeek > D(2) ? thisWeek : addDays(thisWeek, 7)
-  const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', place: '', extras: [], categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
+  const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', place: '', extras: [], categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: usualStatus({ kind: 'todo', repeat: 'none', ...p }), ...p })
   return {
     places: samplePlaces(),
     categories: [{ id: house, name: 'House', color: 'blue' }, { id: id(3), name: 'Garden', color: 'brown' }, ...sampleWords],
@@ -146,6 +147,7 @@ try {
   }
 } catch {}
 try {
+  if (!localStorage.getItem(KEY + '-planned')) { localStorage.setItem(KEY + '-planned', '1'); data.items = data.items.map(i => (i.status === 'open' ? { ...i, status: usualStatus(i) } : i)) }
   if (localStorage.getItem(KEY + '-trip') !== '13') {
     localStorage.setItem(KEY + '-trip', '13')
     if (!data.lists.some(l => l.id === PACKING)) data.lists = [...data.lists, packing()]
@@ -229,7 +231,7 @@ function apply(b: any) {
     data.items = data.items.map(i => (i.id !== b.id ? i : b.leadId ? { ...i, leads: withStatus(i.leads, b.leadId, b.status) } : { ...i, status: b.status }))
   } else if (b.action === 'tick') {
     if (b.done && String(b.key).includes('|')) data.items = data.items.map(i => (i.id === b.id && i.repeat !== 'none' ? { ...i, leads: withStatus(i.leads, b.key.split('|')[1], 'open') } : i))
-    if (b.done && !String(b.key).includes('|')) data.items = data.items.map(i => (i.id === b.id && i.repeat !== 'none' ? { ...i, status: 'open' } : i))
+    if (b.done && !String(b.key).includes('|')) data.items = data.items.map(i => (i.id === b.id && i.repeat !== 'none' ? { ...i, status: usualStatus(i) } : i))
     if (!String(b.key).includes('|')) data.items = data.items.map(i => { if (i.id !== b.id) return i; if (b.done && !b.skipped) { const n = restarted(i, b.key, b.at.day); if (n) was.set(`${b.id}#${b.key}`, [i.date!, n.date!]); return { ...i, ...n } } if (b.done) return i; const w = was.get(`${b.id}#${b.key}`); return w && w[1] === i.date ? { ...i, ...moveTo(i, w[0]) } : i })
     data.done = data.done.filter(d => !(d.itemId === b.id && d.key === b.key))
     const item = data.items.find(i => i.id === b.id)!
@@ -311,7 +313,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 16:41</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 16:56</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
     <App />
   </>
 }

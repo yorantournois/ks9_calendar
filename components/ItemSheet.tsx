@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { addDays, diffDays, fmt, today, weekday } from '../lib/dates.ts'
 import { nextBirthday, partyOf, partyTitle, saturdayAfter } from '../lib/birthdays.ts'
 import { candidates, guess, teach } from '../lib/guess.ts'
-import { firstTurn } from '../lib/kinds.ts'
+import { firstTurn, usualStatus } from '../lib/kinds.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
 import { canRestart } from '../lib/late.ts'
@@ -59,7 +59,14 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
-  const set = (p: Partial<Item>) => { setIt(x => ({ ...x, ...p })); setError('') }
+  const set = (p: Partial<Item>) => {
+    setIt(x => {
+      const y = { ...x, ...p }
+      // Starting or stopping to repeat takes the usual status along, unless someone chose another one.
+      return p.status === undefined && x.status === usualStatus(x) ? { ...y, status: usualStatus(y) } : y
+    })
+    setError('')
+  }
   /** The name being typed for a new category, or null when that box is closed. */
   const [newCat, setNewCat] = useState<string | null>(null)
   /** Priors that show everything they have, instead of only the basics. */
@@ -101,7 +108,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
   }
   const was = draft.item
   const lost = draft.isNew || was.kind === it.kind ? [] : (event
-    ? [was.categoryId && 'category', was.status !== 'open' && 'status', was.deadline && 'deadline']
+    ? [was.categoryId && 'category', was.status !== usualStatus(was) && 'status', was.deadline && 'deadline']
     : [was.endDate && 'last day', was.endTime && 'end time', was.type === 'birthday' && 'birthday', was.type === 'holiday' && 'trip']).filter(x => !!x) as string[]
   /** The celebration that is there already, and the one that is being planned in this form. */
   const has = birthday ? partyOf(data, it.id) : undefined

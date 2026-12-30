@@ -4,7 +4,7 @@ import { addDays, addMonths, fmt, localDay, monthStart, relative, today, weekSta
 import { tickLists } from '../lib/lists.ts'
 import { place } from '../lib/place.ts'
 import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
-import { eventColor } from '../lib/kinds.ts'
+import { eventColor, usualStatus } from '../lib/kinds.ts'
 import { settled } from '../lib/pause.ts'
 import { entriesBetween, leadMoment, line, overdue, own as parent, priors, runUp, turnNow, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
 import { BOTH, isFor, STATUSES, type Data, type Follow, type Item, type Lead, type Status, type Tag } from '../lib/types.ts'
@@ -140,7 +140,7 @@ export default function App() {
     const failed = await send({ action: 'tick', id: item.id, key, done: on, at, made, skipped }, d => ({
       ...d, done: on ? [{ itemId: item.id, key, at: new Date().toISOString(), skipped }, ...d.done] : d.done.filter(x => !(x.itemId === item.id && x.key === key)),
       lists: skipped ? d.lists : tickLists(d.lists, item.id, key, on, item.follows.map(f => f.id)),
-      items: on && item.repeat !== 'none' ? d.items.map(i => (i.id !== item.id ? i : key.includes('|') ? { ...i, leads: withStatus(i.leads, key.split('|')[1], 'open') } : { ...i, status: 'open', ...(!skipped && restarted(i, key, at.day)) })) : !on && item.restart && key < (item.date ?? '') ? d.items.map(i => (i.id === item.id ? { ...i, ...moveTo(i, key) } : i)) : d.items,
+      items: on && item.repeat !== 'none' ? d.items.map(i => (i.id !== item.id ? i : key.includes('|') ? { ...i, leads: withStatus(i.leads, key.split('|')[1], 'open') } : { ...i, status: usualStatus(i), ...(!skipped && restarted(i, key, at.day)) })) : !on && item.restart && key < (item.date ?? '') ? d.items.map(i => (i.id === item.id ? { ...i, ...moveTo(i, key) } : i)) : d.items,
     }))
     if (!failed && next.length) begin(item, next, at, made)
     return failed
@@ -286,7 +286,7 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, 
       <div className="cellbody"><button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
         <span className="title">{item.type && (!lead || (item.type === 'holiday' && !nested)) && <TypeIcon type={item.type} />}{parts > 0 && <BundleIcon />}{title}{item.repeat !== 'none' && !nested && <Repeats />}{!e.done && (lead ? lead.remind ?? lead.travel : item.remind) != null && <Bell />}</span>
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
-        {!e.done && (lead || item.kind === 'todo') && status !== 'open' && <span className="status"><StatusIcon status={status} />{STATUSES.find(s => s.id === status)?.name}</span>}
+        {!e.done && (lead || item.kind === 'todo') && status !== (lead ? 'open' : usualStatus(item)) && <span className="status"><StatusIcon status={status} />{STATUSES.find(s => s.id === status)?.name}</span>}
         {skipped && <span className="status"><StatusIcon status="skipped" />Skipped</span>}
         {why && <span className="sub why">{why}</span>}
       </button>

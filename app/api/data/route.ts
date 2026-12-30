@@ -273,8 +273,8 @@ export const POST = (req: Request) => guarded(async () => {
             await c.query('update items set date = $2, start_date = $3 where id = $1', [b.id, again.date, again.startDate])
             await c.query('update done set was = $3 where item_id = $1 and key = $2', [b.id, b.key, `${item.date}>${again.date}`])
           }
-          // The next turn of a repeating to-do starts afresh.
-          if (lead === undefined) await c.query(`update items set status = 'open' where id = $1 and repeat <> 'none'`, [b.id])
+          // The next turn of a repeating to-do starts afresh: planned, see usualStatus.
+          if (lead === undefined) await c.query(`update items set status = 'scheduled' where id = $1 and repeat <> 'none'`, [b.id])
           else if (item.repeat !== 'none' && item.leads.some(l => l.id === lead && l.status)) await c.query('update items set leads = $2 where id = $1', [b.id, JSON.stringify(withStatus(item.leads, lead, 'open'))])
           if (skipped) return
           await c.query('update lists set closed_key = $2, closed_at = clock_timestamp() where item_id = $1 and closed_at is null and ($3::text is null or lead_id = $3) and coalesce(lead_id, \'\') <> all($4::text[])', [b.id, b.key, lead ?? null, item.follows.map(f => f.id)])

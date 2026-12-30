@@ -92,7 +92,7 @@ function sample(): Data {
   const it = (p: Partial<Item>): Item => ({ id: id(n++), kind: 'todo', title: '', notes: '', place: '', extras: [], categoryId: null, personId: null, date: null, endDate: null, time: null, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
   return {
     places: samplePlaces(),
-    categories: [{ id: house, name: 'House', color: 'blue' }, { id: id(3), name: 'Garden', color: 'green' }, ...sampleWords],
+    categories: [{ id: house, name: 'House', color: 'blue' }, { id: id(3), name: 'Garden', color: 'brown' }, ...sampleWords],
     people: PEOPLE,
     done: [],
     lists: sampleLists(),
@@ -119,7 +119,7 @@ function sample(): Data {
 }
 /** Brings what someone tried in an earlier preview along: events lose their category, as in the real app. */
 function upgrade(d: Data): Data {
-  const categories = d.categories.filter(c => c.id !== id(2)).map(c => (COLORS.includes(c.color) ? c : { ...c, color: 'purple' }))
+  const categories = d.categories.filter(c => c.id !== id(2)).map(c => (COLORS.includes(c.color) ? c : { ...c, color: 'brown' }))
   const lists = d.lists ?? sampleLists(d.items.some(i => i.id === GROCERIES && i.leads.some(l => l.id === 'a')))
   return { ...d, people: PEOPLE, places: d.places ?? samplePlaces(), lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, place: i.place ?? '', extras: i.extras ?? [], follows: i.follows ?? [], awaiting: i.awaiting ?? null, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open', type: i.type !== undefined ? i.type : i.title === "Mum's birthday" ? 'birthday' as const : i.title === 'Weekend in Ghent' ? 'holiday' as const : null })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
 }
@@ -309,7 +309,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 15:45</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 15:50</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
     <App />
   </>
 }

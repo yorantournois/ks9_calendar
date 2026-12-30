@@ -5,7 +5,7 @@
   color-scheme: dark; font-family: 'Overpass Variable', system-ui, sans-serif; color: var(--ink); background: var(--sky);
 }
 .c-blue { --c: #6ea3ff } .c-red { --c: #ff7a6e } .c-green { --c: #5fcf8e } .c-purple { --c: #b893f5 }
-.c-lime { --c: #c3d95c } .c-sand { --c: #d9b48a }
+.c-lime { --c: #d9da55 } .c-brown { --c: #b98058 } .c-sand { --c: #d9b48a }
 .c-orange { --c: #ffa552 } .c-teal { --c: #4fd0d3 } .c-pink { --c: #ee8df0 } .c-grey { --c: #a3afc8 }
 * { box-sizing: border-box; margin: 0 }
 html { -webkit-text-size-adjust: 100% }

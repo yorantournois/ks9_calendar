@@ -1,3 +1,4 @@
+import { COLORS } from './validate.ts'
 import { PACKING, PACKING_ITEMS, PACKING_NAME } from './packing.ts'
 import pg from 'pg'
 import { PEOPLE } from './types.ts'
@@ -119,6 +120,15 @@ async function setup(pool: pg.Pool) {
     if (v21.rowCount) {
       await c.query('alter table done add column if not exists skipped boolean not null default false')
       await c.query('alter table items add column if not exists pause boolean not null default false')
+    }
+    // Once: green is for trips now, so categories that had it get a colour nobody uses yet.
+    const v22 = await c.query(`insert into meta values ('tripgreen') on conflict do nothing`)
+    if (v22.rowCount) {
+      const { rows } = await c.query<{ id: string; color: string }>('select id, color from categories order by created_at, id')
+      for (const t of rows.filter(x => x.color === 'green')) {
+        t.color = COLORS.find(k => !rows.some(x => x.color === k)) ?? 'brown'
+        await c.query('update categories set color = $2 where id = $1', [t.id, t.color])
+      }
     }
     // Notifications: the phones that want them, and the keys to send them with.
     await c.query(`create table if not exists settings (key text primary key, value jsonb not null)`)

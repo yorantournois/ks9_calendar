@@ -7,7 +7,8 @@ import { MAX_FILE, TYPES } from './files.ts'
 import { LEG_KINDS, STATUSES, type Leg, type Category, type EventType, type Extra, type Follow, type Item, type Lead, type ListKind, type Plan, type Spot, type Tag } from './types.ts'
 
 /** Colours for to-do categories. Red is left out: it always means an event. Teal and orange are Su and Yoran. */
-export const COLORS = ['blue', 'green', 'purple', 'lime', 'pink', 'sand']
+/** What a category can have. Green is not in it, that is for trips; red is for events, teal and orange are the two of you. */
+export const COLORS = ['blue', 'brown', 'purple', 'lime', 'pink', 'sand']
 export const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)
 export const MAX_LEADS = 20
 export const isLeadId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v)
@@ -159,6 +160,6 @@ export function cleanTag(v: any): Tag {
   if (!isId(v?.id)) throw new Invalid('This category has no valid id.')
   const name = text(v?.name, 40)
   if (!name) throw new Invalid('Give it a name first.')
-  return { id: v.id, name, color: COLORS.includes(v.color) ? v.color : 'blue' }
+  return { id: v.id, name, color: COLORS.includes(v.color) ? v.color : v.color === 'green' ? 'brown' : 'blue' }
 }
 export const cleanCategory = (v: any): Category => ({ ...cleanTag(v), words: [...new Set(text(v?.words, 1000).split(/[,\n]/).map(w => w.trim()).filter(Boolean))].join(', ') })

@@ -190,7 +190,7 @@ export default function App() {
     const f = tab === 'todo' ? todoFilter : tab === 'calendar' ? calFilter : tab === 'board' ? boardFilter : noFilter
     const [only, more] = chosen(f, data)
     const categoryId = !more && only && only !== EVENTS && only !== EXTERNAL && only !== 'birthday' && only !== 'holiday' ? only : null
-    const item = blank(tab === 'todo' || tab === 'board' || categoryId ? 'todo' : 'event', tab === 'todo' || tab === 'board' ? null : tab === 'calendar' ? day : now)
+    const item = blank(tab === 'todo' || tab === 'board' || categoryId ? 'todo' : 'event', tab === 'todo' || tab === 'board' ? null : tab === 'calendar' && day > now ? day : now)
     setDraft({ item: { ...item, categoryId, personId: f.who || null }, isNew: true, fixed: tab === 'todo' || tab === 'board' })
     setCompleted(false)
   }
@@ -434,7 +434,7 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
         })}
       </div>
       <section><h2>{fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
-        {list.length ? <ul>{list.map(e => <RowWithPriors key={e.id} {...p} e={e} />)}</ul> : <p className="empty">{filters.active ? 'Nothing on this day with this filter.' : 'Nothing planned. Tap Add to put something on this day.'}</p>}
+        {list.length ? <ul>{list.map(e => <RowWithPriors key={e.id} {...p} e={e} />)}</ul> : day >= now && <p className="empty">{filters.active ? 'Nothing on this day with this filter.' : 'Nothing planned. Tap Add to put something on this day.'}</p>}
       </section>
       <section><h2>Upcoming events</h2>
         {events.length ? <ul>{events.slice(0, more ? undefined : 5).map(x => <Row key={x.item.id} {...p} e={parent(x.item, x.start, false)} showDay />)}</ul> : <p className="empty">No events coming up{filter.who ? ' for this person' : ''}.</p>}

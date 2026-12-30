@@ -106,6 +106,8 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
   /** The celebration that is there already, and the one that is being planned in this form. */
   const has = birthday ? partyOf(data, it.id) : undefined
   const [party, setParty] = useState<{ date: string; time: string } | null>(null)
+  /** Nothing new goes on a day that is over. What is there already can stay; a birthday starts in the past anyway. */
+  const past = !birthday && !!it.date && it.date < now && (draft.isNew || it.date !== was.date || was.type === 'birthday')
   const turnsOn = birthday ? nextBirthday(it, now, it.date === draft.item.date ? draft.start : undefined) : ''
   const celebrates = it.partyOf ? data.items.find(i => i.id === it.partyOf) : undefined
   const repeating = !draft.isNew && draft.item.repeat !== 'none'
@@ -151,6 +153,8 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
     if (event && !it.date) return setError('Pick a date for this event.')
     if (it.deadline && !it.date) return setError('Pick a deadline first.')
     if (it.deadline && it.startDate && it.startDate > it.date!) return setError('The start must be before the deadline.')
+    if (past) return setError(`That ${it.deadline ? 'deadline' : 'day'} has already passed. Pick today or later.`)
+    if (birthday && party && !has && party.date && party.date < now) return setError('The celebration is on a day that has passed. Pick today or later.')
     // Someone who types a new category and goes straight to Save means to use it.
     const categoryId = newCat?.trim() ? await addCategory() : it.categoryId
     if (newCat?.trim() && !categoryId) return
@@ -201,7 +205,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
           m === 'any' ? { date: null, time: null, repeat: 'none', deadline: false, startDate: null } : m === 'day' ? { date: it.date ?? now, deadline: false, startDate: null } : { deadline: true })} />}
         {mode === 'range' && <div className="pair">
           <label>Start, if you like<input type="date" max={it.date ?? undefined} value={it.startDate ?? ''} onChange={e => set({ startDate: e.target.value || null })} /></label>
-          <label>Deadline<input type="date" min={it.startDate ?? undefined} value={it.date ?? ''} onChange={e => set({ date: e.target.value || null })} /></label>
+          <label>Deadline<input type="date" min={it.startDate && it.startDate > now ? it.startDate : now} value={it.date ?? ''} onChange={e => set({ date: e.target.value || null })} /></label>
         </div>}
         {mode === 'range' && it.date && <div className="pair"><label>Deadline time<input type="time" value={it.time ?? ''} onChange={e => set({ time: e.target.value || null })} /></label></div>}
         {(event || mode === 'day') && <>{!it.type && <div className="chips" role="group" aria-label="Date">
@@ -209,7 +213,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
           <Chip on={it.date === addDays(now, 1)} onClick={() => set({ date: addDays(now, 1), endDate: null })}>Tomorrow</Chip>
         </div>}
         <div className="pair">
-          <label>{birthday ? 'Birthday' : holiday ? 'First day' : it.repeat !== 'none' ? 'Starts on' : 'Date'}<input type="date" value={it.date ?? ''} onChange={e => { const d = e.target.value || null; set({ date: d, endDate: d && it.endDate && it.endDate > d ? it.endDate : null }) }} /></label>
+          <label>{birthday ? 'Birthday' : holiday ? 'First day' : it.repeat !== 'none' ? 'Starts on' : 'Date'}<input type="date" min={birthday ? undefined : now} value={it.date ?? ''} onChange={e => { const d = e.target.value || null; set({ date: d, endDate: d && it.endDate && it.endDate > d ? it.endDate : null }) }} /></label>
           {it.date && (!birthday || it.time) && <label>Time<input type="time" value={it.time ?? ''} onChange={e => set({ time: e.target.value || null, endTime: e.target.value ? it.endTime : null })} /></label>}
         </div></>}
         {birthday && <p className="explain">Comes back every year.</p>}
@@ -315,7 +319,7 @@ function Celebration({ day, has, party, setParty, open, remove }: { day: string;
       <button type="button" className="link" onClick={() => open(has)}>Open</button><button type="button" className="link red" onClick={remove}>Remove</button></div>
       : party ? <div className="prior">
         <div className="chips"><Chip on={party.date === day} onClick={() => setParty({ ...party, date: day })}>On the day, {short(day)}</Chip><Chip on={party.date === saturday} onClick={() => setParty({ ...party, date: saturday })}>{short(saturday)}</Chip></div>
-        <div className="pair"><label>Date<input type="date" value={party.date} onChange={e => setParty({ ...party, date: e.target.value })} /></label><label>Time<input type="time" value={party.time} onChange={e => setParty({ ...party, time: e.target.value })} /></label></div>
+        <div className="pair"><label>Date<input type="date" min={today()} value={party.date} onChange={e => setParty({ ...party, date: e.target.value })} /></label><label>Time<input type="time" value={party.time} onChange={e => setParty({ ...party, time: e.target.value })} /></label></div>
         <p className="explain">Becomes an event of its own when you save. Open that to add a location, priors and so on.</p>
         <button type="button" className="link red" onClick={() => setParty(null)}>No celebration</button>
       </div>

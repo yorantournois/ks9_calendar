@@ -16,15 +16,24 @@ const rank = (p: Plan) => (p.time || p.kind === 'stay' ? startsAt(p) : moment(p.
 const order = (a: Plan, b: Plan) => (a.kind === 'other' && b.kind === 'other' ? 0 : rank(a) - rank(b)) || a.title.localeCompare(b.title)
 export const sorted = (plans: Plan[]) => [...plans].sort(order)
 
+/** What is decided, and what is still only an idea. */
+export const locked = (plans: Plan[]) => plans.filter(p => !p.idea)
+export const ideasOf = (plans: Plan[]) => plans.filter(p => p.idea)
+
 /** The journey you are on, or else the next one. */
 export const nextTravel = (plans: Plan[], now: number) => sorted(plans.filter(p => p.kind === 'travel')).find(p => endsAt(p) > now)
 
-/** The journey a trip begins with, once it has a time. A flight home that is filled in first does not count. */
-export const departure = (trip: Pick<Item, 'date' | 'plans'>) => sorted((trip.plans ?? []).filter(p => p.kind === 'travel' && p.time && trip.date && Math.abs(diffDays(trip.date, p.date)) <= 1))[0] ?? null
-/** When a reminder before leaving goes off: before that journey, or at midnight on the first day as long as it is not known. */
+/**
+ * When a reminder before leaving goes off: so long before the first flight, or without one before the first journey. When
+ * you leave home earlier than that, it is an hour before that. As long as nothing is known, midnight on the first day.
+ * A flight home that is filled in first does not count.
+ */
 export function beforeLeaving(trip: Pick<Item, 'date' | 'plans'>, minutes: number): { at: number; plan: Plan | null } {
-  const plan = departure(trip)
-  return { plan, at: plan ? startsAt(plan) - minutes * 6e4 : moment(trip.date!, '00:00', HOME_ZONE) }
+  const go = sorted(locked(trip.plans ?? []).filter(p => p.kind === 'travel' && p.time && trip.date && Math.abs(diffDays(trip.date, p.date)) <= 1))
+  const main = go.find(p => p.leg?.by === 'flight') ?? go[0]
+  if (!main) return { plan: null, at: moment(trip.date!, '00:00', HOME_ZONE) }
+  const at = startsAt(main) - minutes * 6e4, home = startsAt(go[0]) - 36e5
+  return home < at ? { plan: go[0], at: home } : { plan: main, at }
 }
 
 /** When to be at check-in. A time after the departure means the evening before. */
@@ -55,4 +64,10 @@ export function daysOf(trip: Item, all: Plan[]): TripDay[] {
 export function trips(items: Item[], now: string): Item[] {
   const over = (i: Item) => (i.endDate ?? i.date!) < now
   return items.filter(isTrip).sort((a, b) => Number(over(a)) - Number(over(b)) || a.date!.localeCompare(b.date!) * (over(a) ? -1 : 1))
+}
+/** An idea with a moment to start from: a stay takes the first nights without a bed, the rest the first day still ahead. */
+export function lockIn(trip: Item, p: Plan, now: string, free?: { from: string; to: string }): Plan {
+  const { idea: _, ...rest } = p, first = trip.date!, last = trip.endDate ?? first, date = p.kind === 'stay' && free ? free.from : now > first && now <= last ? now : first
+  const zone = p.kind === 'travel' ? {} : (() => { const z = sorted(locked(trip.plans ?? [])).filter(x => x.kind !== 'other' && x.date <= date).at(-1)?.endZone; return z ? { zone: z, endZone: z } : {} })()
+  return { ...rest, ...zone, date, endDate: p.kind === 'stay' ? free?.to ?? addDays(date, 1) : null }
 }

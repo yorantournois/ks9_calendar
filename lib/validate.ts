@@ -130,13 +130,17 @@ export function cleanPlan(v: any): Plan {
   if (!title) throw new Invalid('Give it a name first.')
   if (!isDate(v.date)) throw new Invalid('Pick a date first.')
   if (kind === 'other') return { id: v.id, kind, title, date: v.date, time: null, zone: HOME_ZONE, endDate: null, endTime: null, endZone: HOME_ZONE, place: '', toPlace: '', notes: text(v.notes, 4000), personId: isId(v.personId) ? v.personId : null, extras: cleanExtras(v.extras), leg: null }
+  const idea = v.idea === true
+  // An idea has no moment yet. Its date only holds the place until it is locked in.
+  if (idea) v = { ...v, time: null, endTime: null, endDate: kind === 'stay' ? addDays(v.date, 1) : null, step: undefined }
   const zone = isZone(v.zone) ? v.zone : HOME_ZONE, endZone = kind === 'travel' && isZone(v.endZone) ? v.endZone : zone
   const endDate = kind !== 'activity' && isDate(v.endDate) && v.endDate !== v.date ? v.endDate : null
   if (kind === 'stay' && (!endDate || endDate < v.date)) throw new Invalid('The check-out must be after the check-in.')
   const time = isTime(v.time) ? v.time : null, endTime = isTime(v.endTime) ? v.endTime : null
   const at = (d: string, t: string | null, z: string) => moment(d, t ?? '12:00', z)
   if ((kind === 'travel' || (time && endTime)) && (time && endTime ? at(endDate ?? v.date, endTime, endZone) <= at(v.date, time, zone) : !!endDate && diffDays(v.date, endDate) < -1)) throw new Invalid(kind === 'travel' ? 'This arrives before it leaves. Check the dates and time zones.' : 'This ends before it starts.')
-  return { id: v.id, kind, title, date: v.date, time, zone, endDate, endTime, endZone, place: text(v.place, 1000), toPlace: text(v.toPlace, 1000), notes: text(v.notes, 4000), personId: isId(v.personId) ? v.personId : null, extras: cleanExtras(v.extras), leg: kind === 'travel' && v.leg ? cleanLeg(v.leg) : null }
+  return { id: v.id, kind, title, date: v.date, time, zone, endDate, endTime, endZone, place: text(v.place, 1000), toPlace: text(v.toPlace, 1000), notes: text(v.notes, 4000), personId: isId(v.personId) ? v.personId : null, extras: cleanExtras(v.extras), leg: kind === 'travel' && v.leg ? cleanLeg(v.leg) : null,
+    ...(kind === 'travel' && typeof v.step === 'string' && /^[a-z0-9]{1,12}>[a-z0-9]{1,12}$/.test(v.step) && { step: v.step }), ...(idea && { idea }) }
 }
 export function cleanEntry(v: any) {
   const t = text(v?.text, 200)

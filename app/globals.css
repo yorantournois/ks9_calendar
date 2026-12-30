@@ -231,3 +231,5 @@ button.where { text-align: left } .filekind { color: var(--soft); font-size: .93
 .toast span { white-space: normal; overflow: visible }
 .usual { display: grid; gap: 0 } .usual .option { margin-top: 2px } .usual .check { height: 46px } .usual .option > span:last-child { padding-top: 8px }
 .offline { margin: 12px 0 0; padding: 10px 14px 8px; background: #ffd23f; color: #14213d; border-radius: 8px; font-weight: 600; font-size: .9375rem } .kept { margin-top: 22px } .days > li > .chip { margin-top: 10px }
+.ask { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin: 10px -2px 0; align-self: flex-start; border: 2px dashed var(--yellow); border-radius: 50%; color: var(--yellow); font-weight: 800; font-size: .9375rem; line-height: 1 } .row.plan.open { border: 1.5px dashed var(--edge); border-radius: 8px } .night.open { background: none; border: 1.5px dashed var(--edge) } .open .title { font-weight: 600 }
+.ideas h3 { margin: 18px 0 6px; font-size: 1rem } .row.plan.idea { align-items: center } .row.plan.idea > .chip { flex: none } .ideas { padding: 0; list-style: none }

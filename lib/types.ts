@@ -120,6 +120,10 @@ export type Plan = {
   place: string; toPlace: string; notes: string; personId: string | null; extras: Extra[]
   /** Travel only. */
   leg?: Leg | null
+  /** The gap it was made for, as the plans on both sides of it; see lib/route.ts. */
+  step?: string
+  /** Something you might do, not decided yet: its dates mean nothing until it is locked in. */
+  idea?: true
 }
 export const LEG_KINDS = ['flight', 'train', 'car', 'other'] as const
 /** from and to are airport codes for a flight, else names of stations or places. spot is the gate or platform. checkIn is on the clock where you leave. */

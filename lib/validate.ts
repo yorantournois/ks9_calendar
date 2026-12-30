@@ -142,7 +142,7 @@ export function cleanPlan(v: any): Plan {
   const at = (d: string, t: string | null, z: string) => moment(d, t ?? '12:00', z)
   if ((kind === 'travel' || (time && endTime)) && (time && endTime ? at(endDate ?? v.date, endTime, endZone) <= at(v.date, time, zone) : !!endDate && diffDays(v.date, endDate) < -1)) throw new Invalid(kind === 'travel' ? 'This arrives before it leaves. Check the dates and time zones.' : 'This ends before it starts.')
   return { id: v.id, kind, title, date: v.date, time, zone, endDate, endTime, endZone, place: text(v.place, 1000), toPlace: text(v.toPlace, 1000), notes: text(v.notes, 4000), personId: isId(v.personId) ? v.personId : null, extras: cleanExtras(v.extras), leg: kind === 'travel' && v.leg ? cleanLeg(v.leg) : null,
-    ...(kind === 'travel' && typeof v.step === 'string' && /^[a-z0-9]{1,12}>[a-z0-9]{1,12}$/.test(v.step) && { step: v.step }), ...(idea && { idea }) }
+    ...(kind === 'travel' && typeof v.step === 'string' && /^[a-z0-9]{1,12}>[a-z0-9]{1,12}$/.test(v.step) && { step: v.step }), ...(idea && { idea }), ...(!idea && v.rough === true && { rough: true as const }) }
 }
 export function cleanEntry(v: any) {
   const t = text(v?.text, 200)

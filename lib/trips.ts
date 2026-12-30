@@ -94,3 +94,14 @@ export function daysFor(trip: Item, was: Plan) {
   const end = trip.endDate ?? trip.date!, wasEnd = was.endDate ?? was.date, min = was.date < trip.date! ? was.date : trip.date!, max = wasEnd > end ? wasEnd : end
   return { min, max, fits: (p: Plan) => p.kind === 'other' || !!p.idea || (p.date >= min && (p.endDate ?? p.date) <= max) }
 }
+
+/** Joins days in a row that have nothing to show, so that a long stay is not a long list of empty days. */
+export function joined<T extends { day: string }>(days: T[], empty: (d: T) => string | false): (T | { from: string; to: string; n: number; key: string })[] {
+  const out: (T | { from: string; to: string; n: number; key: string })[] = []
+  for (const d of days) {
+    const key = empty(d), last = out.at(-1)
+    if (key === false) out.push(d)
+    else if (last && 'key' in last && last.key === key) { last.to = d.day; last.n++ } else out.push({ from: d.day, to: d.day, n: 1, key })
+  }
+  return out
+}

@@ -14,6 +14,8 @@ export type Night = { from: string; to: string; nights: number }
 export type Route = { gaps: Gap[]; sleeps: Night[] }
 
 type Stop = { id: string; kind: 'home' | 'flight' | 'stay' | 'there'; plan?: Plan; key: number }
+/** What a placeholder for a stay is called when nobody named it. */
+export const NO_NAME = 'Somewhere to sleep'
 export const isFlight = (p: Plan) => p.kind === 'travel' && p.leg?.by === 'flight'
 export const airport = (code: string) => (AIRPORTS[code] ? `${AIRPORTS[code].city} airport` : code || 'the airport')
 const day0 = (d: string, zone = HOME_ZONE) => moment(d, '00:00', zone), DAY = 864e5
@@ -31,7 +33,7 @@ export function routeOf(trip: Item, all: Plan[]): Route {
   const stops: Stop[] = [{ id: 'home', kind: 'home', key: -Infinity }, ...fixed, { id: 'home', kind: 'home', key: Infinity }]
 
   const out = (s: Stop) => (s.kind === 'flight' ? s.plan!.leg!.to : ''), into = (s: Stop) => (s.kind === 'flight' ? s.plan!.leg!.from : '')
-  const name = (s: Stop, side: 'out' | 'in') => (s.kind === 'home' ? 'Home' : s.kind === 'there' ? trip.title : s.kind === 'stay' ? s.plan!.title : airport(side === 'out' ? out(s) : into(s)))
+  const name = (s: Stop, side: 'out' | 'in') => (s.kind === 'home' ? 'Home' : s.kind === 'there' ? trip.title : s.kind === 'stay' ? (s.plan!.title === NO_NAME ? 'your stay' : s.plan!.title) : airport(side === 'out' ? out(s) : into(s)))
   /** From when to when someone can be on the way between two stops. */
   const window = (a: Stop, b: Stop): [number, number] => {
     const to = b.kind === 'flight' ? startsAt(b.plan!) : b.kind === 'stay' ? day0(addDays(b.plan!.date, 1), b.plan!.zone) + DAY / 4 : b.kind === 'there' ? day0(first) + 2 * DAY : day0(last) + 2 * DAY

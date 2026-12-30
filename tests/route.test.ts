@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inOrder, nightsFrom, planForGap, routeOf, WAYS } from '../lib/route.ts'
 import { moment } from '../lib/zones.ts'
-import { beforeLeaving, daysFor, lockIn, nowIndex, PAGE, locked, pageOf, plansOf, progress } from '../lib/trips.ts'
+import { beforeLeaving, daysFor, joined, lockIn, nowIndex, PAGE, locked, pageOf, plansOf, progress } from '../lib/trips.ts'
 import { BOTH, type Item, type Plan } from '../lib/types.ts'
 import { cleanPlan } from '../lib/validate.ts'
 
@@ -88,4 +88,16 @@ test('a new stay starts where the last one ends', () => {
   const a = stay('a', '2027-03-01', '2027-03-04'), t = trip([f1, f2, home, a])
   assert.deepEqual(nightsFrom(t, '2027-03-01'), { date: '2027-03-04', endDate: '2027-03-07' }); assert.deepEqual(nightsFrom(t, '2027-03-05'), { date: '2027-03-05', endDate: '2027-03-07' })
   assert.deepEqual(nightsFrom(trip([f1, f2, home, h]), '2027-03-02'), { date: '2027-03-02', endDate: '2027-03-03' })
+})
+test('a placeholder closes a gap, and one for a pickup asks nothing yet', () => {
+  const g = routeOf(trip(), [f1, f2, h, home]).gaps[0], p = cleanPlan({ ...planForGap(g, 'r', WAYS[1], null), rough: true })
+  assert.equal(p.rough, true); assert.ok(!keys([f1, f2, h, home, p]).includes('home>f1'))
+  const flight = cleanPlan({ id: 'x', kind: 'travel', title: 'Flight', date: '2027-03-07', leg: { by: 'flight' }, rough: true })
+  assert.deepEqual(routeOf(trip(), [f1, f2, h, flight]).gaps.map(x => [x.from, x.to]).at(-2), ['Hotel h', 'the airport'])
+  assert.equal('rough' in cleanPlan({ ...p, idea: true }), false)
+})
+test('empty days in a row become one', () => {
+  const days = ['1', '2', '3', '4', '5'].map(day => ({ day }))
+  assert.deepEqual(joined(days, d => (d.day === '3' ? false : 'x')), [{ from: '1', to: '2', n: 2, key: 'x' }, { day: '3' }, { from: '4', to: '5', n: 2, key: 'x' }])
+  assert.equal(joined(days, d => (d.day > '2' ? 'a' : 'b')).length, 2)
 })

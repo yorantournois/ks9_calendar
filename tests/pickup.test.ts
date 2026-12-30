@@ -27,3 +27,7 @@ test('no to-do for a taxi, an idea, between hotels, or once the trip has begun',
   for (const p of [van({ leg: { by: 'car' } }), van({ idea: true }), van({ date: '2027-03-04', step: 'a>b' })]) assert.equal(tellLeads(trip([out]), 'van', p, now), null)
   assert.equal(tellLeads(trip([out]), 'van', van(), '2027-03-03'), null); assert.equal(tellLeads(trip([out]), 'van', van(), '2027-02-28')![0].amount, 1)
 })
+test('a placeholder gets its to-do once it is sorted', () => {
+  const rough = van({ rough: true })
+  assert.equal(tellLeads(trip([out]), 'van', rough, now), null); assert.equal(tellLeads(trip([out, rough]), 'van', van(), now)!.length, 1)
+})

@@ -4,7 +4,7 @@ import { addDays, diffDays, fmt } from '../lib/dates.ts'
 import { place } from '../lib/place.ts'
 import { AIRPORTS } from '../lib/airports.ts'
 import { connection, daysFor, daysOf, endsAt, ideasOf, joined, lockIn, locked, nightsOf, nowIndex, PAGE, pageOf, plansOf, progress, sorted, startsAt, trips, underway } from '../lib/trips.ts'
-import { inOrder, isFlight, nightsFrom, NO_NAME, planForGap, routeOf, WAYS, type Gap, type Night } from '../lib/route.ts'
+import { travelInOrder, inOrder, isFlight, nightsFrom, NO_NAME, planForGap, routeOf, WAYS, type Gap, type Night } from '../lib/route.ts'
 import { flightFor, isPickup, tellLeads } from '../lib/pickup.ts'
 import { isRide, type Data, type Item, type Leg, type Plan, type PlanKind } from '../lib/types.ts'
 import { CITIES, cityOf, clockIn, hereZone, HOME_ZONE, lasting } from '../lib/zones.ts'
@@ -45,7 +45,7 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
   useEffect(() => { const t = setInterval(() => setAt(Date.now()), 30_000); return () => clearInterval(t) }, [])
   const all = trips(data.items, now)
   const [id, setId] = useState('')
-  const [mode, setMode] = useState<Leg['by'] | ''>('')
+  const [mode, setMode] = useState<Leg['by'] | ''>('flight')
   const [view, setView] = useState<View>('days')
   const [edit, setEdit] = useState<Edit | null>(null)
   const [viewing, setViewing] = useState('')
@@ -74,9 +74,9 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
   const gapsOn = (d: string) => (d < now ? [] : open0.gaps.filter(g => onDay(g.day) === d)), // Nights without a bed ask once per stretch, where it begins or today.
     sleepsOn = (d: string) => (d < now ? [] : open0.sleeps.filter(x => x.to > d && d === (x.from < now ? now : x.from)).map(x => ({ ...x, from: d, nights: diffDays(d, x.to) })))
   const props = { at, plans, open: (plan: Plan) => setViewing(plan.id) }
-  // Only the kinds this trip has; one that is gone shows everything again.
+  // Flights to begin with. Only the kinds this trip has; one that is gone shows everything again.
   const modes = MODES.filter(([v]) => plans.some(p => p.kind === 'travel' && modeOf(p) === v)), only = modes.length > 1 && modes.some(m => m[0] === mode) ? mode : ''
-  const listed = sorted(plans.filter(p => p.kind === view && (view !== 'travel' || !only || modeOf(p) === only)))
+  const kind = plans.filter(p => p.kind === view), listed = view === 'travel' ? travelInOrder(kind, open0.legs).filter(p => !only || modeOf(p) === only) : sorted(kind)
   const page = pageOf(trip)
   const doing = sorted(plans).findLast(p => p.kind !== 'stay' && p.kind !== 'other' && underway(p, at)), next = sorted(plans).find(p => p.kind !== 'stay' && p.kind !== 'other' && p.time && startsAt(p) > at && startsAt(p) - at < 432e5)
   const line = <li className="nowline" ref={spot0}><b>{clockIn(hereZone(), at).time}</b><span>{doing ? `${doing.title}${doing.endTime ? `, ${doing.kind === 'travel' ? doing.leg?.by === 'flight' ? 'lands' : 'arrives' : 'ends'} in ${lasting(Math.max(6e4, endsAt(doing) - at))}` : ''}` : next ? `${next.title} in ${lasting(startsAt(next) - at)}` : 'You are here'}</span></li>
@@ -98,6 +98,8 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
     const error = await send(body)
     if (error || (body.action !== 'savePlan' && body.action !== 'deletePlan')) return error
     const plan = body.action === 'savePlan' ? (body.plan as Plan) : null, leads = tellLeads(trip, plan?.id ?? String(body.planId), plan, now)
+    // What was just added should be in sight.
+    if (plan && view === 'travel' && plan.kind === 'travel' && only && modeOf(plan) !== only) setMode('')
     // The plan itself is saved by now, so when this fails the app says so by itself.
     if (leads && leads.length <= MAX_LEADS) await send({ action: 'save', isNew: false, item: { ...trip, leads } })
     return error
@@ -126,8 +128,8 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
           {day === now && landing.some(p => underway(p, at)) && <ul>{line}</ul>}
           {landing.map(p => <button key={p.id} className="staying out" onClick={() => props.open(p)}><Icon kind="travel" by={p.leg?.by} /><span>Arrive {p.leg?.to && `in ${cityAt(p.leg, 'to') || p.leg.to} `}{p.endTime && <b>{p.endTime}</b>}, {p.title}</span></button>)}
           {leaving.map(p => <button key={p.id} className="staying out" onClick={() => props.open(p)}><Icon kind="stay" /><span>Check out of <b>{p.title}</b>{p.endTime && ` before ${p.endTime}`}</span></button>)}
-          {(list.length > 0 || gapsOn(day).length > 0 || day === now) && <ul>{withGaps(inOrder(list), gapsOn(day)).map((x, i, xs) => <Fragment key={'key' in x ? x.key : x.id}>{day === now && !landing.some(p => underway(p, at)) && nowIndex(xs, at) === i && line}{'key' in x ? <GapRow gap={x} ask={() => setAsking(x)} /> : <PlanRow {...props} plan={x} />}</Fragment>)}
-            {day === now && !landing.some(p => underway(p, at)) && (xs => nowIndex(xs, at) === xs.length)(withGaps(inOrder(list), gapsOn(day))) && line}</ul>}
+          {(list.length > 0 || gapsOn(day).length > 0 || day === now) && <ul>{withGaps(inOrder(list, open0.legs), gapsOn(day)).map((x, i, xs) => <Fragment key={'key' in x ? x.key : x.id}>{day === now && !landing.some(p => underway(p, at)) && nowIndex(xs, at) === i && line}{'key' in x ? <GapRow gap={x} ask={() => setAsking(x)} /> : <PlanRow {...props} plan={x} />}</Fragment>)}
+            {day === now && !landing.some(p => underway(p, at)) && (xs => nowIndex(xs, at) === xs.length)(withGaps(inOrder(list, open0.legs), gapsOn(day))) && line}</ul>}
           {stay.filter(p => p.date === day).map(p => <StayRow key={p.id} {...props} plan={p} />)}
           {sleepsOn(day).map(x => <SleepRow key={x.from} sleep={x} ideas={beds.length} ask={() => (beds.length ? setChoosing(x) : newStay(x))} />)}
           {!list.length && !gapsOn(day).length && !sleepsOn(day).length && !stay.length && !leaving.length && !landing.length && <p className="empty">Nothing planned.</p>}

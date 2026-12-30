@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inOrder, nightsFrom, planForGap, routeOf, WAYS } from '../lib/route.ts'
+import { inOrder, nightsFrom, planForGap, routeOf, travelInOrder, WAYS } from '../lib/route.ts'
 import { moment } from '../lib/zones.ts'
 import { beforeLeaving, daysFor, joined, lockIn, nowIndex, PAGE, locked, pageOf, plansOf, progress } from '../lib/trips.ts'
 import { BOTH, type Item, type Plan } from '../lib/types.ts'
@@ -97,4 +97,15 @@ test('empty days in a row become one', () => {
   const days = ['1', '2', '3', '4', '5'].map(day => ({ day }))
   assert.deepEqual(joined(days, d => (d.day === '3' ? false : 'x')), [{ from: '1', to: '2', n: 2, key: 'x' }, { day: '3' }, { from: '4', to: '5', n: 2, key: 'x' }])
   assert.equal(joined(days, d => (d.day > '2' ? 'a' : 'b')).length, 2)
+})
+
+test('without any times, travel still stands in the order of the way', () => {
+  const day = { time: null, endTime: null }
+  const a = fly('a', 'AMS', 'JFK', '2027-03-01', '10:00', '12:00', NL, NY, { ...day, title: 'Flight there' }), z = fly('z', 'JFK', 'AMS', '2027-03-08', '10:00', '12:00', NY, NL, { ...day, title: 'Flight back' })
+  const g = routeOf(trip(), [a, h, z]).gaps, made = g.map((x, i) => cleanPlan(planForGap(x, `g${i}`, WAYS[1], null)))
+  const order = (p: Plan[]) => travelInOrder(p.filter(x => x.kind === 'travel'), routeOf(trip(p), p).legs).map(x => x.id)
+  assert.deepEqual(order([a, h, z, ...made]), ['g0', 'a', 'g1', 'g2', 'z', 'g3'])
+  // Also when it was added by hand, or made for a flight that was replaced since.
+  assert.deepEqual(order([a, go('t', '2027-03-01', null, { title: 'Taxi to the airport', zone: NL }), h, z]), ['t', 'a', 'z'])
+  assert.deepEqual(order([{ ...a, id: 'b' }, made[0], h, z]), ['g0', 'b', 'z'])
 })

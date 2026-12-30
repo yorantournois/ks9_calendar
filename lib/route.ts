@@ -1,6 +1,6 @@
 import { AIRPORTS } from './airports.ts'
 import { addDays } from './dates.ts'
-import { endsAt, locked, plansOf, startsAt } from './trips.ts'
+import { endsAt, locked, plansOf, sorted, startsAt } from './trips.ts'
 import type { Item, Plan } from './types.ts'
 import { clockIn, HOME_ZONE, moment } from './zones.ts'
 
@@ -10,8 +10,8 @@ import { clockIn, HOME_ZONE, moment } from './zones.ts'
  */
 export type Gap = { key: string; from: string; to: string; day: string; hint: string; before: string | null; after: string | null; zone: string; limit: string | null; big: boolean }
 export type Night = { from: string; to: string; nights: number }
-/** What is still open on the way. */
-export type Route = { gaps: Gap[]; sleeps: Night[] }
+/** What is still open on the way, and between which two stops every train, taxi and so on goes (as in step). */
+export type Route = { gaps: Gap[]; sleeps: Night[]; legs: Record<string, string> }
 
 type Stop = { id: string; kind: 'home' | 'flight' | 'stay' | 'there'; plan?: Plan; key: number }
 /** What a stay is called as long as nobody named it. */
@@ -71,7 +71,7 @@ export function routeOf(trip: Item, all: Plan[]): Route {
       before: f?.id ?? null, after: f ? null : l?.id ?? null, zone: f?.zone ?? l?.endZone ?? (b.plan ?? a.plan)?.zone ?? HOME_ZONE, limit: f ? f.leg!.checkIn ?? f.time : l?.endTime ?? null, big: !f && !l,
     }
   })
-  return { gaps, sleeps: nights }
+  return { gaps, sleeps: nights, legs: Object.fromEntries(pairs.flatMap(p => p.by.map(g => [g.id, `${p.a.id}>${p.b.id}`]))) }
 }
 
 /** The nights for a new stay from a day on: up to the next stay, or the first ones without a bed when that day has one. */
@@ -90,12 +90,19 @@ export function planForGap(g: Gap, id: string, way: typeof WAYS[number], time: s
     leg: { by: way[1], number: '', from: g.from.slice(0, 60), to: g.to.slice(0, 60), checkIn: null, terminal: '', spot: '', toTerminal: '', seat: '' },
   }
 }
-/** Puts plans without a time that were made for a gap next to the plan they belong to; without this they would come last. */
-export function inOrder(list: Plan[]): Plan[] {
-  const out = list.filter(p => p.time || !p.step)
-  for (const p of list.filter(p => !p.time && p.step)) {
-    const [x, y] = p.step!.split('>'), next = out.findIndex(o => o.id === y), prev = out.findIndex(o => o.id === x)
+/** Puts travel without a time next to the flight or stay it goes to or comes from; without this it would come last. */
+export function inOrder(list: Plan[], legs: Record<string, string> = {}): Plan[] {
+  const stepOf = (p: Plan) => legs[p.id] ?? p.step, out = list.filter(p => p.time || !stepOf(p))
+  for (const p of list.filter(p => !p.time && stepOf(p))) {
+    const step = stepOf(p)!, [x, y] = step.split('>'), next = out.findIndex(o => o.id === y)
+    // Several in a row after the same stop keep their order.
+    const prev = out.findLastIndex(o => o.id === x || (!o.time && stepOf(o) === step))
     out.splice(next >= 0 ? next : prev >= 0 ? prev + 1 : x === 'home' ? 0 : out.length, 0, p)
   }
   return out
+}
+/** All travel of a trip, day by day in the order it happens. */
+export function travelInOrder(plans: Plan[], legs: Record<string, string>): Plan[] {
+  const list = sorted(plans)
+  return [...new Set(list.map(p => p.date))].sort().flatMap(d => inOrder(list.filter(p => p.date === d), legs))
 }

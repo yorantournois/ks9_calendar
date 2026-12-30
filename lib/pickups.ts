@@ -25,7 +25,7 @@ const NAMES: [RegExp, string][] = [
 export function pickupItem(p: Pickup, id: string): Item {
   const what = NAMES.find(([r]) => r.test(p.what))?.[1] ?? p.what
   return {
-    id, kind: 'event', title: `Pick-up: ${what}`, notes: '', place: '', extras: [], categoryId: null, personId: null, date: p.date, endDate: null, time: null, endTime: null, repeat: 'none',
+    id, kind: 'event', title: `Waste collection: ${what}`, notes: '', place: '', extras: [], categoryId: null, personId: null, date: p.date, endDate: null, time: null, endTime: null, repeat: 'none',
     leads: [{ id: 'out', text: `Take out the trash: ${what}`, amount: 4, unit: 'hours', personId: PEOPLE[1].id }], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', synced: true,
   }
 }

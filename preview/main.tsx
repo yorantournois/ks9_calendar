@@ -127,7 +127,7 @@ function upgrade(d: Data): Data {
 }
 let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }
-try { if (localStorage.getItem(KEY + '-pickups') !== '3') { localStorage.setItem(KEY + '-pickups', '3'); data.items = [...data.items.filter(i => !i.synced), ...samplePickups()] } } catch {}
+try { if (localStorage.getItem(KEY + '-pickups') !== '4') { localStorage.setItem(KEY + '-pickups', '4'); data.items = [...data.items.filter(i => !i.synced), ...samplePickups()] } } catch {}
 
 // New in 2.9: the two events that show what priors can do come fresh.
 try { if (localStorage.getItem(KEY + '-priors') !== '1') { localStorage.setItem(KEY + '-priors', '1'); const names = ["Mum's birthday", 'Weekend in Ghent'], fresh = sample().items.filter(i => names.includes(i.title)); data.items = [...data.items.filter(i => !names.includes(i.title) && !fresh.some(f => f.id === i.id)), ...fresh] } } catch {}
@@ -193,7 +193,7 @@ function sampleYesterday() {
   const it = (title: string) => data.items.find(i => i.title === title)?.id ?? id(1)
   const row = (n: number, by: string, what: string, title: string, p = {}) => ({ what, itemId: it(title) === id(1) ? id(9700 + n) : it(title), key: '', kind: 'todo', title, sub: '', who: null, day: null, time: null, by, at: `${day}T${10 + n % 10}:00:00Z`, ...p })
   return { day, rows: [
-    row(1, yoran, 'done', 'Vacuum upstairs'), row(2, yoran, 'done', 'Take out the trash: paper', { sub: 'Pick-up: paper' }), row(3, su, 'done', 'Clean the oven'), row(4, su, 'done', 'Call the chimney sweep'), row(5, yoran, 'done', 'Fix the garden gate'), row(6, su, 'done', 'Water the plants'),
+    row(1, yoran, 'done', 'Vacuum upstairs'), row(2, yoran, 'done', 'Take out the trash: paper', { sub: 'Waste collection: paper and cardboard' }), row(3, su, 'done', 'Clean the oven'), row(4, su, 'done', 'Call the chimney sweep'), row(5, yoran, 'done', 'Fix the garden gate'), row(6, su, 'done', 'Water the plants'),
     row(7, su, 'added', 'Pay the gym invoice', { who: yoran }), row(8, yoran, 'added', 'Prune the roses'), row(9, yoran, 'added', 'Hotel in Brooklyn', { kind: 'plan', sub: 'New York and Boston' }),
     ...['Eggs', 'Milk', 'Coffee', 'Bananas', 'Rice'].map((t, n) => row(20 + n, su, 'listed', t, { kind: 'entry', sub: 'Groceries' })),
     row(30, su, 'given', 'Fix the bathroom tap', { who: yoran }), row(31, yoran, 'moved', 'Do the tax return', { day: addDays(today(), 12) }), row(32, su, 'removed', 'Buy a new kettle'),
@@ -332,7 +332,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 19:07</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 23:39</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
     <App />
   </>
 }

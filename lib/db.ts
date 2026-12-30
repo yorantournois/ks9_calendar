@@ -142,6 +142,9 @@ async function setup(pool: pg.Pool) {
     // Who did what, for the overview of yesterday; see lib/log.ts.
     await c.query(`create table if not exists log (what text not null, item_id uuid not null, key text not null default '', kind text not null, title text not null, sub text not null default '',
       who uuid, day text, time text, by uuid, at timestamptz not null default now(), primary key (what, item_id, key))`)
+    // Once: the days of the municipality were called pick-ups. A name somebody gave one stays.
+    const v26 = await c.query(`insert into meta values ('wastename') on conflict do nothing`)
+    if (v26.rowCount) await c.query(`update items set title = 'Waste collection: ' || substr(title, 10) where source is not null and title like 'Pick-up: %'`)
     // Notifications: the phones that want them, and the keys to send them with.
     await c.query(`create table if not exists settings (key text primary key, value jsonb not null)`)
     await c.query(`create table if not exists phones (endpoint text primary key, p256dh text not null, auth text not null, created_at timestamptz not null default now())`)

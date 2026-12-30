@@ -1,7 +1,8 @@
 'use client'
 import { Fragment, useState } from 'react'
 import { fmt } from '../lib/dates.ts'
-import { listsFor, listTurn, openEntries } from '../lib/lists.ts'
+import { PACKING } from '../lib/packing.ts'
+import { forTrip, listsFor, listTurn, openEntries } from '../lib/lists.ts'
 import { leadMoment } from '../lib/occurrences.ts'
 import type { Data, Item, List, ListEntry, ListKind } from '../lib/types.ts'
 import type { Send } from './App.tsx'
@@ -65,6 +66,7 @@ export default function Lists(p: Base) {
           <section key={l.id} className="listcard">
             <button className="listhead" onClick={() => openList(l.id)}>
               <span className="title">{l.name}</span><span className="count">{count(l)}</span>
+              {l.id === PACKING && !t && <span className="sub">For every trip</span>}
               {t && <span className="sub">{l.closedKey !== null ? `${t.title} is done. ${l.kind === 'checklist' ? 'Unticked tonight for next time.' : t.item.repeat === 'none' ? 'This list goes away tonight.' : 'Clears tonight for next time.'}` : `For ${t.title}${t.at && `, ${t.at}`}`}</span>}
               {open.length > 0 && <span className="peek">
                 {peek.map(e => <span key={e.id}>{e.text}</span>)}
@@ -138,7 +140,7 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
         {!check && ticked.length > 0 && <button className="link" onClick={() => remove(ticked.map(e => e.id))}>Remove ticked items</button>}
         {old.length > 0 && <><h3>Clears tonight</h3><ul className="entries">{sorted(old).map(row)}</ul></>}
         <fieldset><legend>Linked to</legend>
-          {t ? <div className="linkedto"><span><b>{t.title}</b>{t.at && <small>{t.at}</small>}</span>
+          {l.id === PACKING && !t ? <p className="explain">Every trip. The day after a trip everything is unticked, ready for the next one.</p> : t ? <div className="linkedto"><span><b>{t.title}</b>{t.at && <small>{t.at}</small>}</span>
             <button type="button" className="link" onClick={() => setPicking(true)}>Change</button>
             <button type="button" className="link red" onClick={() => save({ itemId: null, leadId: null })}>Unlink</button></div>
             : <button type="button" className="chip new" onClick={() => setPicking(true)}>+ Link to a to-do, event or prior</button>}
@@ -166,8 +168,8 @@ function EditEntry({ text, save, cancel }: { text: string; save: (text: string) 
 /** The lists of one to-do, event or prior inside its edit screen, with a way to add one. */
 export function LinkedLists({ item, leadId, start, ...p }: Base & { item: Item; leadId: string | null; start: string }) {
   const [adding, setAdding] = useState(false)
-  const mine = p.data.lists.filter(l => l.itemId === item.id && l.leadId === leadId)
-  const loose = p.data.lists.filter(l => !l.itemId)
+  const mine = p.data.lists.filter(l => (l.itemId === item.id && l.leadId === leadId) || forTrip(l, item, leadId, p.now))
+  const loose = p.data.lists.filter(l => !l.itemId && l.id !== PACKING)
   return (
     <fieldset><legend>Lists</legend>
       {mine.map(l => <button type="button" key={l.id} className="listlink" onClick={() => p.openList(l.id)}><ListIcon /><span>{l.name}</span><small>{l.closedKey !== null ? tonight(l) : count(l)}</small></button>)}
@@ -184,7 +186,7 @@ export type NewLink = { id: string; name: string }
 /** Choosing lists for an item that is still being added; they are linked once it is saved. */
 export function NewLists({ data, links, setLinks }: { data: Data; links: NewLink[]; setLinks: (l: NewLink[]) => void }) {
   const [adding, setAdding] = useState(false)
-  const loose = data.lists.filter(l => !l.itemId && !links.some(x => x.id === l.id))
+  const loose = data.lists.filter(l => !l.itemId && l.id !== PACKING && !links.some(x => x.id === l.id))
   const add = (l: NewLink) => { setLinks([...links, l]); setAdding(false) }
   return (
     <fieldset><legend>Lists</legend>

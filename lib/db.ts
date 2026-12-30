@@ -1,3 +1,4 @@
+import { PACKING, PACKING_ITEMS, PACKING_NAME } from './packing.ts'
 import pg from 'pg'
 import { PEOPLE } from './types.ts'
 
@@ -106,6 +107,12 @@ async function setup(pool: pg.Pool) {
     if (v19.rowCount) {
       await c.query('alter table items add column if not exists restart boolean not null default false')
       await c.query('alter table done add column if not exists was text')
+    }
+    // Once: the checklist for every trip. Deleting it is fine, it does not come back.
+    const v20 = await c.query(`insert into meta values ('packing') on conflict do nothing`)
+    if (v20.rowCount) {
+      await c.query(`insert into lists (id, name, kind) values ($1, $2, 'checklist') on conflict (id) do nothing`, [PACKING, PACKING_NAME])
+      await c.query(`insert into list_entries (id, list_id, text, created_at) select gen_random_uuid(), $1, t, clock_timestamp() + n * interval '1 millisecond' from unnest($2::text[]) with ordinality x(t, n)`, [PACKING, PACKING_ITEMS])
     }
     // Notifications: the phones that want them, and the keys to send them with.
     await c.query(`create table if not exists settings (key text primary key, value jsonb not null)`)

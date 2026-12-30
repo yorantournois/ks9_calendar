@@ -1,5 +1,7 @@
 import { addDays } from './dates.ts'
 import { currentTurn, horizon, starts } from './occurrences.ts'
+import { PACKING } from './packing.ts'
+import { isTrip } from './trips.ts'
 import type { Data, Item, List } from './types.ts'
 
 /** Closes or reopens lists after a tick. Ticking a parent also closes the lists of its priors, since those go away with it. Lists of its posteriors (after) are left alone. */
@@ -32,7 +34,9 @@ export function listTurn(item: Item, leadId: string | null, done: Set<string>, n
   const key = (s: string) => `${item.id}#${s}${leadId ? '|' + leadId : ''}`
   return starts(item, from, item.repeat === 'none' ? '9999-12-31' : addDays(from, horizon(item))).find(s => !done.has(key(s)) && !done.has(`${item.id}#${s}`)) ?? null
 }
+/** The holiday checklist goes with every trip that is not over yet. */
+export const forTrip = (l: List, item: Item, leadId: string | null, now: string) => l.id === PACKING && !leadId && isTrip(item) && (item.endDate ?? item.date!) >= now
 /** The lists to show with one line of the calendar or to-do list. */
 export const listsFor = (data: Data, done: Set<string>, now: string, item: Item, leadId: string | null, start: string) =>
-  data.lists.filter(l => l.itemId === item.id && l.leadId === leadId &&
+  data.lists.filter(l => forTrip(l, item, leadId, now) || l.itemId === item.id && l.leadId === leadId &&
     (l.closedKey === start + (leadId ? '|' + leadId : '') || listTurn(item, leadId, done, now) === start))

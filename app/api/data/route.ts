@@ -1,3 +1,4 @@
+import { PACKING } from '../../../lib/packing.ts'
 import { signedIn } from '../../../lib/auth.ts'
 import { isDate } from '../../../lib/dates.ts'
 import { q, together } from '../../../lib/db.ts'
@@ -26,6 +27,13 @@ async function endOfDay() {
   await q(`update list_entries e set checked = false from lists l where e.list_id = l.id and l.${over} and l.kind = 'checklist'`)
   await q(`delete from lists l where ${over} and l.kind = 'list' and not ${repeats} and not exists (select 1 from list_entries e where e.list_id = l.id)`)
   await q(`update lists l set closed_at = null, closed_key = null, item_id = case when ${repeats} then item_id end, lead_id = case when ${repeats} then lead_id end where ${over}`)
+}
+
+/** Once a trip is over, everything on the holiday checklist is unticked for the next one. Once per trip, so ticks for that next one stay. */
+async function unpack() {
+  await q(`with t as (select max(coalesce(end_date, date)) d from items where kind = 'event' and type = 'holiday' and coalesce(end_date, date) < to_char(now() at time zone 'Europe/Amsterdam', 'YYYY-MM-DD')),
+    s as (insert into settings (key, value) select 'unpacked', to_jsonb(d) from t where d is not null on conflict (key) do update set value = excluded.value where settings.value #>> '{}' < excluded.value #>> '{}' returning 1)
+    update list_entries set checked = false where list_id = $1 and checked and exists (select 1 from s)`, [PACKING])
 }
 
 /** Deletes completed to-dos after a week past events after a day and trips after a month; see lib/wipe.ts. Runs after endOfDay, so their lists are already dealt with. */
@@ -66,6 +74,7 @@ async function follow() {
 
 async function all() {
   await endOfDay()
+  await unpack()
   await follow()
   await wipe()
   const [items, categories, people, done, lists, places] = await Promise.all([

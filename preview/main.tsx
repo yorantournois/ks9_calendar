@@ -4,6 +4,7 @@ import App from '../components/App.tsx'
 import { addDays, today, weekStart } from '../lib/dates.ts'
 import { moveTo, restarted } from '../lib/late.ts'
 import { PEOPLE, type Leg, type Plan, type Data, type Follow, type Item, type List } from '../lib/types.ts'
+import { PACKING, PACKING_ITEMS, PACKING_NAME } from '../lib/packing.ts'
 import { endOfDay, tickLists } from '../lib/lists.ts'
 import { dueFollows, spawn, type Moment } from '../lib/follow.ts'
 import { nest, nestAfter, unnest, withStatus } from '../lib/nest.ts'
@@ -17,10 +18,11 @@ const KEY = 'ks9-preview-3'
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 const GROCERIES = id(102)
+const packing = (): List => ({ id: PACKING, name: PACKING_NAME, kind: 'checklist', itemId: null, leadId: null, closedKey: null, entries: PACKING_ITEMS.map((text, n) => ({ id: id(700 + n), text, checked: false, late: false })) })
 function sampleLists(link = true): List[] {
   let n = 500
   const of = (name: string, texts: string[], to: Partial<List> = {}): List => ({ id: id(n++), name, kind: 'list', itemId: null, leadId: null, closedKey: null, entries: texts.map(text => ({ id: id(n++), text, checked: false, late: false })), ...to })
-  return [of('Groceries', ['Eggs', 'Milk', 'Coffee', 'Dishwasher tablets', 'Bananas', 'Rice', 'Butter', 'Apples', 'Olive oil'], link ? { itemId: GROCERIES, leadId: 'a' } : {}), of('Questions for the landlord', ['When is the boiler check?', 'Can we paint the hallway?'])]
+  return [of('Groceries', ['Eggs', 'Milk', 'Coffee', 'Dishwasher tablets', 'Bananas', 'Rice', 'Butter', 'Apples', 'Olive oil'], link ? { itemId: GROCERIES, leadId: 'a' } : {}), of('Questions for the landlord', ['When is the boiler check?', 'Can we paint the hallway?']), packing()]
 }
 const sampleWords = [{ id: id(960), name: 'Errands', color: 'purple' }, { id: id(961), name: 'Returns', color: 'pink' }, { id: id(962), name: 'Cooking', color: 'sand' }]
 const leg = (by: Leg['by'], number: string, from: string, to: string, checkIn: string | null = null, terminal = '', spot = '', seat = '', toTerminal = ''): Leg => ({ by, number, from, to, checkIn, terminal, spot, seat, toTerminal })
@@ -144,8 +146,9 @@ try {
   }
 } catch {}
 try {
-  if (localStorage.getItem(KEY + '-trip') !== '11') {
-    localStorage.setItem(KEY + '-trip', '11')
+  if (localStorage.getItem(KEY + '-trip') !== '12') {
+    localStorage.setItem(KEY + '-trip', '12')
+    if (!data.lists.some(l => l.id === PACKING)) data.lists = [...data.lists, packing()]
     data.items = [...data.items.filter(i => i.id !== id(990)).map(i => (i.title === 'Weekend in Ghent' ? { ...i, date: addDays(today(), 45), endDate: addDays(today(), 47) } : i)), sampleTrip()]
   }
 } catch {}
@@ -298,7 +301,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   return <>
-    <div className="previewbar"><span>V3 preview of 11:04, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
+    <div className="previewbar"><span>V3 preview of 11:08, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
     <App />
   </>
 }

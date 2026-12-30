@@ -14,7 +14,7 @@ export type Night = { from: string; to: string; nights: number }
 export type Route = { gaps: Gap[]; sleeps: Night[] }
 
 type Stop = { id: string; kind: 'home' | 'flight' | 'stay' | 'there'; plan?: Plan; key: number }
-/** What a placeholder for a stay is called when nobody named it. */
+/** What a stay is called as long as nobody named it. */
 export const NO_NAME = 'Somewhere to sleep'
 export const isFlight = (p: Plan) => p.kind === 'travel' && p.leg?.by === 'flight'
 export const airport = (code: string) => (AIRPORTS[code] ? `${AIRPORTS[code].city} airport` : code || 'the airport')

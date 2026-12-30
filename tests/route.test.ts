@@ -89,12 +89,9 @@ test('a new stay starts where the last one ends', () => {
   assert.deepEqual(nightsFrom(t, '2027-03-01'), { date: '2027-03-04', endDate: '2027-03-07' }); assert.deepEqual(nightsFrom(t, '2027-03-05'), { date: '2027-03-05', endDate: '2027-03-07' })
   assert.deepEqual(nightsFrom(trip([f1, f2, home, h]), '2027-03-02'), { date: '2027-03-02', endDate: '2027-03-03' })
 })
-test('a placeholder closes a gap, and one for a pickup asks nothing yet', () => {
-  const g = routeOf(trip(), [f1, f2, h, home]).gaps[0], p = cleanPlan({ ...planForGap(g, 'r', WAYS[1], null), rough: true })
-  assert.equal(p.rough, true); assert.ok(!keys([f1, f2, h, home, p]).includes('home>f1'))
-  const flight = cleanPlan({ id: 'x', kind: 'travel', title: 'Flight', date: '2027-03-07', leg: { by: 'flight' }, rough: true })
-  assert.deepEqual(routeOf(trip(), [f1, f2, h, flight]).gaps.map(x => [x.from, x.to]).at(-2), ['Hotel h', 'the airport'])
-  assert.equal('rough' in cleanPlan({ ...p, idea: true }), false)
+test('a flight without any details is enough to go on with', () => {
+  const flight = cleanPlan({ id: 'x', kind: 'travel', title: 'Flight', date: '2027-03-07', leg: { by: 'flight' } })
+  assert.deepEqual(routeOf(trip(), [f1, f2, h, flight]).gaps.map(x => [x.from, x.to]).slice(-2), [['Hotel h', 'the airport'], ['the airport', 'Home']])
 })
 test('empty days in a row become one', () => {
   const days = ['1', '2', '3', '4', '5'].map(day => ({ day }))

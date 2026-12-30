@@ -59,7 +59,6 @@ function liveTrip(): Item {
     plan({ id: 'cab', kind: 'travel', title: 'Taxi to Schiphol', date: a.day, time: a.time, zone: AMS, leg: leg('taxi', '', 'Home', 'Schiphol'), step: 'home>air' }),
     plan({ id: 'air', kind: 'travel', title: 'Flight to London', date: b.day, time: b.time, zone: AMS, endDate: c.day === b.day ? null : c.day, endTime: c.time, endZone: LON, leg: leg('flight', 'KS 303', 'AMS', 'LHR', null, '2', 'D8', '9A, 9B', '4') }),
     plan({ id: 'tube', kind: 'travel', title: 'Shuttle to the hotel', date: d.day, time: d.time, leg: leg('shuttle', '', 'London Heathrow airport', 'Hotel in London'), step: 'air>inn' }),
-    plan({ id: 'back', kind: 'travel', title: 'Flight home', date: addDays(a.day, 6), endZone: AMS, leg: leg('flight', '', '', ''), rough: true }),
     plan({ id: 'show', kind: 'activity', title: 'Musical', date: addDays(a.day, 4), time: '19:30' }),
     plan({ id: 'inn', kind: 'stay', title: 'Hotel in London', date: a.day, endDate: addDays(a.day, 6), place: 'Covent Garden, London' }),
   ] }
@@ -310,7 +309,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>V3 preview of 11:28</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
+    <div className="previewbar"><span>V3 preview of 11:35</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
     <App />
   </>
 }

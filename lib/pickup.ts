@@ -3,7 +3,7 @@ import { endsAt, startsAt } from './trips.ts'
 import type { Item, Lead, Plan } from './types.ts'
 
 /** A shuttle or someone who picks you up: they want to know your flight, to see when it lands. */
-export const isPickup = (p: Plan) => p.kind === 'travel' && p.leg?.by === 'shuttle' && !p.idea && !p.rough
+export const isPickup = (p: Plan) => p.kind === 'travel' && p.leg?.by === 'shuttle' && !p.idea
 
 /** The flight a pickup belongs to: the one it was made next to, or else the nearest one just before or after it. */
 export function flightFor(p: Plan, plans: Plan[]): { flight: Plan; landing: boolean } | null {

@@ -124,8 +124,6 @@ export type Plan = {
   step?: string
   /** Something you might do, not decided yet: its dates mean nothing until it is locked in. */
   idea?: true
-  /** A placeholder: it is in the timeline and counts as part of the way, but still has to be figured out. */
-  rough?: true
 }
 export const LEG_KINDS = ['flight', 'train', 'taxi', 'shuttle', 'car', 'bus', 'walk', 'other'] as const
 /** Door to door: no number, gate or seat, and nothing to connect to. */

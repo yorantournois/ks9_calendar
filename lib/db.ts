@@ -130,6 +130,9 @@ async function setup(pool: pg.Pool) {
         await c.query('update categories set color = $2 where id = $1', [t.id, t.color])
       }
     }
+    // Once: your own order in a list. Without one, an entry comes after the others.
+    const v23 = await c.query(`insert into meta values ('listorder') on conflict do nothing`)
+    if (v23.rowCount) await c.query('alter table list_entries add column if not exists sort int')
     // Notifications: the phones that want them, and the keys to send them with.
     await c.query(`create table if not exists settings (key text primary key, value jsonb not null)`)
     await c.query(`create table if not exists phones (endpoint text primary key, p256dh text not null, auth text not null, created_at timestamptz not null default now())`)

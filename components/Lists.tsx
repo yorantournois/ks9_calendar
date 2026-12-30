@@ -2,7 +2,7 @@
 import { Fragment, useState } from 'react'
 import { fmt } from '../lib/dates.ts'
 import { PACKING } from '../lib/packing.ts'
-import { forTrip, listsFor, listTurn, openEntries } from '../lib/lists.ts'
+import { forTrip, listsFor, listTurn, openEntries, reorder } from '../lib/lists.ts'
 import { leadMoment } from '../lib/occurrences.ts'
 import type { Data, Item, List, ListEntry, ListKind } from '../lib/types.ts'
 import type { Send } from './App.tsx'
@@ -13,14 +13,15 @@ import Picker from './Picker.tsx'
 import Places from './Places.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Sheet from './Sheet.tsx'
+import useSort from './useSort.ts'
 
 type Base = { data: Data; done: Set<string>; now: string; send: Send; openList: (id: string) => void }
 
 const PEEK = 5
 const KINDS: [string, string][] = [['list', 'List'], ['checklist', 'Checklist']]
 const EXPLAIN: Record<ListKind, string> = {
-  list: 'For things you deal with once, like groceries. Remove what you have. Empties when it is done.',
-  checklist: 'For things you use again, like packing. Items stay and can be ticked, and you can untick them all for the next time.',
+  list: 'For things you deal with once, like groceries. Remove what you have. Empties when it is done. Hold an item to move it.',
+  checklist: 'For things you use again, like packing. Items stay and can be ticked, and you can untick them all for the next time. Hold an item to move it.',
 }
 export const count = (l: List) => {
   if (l.kind === 'checklist' && l.entries.length) return `${l.entries.filter(e => e.checked).length} of ${l.entries.length} done`
@@ -60,8 +61,8 @@ export default function Lists(p: Base) {
       {k === 'checklist' && data.lists.some(l => l.kind === k) && <section><h2>Checklists</h2></section>}
       {data.lists.filter(l => l.kind === k).map(l => {
         const t = target(l, p), open = openEntries(l)
-        // The newest first, so what was just added is always in sight. "1 more" would take the line of the item itself.
-        const peek = [...open].reverse().slice(0, open.length > PEEK + 1 ? PEEK : PEEK + 1)
+        // In your own order if there is one. Otherwise the newest first, so what was just added is always in sight. "1 more" would take the line of the item itself.
+        const peek = (l.own ? open : [...open].reverse()).slice(0, open.length > PEEK + 1 ? PEEK : PEEK + 1)
         return (
           <section key={l.id} className="listcard">
             <button className="listhead" onClick={() => openList(l.id)}>
@@ -100,6 +101,10 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
   const [editing, setEditing] = useState<string | null>(null)
   /** What was removed last, to put back after a slip. */
   const [gone, setGone] = useState<string | null>(null)
+  const sort = useSort(ids => {
+    const now = p.data.lists.find(x => x.id === id)
+    if (now) send({ action: 'sortEntries', listId: id, ids: reorder(now.entries, ids).map(e => e.id) }, d => patch(d, id, x => ({ ...x, own: true, entries: reorder(x.entries, ids) })))
+  })
   if (!l) return <Sheet title="List" close={close}><p className="empty">This list is gone. It was cleared or removed.</p></Sheet>
   const t = target(l, p)
   const save = (c: Partial<List>) => {
@@ -118,7 +123,7 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
     if (text && text !== e.text) send({ action: 'editEntry', entry: { id: e.id, text } }, d => patch(d, id, x => ({ ...x, entries: x.entries.map(y => (y.id === e.id ? { ...y, text } : y)) })))
   }
   const row = (e: ListEntry) => (editing === e.id ? <EditEntry key={e.id} text={e.text} save={text => edit(e, text)} cancel={() => setEditing(null)} /> :
-    <li key={e.id} className="row c-blue" data-done={e.checked}>
+    <li key={e.id} className="row c-blue" data-done={e.checked} {...sort.line(e.id, e.checked ? 'ticked' : 'open')}>
       {check ? <label className="tickrow">
         <span className="check"><input type="checkbox" checked={e.checked} onChange={v => { const checked = v.target.checked; send({ action: 'checkEntry', id: e.id, checked }, d => patch(d, id, x => ({ ...x, entries: x.entries.map(y => (y.id === e.id ? { ...y, checked } : y)) }))) }} /><span aria-hidden /></span>
         <span className="title">{e.text}</span>
@@ -131,14 +136,14 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
   const ticked = current.filter(e => e.checked)
   return (
     <Sheet title={l.name} close={close}>
-      <div className="listsheet">
+      <div className="listsheet" ref={sort.box}>
         {closed && <p className="explain">{t?.title ?? 'The to-do'} is done, so {check ? 'everything here is unticked tonight, ready for next time.' : t && t.item.repeat !== 'none' ? 'these items clear tonight. What you add now is for next time.' : 'this list goes away tonight.'} Ticked it by accident? Untick it under Completed in the To-do tab.</p>}
         <QuickAdd label={l.name} what="an item" focus={!l.entries.length} add={text => addEntry(send, l, text)} />
         {gone && <p className="undo" role="status"><span>Removed {gone}</span><button type="button" className="link" onClick={() => { addEntry(send, l, gone); setGone(null) }}>Undo</button></p>}
-        {current.length > 0 && <ul className="entries">{sorted(current).map(row)}</ul>}
+        {current.length > 0 && <ul className="entries" data-moving={sort.moving}>{sorted(current).map(row)}</ul>}
         {check && ticked.length > 0 && <button className="link" onClick={() => send({ action: 'uncheckAll', id }, d => patch(d, id, x => ({ ...x, entries: x.entries.map(e => ({ ...e, checked: false })) })))}>Untick everything</button>}
         {!check && ticked.length > 0 && <button className="link" onClick={() => remove(ticked.map(e => e.id))}>Remove ticked items</button>}
-        {old.length > 0 && <><h3>Clears tonight</h3><ul className="entries">{sorted(old).map(row)}</ul></>}
+        {old.length > 0 && <><h3>Clears tonight</h3><ul className="entries" data-moving={sort.moving}>{sorted(old).map(row)}</ul></>}
         <fieldset><legend>Linked to</legend>
           {l.id === PACKING && !t ? <p className="explain">Every trip. The day after a trip everything is unticked, ready for the next one.</p> : t ? <div className="linkedto"><span><b>{t.title}</b>{t.at && <small>{t.at}</small>}</span>
             <button type="button" className="link" onClick={() => setPicking(true)}>Change</button>

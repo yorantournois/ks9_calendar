@@ -104,11 +104,12 @@ export type ListEntry = { id: string; text: string; checked: boolean; late: bool
 /** A list empties once it is dealt with, like groceries. A checklist keeps its items and is unticked for the next time, like packing. */
 export type ListKind = 'list' | 'checklist'
 /**
+ * own: someone chose the order of the items.
  * A plain list, loose or linked to an item or to one of its priors.
  * Ticking what it is linked to closes it. It stays visible until the day ends; then a list of a repeating item is
  * emptied for the next turn, and any other list is removed. A checklist is only unticked, and let go of a one-time item. Unticking before that opens it again.
  */
-export type List = { id: string; name: string; kind: ListKind; itemId: string | null; leadId: string | null; closedKey: string | null; entries: ListEntry[] }
+export type List = { id: string; name: string; kind: ListKind; itemId: string | null; leadId: string | null; closedKey: string | null; entries: ListEntry[]; own?: boolean }
 /** A favourite place, to pick as a location. place is an address or a link, or empty when the name alone finds it. */
 export type Spot = { id: string; name: string; place: string }
 export type Data = { places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[] }

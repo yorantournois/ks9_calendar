@@ -63,7 +63,7 @@ async function start(c: pg.PoolClient, parent: Item, f: Follow, at: Moment, id: 
   for (const l of rows) {
     const copy = crypto.randomUUID()
     await c.query('insert into lists (id, name, kind, item_id) values ($1, $2, $3, $4)', [copy, l.name, l.kind, i.id])
-    await c.query('insert into list_entries (id, list_id, text, created_at) select gen_random_uuid(), $2, text, created_at from list_entries where list_id = $1', [l.id, copy])
+    await c.query('insert into list_entries (id, list_id, text, created_at, sort) select gen_random_uuid(), $2, text, created_at, sort from list_entries where list_id = $1', [l.id, copy])
   }
 }
 /** Starts the posteriors of events that are over. */
@@ -92,8 +92,8 @@ async function all() {
     q('select id, name, color from people order by created_at, id'),
     q('select item_id "itemId", key, at, skipped from done order by at desc'),
     q(`select l.id, l.name, l.kind, l.item_id "itemId", l.lead_id "leadId", l.closed_key "closedKey", coalesce((select jsonb_agg(jsonb_build_object(
-      'id', e.id, 'text', e.text, 'checked', e.checked, 'late', coalesce(e.created_at > l.closed_at, false)) order by e.created_at, e.id)
-      from list_entries e where e.list_id = l.id), '[]') entries from lists l order by l.created_at, l.id`),
+      'id', e.id, 'text', e.text, 'checked', e.checked, 'late', coalesce(e.created_at > l.closed_at, false)) order by e.sort nulls last, e.created_at, e.id)
+      from list_entries e where e.list_id = l.id), '[]') entries, exists (select 1 from list_entries e where e.list_id = l.id and e.sort is not null) own from lists l order by l.created_at, l.id`),
     q('select id, name, place from places order by name, id'),
   ])
   return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows, places: places.rows }, { headers: { 'Cache-Control': 'no-store' } })
@@ -348,6 +348,10 @@ export const POST = (req: Request) => guarded(async () => {
     case 'uncheckAll':
       if (!isId(b.id)) throw new Invalid('Unknown list.')
       await q('update list_entries set checked = false where list_id = $1', [b.id])
+      break
+    case 'sortEntries':
+      if (!isId(b.listId) || !Array.isArray(b.ids) || !b.ids.every(isId)) throw new Invalid('Unknown list item.')
+      await q('update list_entries e set sort = x.n from unnest($2::uuid[]) with ordinality x(id, n) where e.id = x.id and e.list_id = $1', [b.listId, b.ids])
       break
     case 'deleteEntries':
       if (!Array.isArray(b.ids) || !b.ids.every(isId)) throw new Invalid('Unknown list item.')

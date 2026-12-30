@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { endOfDay, listTurn, tickLists } from '../lib/lists.ts'
+import { endOfDay, listTurn, reorder, tickLists } from '../lib/lists.ts'
 import type { Item, List } from '../lib/types.ts'
 
 const item = (p: Partial<Item> = {}): Item => ({ id: 'a', kind: 'todo', title: 't', notes: '', place: '', extras: [], categoryId: null, personId: null, date: '2027-01-02', endDate: null, time: null, endTime: null, repeat: 'weekly', leads: [{ id: 'p', text: '', amount: 2, unit: 'days', personId: null }], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', ...p })
@@ -33,4 +33,12 @@ test('a checklist keeps its items and is only unticked', () => {
   const after = (i: Item) => endOfDay([c], [i]).map(l => [l.itemId, l.closedKey, l.entries.map(e => e.checked)])
   assert.deepEqual(after(item()), [['a', null, [false, false]]])
   assert.deepEqual(after(item({ repeat: 'none' })), [[null, null, [false, false]]])
+})
+
+test('moving entries keeps the others where they are', () => {
+  const e = (id: string, checked = false) => ({ id, text: id, checked, late: false })
+  const all = [e('a'), e('x', true), e('b'), e('c')]
+  assert.deepEqual(reorder(all, ['c', 'a', 'b']).map(x => x.id), ['c', 'x', 'a', 'b'])
+  // One that was removed meanwhile, or sent twice, does no harm.
+  assert.deepEqual(reorder(all, ['c', 'gone', 'c', 'a']).map(x => x.id), ['c', 'x', 'b', 'a'])
 })

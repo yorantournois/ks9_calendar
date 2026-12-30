@@ -5,7 +5,7 @@ import { addDays, today, weekStart } from '../lib/dates.ts'
 import { moveTo, restarted } from '../lib/late.ts'
 import { PEOPLE, type Leg, type Plan, type Data, type Follow, type Item, type List } from '../lib/types.ts'
 import { PACKING, PACKING_ITEMS, PACKING_NAME } from '../lib/packing.ts'
-import { endOfDay, tickLists } from '../lib/lists.ts'
+import { endOfDay, tickLists, reorder } from '../lib/lists.ts'
 import { dueFollows, spawn, type Moment } from '../lib/follow.ts'
 import { nest, nestAfter, unnest, withStatus } from '../lib/nest.ts'
 import { doneSet } from '../lib/occurrences.ts'
@@ -259,6 +259,7 @@ function apply(b: any) {
   else if (b.action === 'editEntry') { const n = cleanEntry(b.entry); data.lists = data.lists.map(l => ({ ...l, entries: l.entries.map(e => (e.id === n.id ? { ...e, text: n.text } : e)) })) }
   else if (b.action === 'checkEntry') data.lists = data.lists.map(l => ({ ...l, entries: l.entries.map(e => (e.id === b.id ? { ...e, checked: b.checked } : e)) }))
   else if (b.action === 'uncheckAll') change(b.id, l => ({ ...l, entries: l.entries.map(e => ({ ...e, checked: false })) }))
+  else if (b.action === 'sortEntries') change(b.listId, l => ({ ...l, own: true, entries: reorder(l.entries, b.ids) }))
   else if (b.action === 'deleteEntries') data.lists = data.lists.map(l => ({ ...l, entries: l.entries.filter(e => !b.ids.includes(e.id)) }))
   follow()
   keep()
@@ -309,7 +310,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 15:50</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 16:04</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
     <App />
   </>
 }

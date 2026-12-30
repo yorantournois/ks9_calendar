@@ -48,3 +48,7 @@ A phone turns them on in Settings, at the top of Home. Its address is kept in th
 ## Reminders
 
 `remind` on an item or prior is a number of minutes before it (see `lib/remind.ts`). After every change, and every night, `lib/reminders.ts` puts the reminders of the next 26 hours in a queue of Vercel (topic `reminders`), each with a delay. When one comes out, `app/api/remind` looks again whether it still counts and sends it once. The table `reminders` remembers what is queued and sent.
+
+## Repeats that restart
+
+With `restart` on, ticking a repeating to-do late moves its first date to one period after the day it was done (`lib/late.ts`). `done.was` keeps the old and new first date, so that unticking puts the schedule back.

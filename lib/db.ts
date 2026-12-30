@@ -101,6 +101,12 @@ async function setup(pool: pg.Pool) {
     const v18 = await c.query(`insert into meta values ('remind') on conflict do nothing`)
     if (v18.rowCount) await c.query('alter table items add column if not exists remind int')
     await c.query('create table if not exists reminders (key text primary key, at timestamptz not null, sent_at timestamptz)')
+    // Once: repeats that start again when done late. was says from which first date to which other one a tick moved it, for undo.
+    const v19 = await c.query(`insert into meta values ('restart') on conflict do nothing`)
+    if (v19.rowCount) {
+      await c.query('alter table items add column if not exists restart boolean not null default false')
+      await c.query('alter table done add column if not exists was text')
+    }
     // Notifications: the phones that want them, and the keys to send them with.
     await c.query(`create table if not exists settings (key text primary key, value jsonb not null)`)
     await c.query(`create table if not exists phones (endpoint text primary key, p256dh text not null, auth text not null, created_at timestamptz not null default now())`)

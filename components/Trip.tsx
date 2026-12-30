@@ -65,7 +65,8 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
   // What the way there and back still misses, on the day where it belongs; nothing for what is over.
   const open0 = openIn(routesFor(trip, who)), days = daysOf(trip, plans)
   const onDay = (d: string) => (days.some(x => x.day === d) ? d : d < days[0].day ? days[0].day : days.at(-1)!.day)
-  const gapsOn = (d: string) => (d < now ? [] : open0.gaps.filter(g => onDay(g.day) === d)), sleepsOn = (d: string) => open0.sleeps.filter(x => (x.from < now && now < x.to ? now : x.from) === d && x.to > now)
+  const gapsOn = (d: string) => (d < now ? [] : open0.gaps.filter(g => onDay(g.day) === d)), // Every night without a bed asks, like every night with one shows it. Answering fills it from that night on.
+    sleepsOn = (d: string) => (d < now ? [] : open0.sleeps.filter(x => x.from <= d && d < x.to).map(x => ({ ...x, from: d, nights: diffDays(d, x.to), n: diffDays(x.from, d) + 1, of: x.nights })))
   const props = { trip, data, at, plans, open: (plan: Plan) => setViewing(plan.id) }
   const page = pageOf(trip)
   const free = open0.sleeps.find(x => x.from >= now)
@@ -146,8 +147,8 @@ function GapRow({ gap: g, data, ask }: { gap: Open<Gap>; data: Data; ask: () => 
   return <li className="row plan open"><Ask /><div className="cellbody"><button className="body" onClick={ask}><span className="title">{g.to === 'Home' ? 'How do you get home?' : `How do you get to ${g.to}?`}</span><span className="sub">{[`From ${g.from === 'Home' ? 'home' : g.from}`, g.hint].filter(Boolean).join('. ')}</span></button></div><Whose id={g.person} data={data} /></li>
 }
 const nightsLine = (x: Night) => (x.nights === 1 ? `1 night, ${short(x.from)}` : `${x.nights} nights, ${short(x.from)} to ${short(x.to)}`)
-function SleepRow({ sleep: x, data, ideas, ask }: { sleep: Open<Night>; data: Data; ideas: number; ask: () => void }) {
-  return <div className="night open"><Ask /><div className="cellbody"><button className="body" onClick={ask}><span className="title">Where do you sleep?</span><span className="sub">{nightsLine(x)}</span>{ideas > 0 && <span className="sub">{ideas === 1 ? '1 idea' : `${ideas} ideas to choose from`}</span>}</button></div><Whose id={x.person} data={data} /></div>
+function SleepRow({ sleep: x, data, ideas, ask }: { sleep: Open<Night> & { n: number; of: number }; data: Data; ideas: number; ask: () => void }) {
+  return <div className="night open"><Ask /><div className="cellbody"><button className="body" onClick={ask}><span className="title">Where do you sleep?</span><span className="sub">{x.n === 1 ? nightsLine(x) : `Night ${x.n} of ${x.of} without a stay`}</span>{x.n === 1 && ideas > 0 && <span className="sub">{ideas === 1 ? '1 idea' : `${ideas} ideas to choose from`}</span>}</button></div><Whose id={x.person} data={data} /></div>
 }
 /** Closes a gap in two taps; tickets, a QR code or anything else goes in the full form. */
 function GapSheet({ gap: g, trip, send, close, more }: { gap: Open<Gap>; trip: Item; send: Send; close: () => void; more: (p: Plan) => void }) {

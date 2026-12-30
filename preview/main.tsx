@@ -24,6 +24,7 @@ function sampleLists(link = true): List[] {
 }
 const sampleWords = [{ id: id(960), name: 'Errands', color: 'purple' }, { id: id(961), name: 'Returns', color: 'pink' }, { id: id(962), name: 'Cooking', color: 'sand' }]
 const leg = (by: Leg['by'], number: string, from: string, to: string, checkIn: string | null = null, terminal = '', spot = '', seat = '', toTerminal = ''): Leg => ({ by, number, from, to, checkIn, terminal, spot, seat, toTerminal })
+import { clockIn } from '../lib/zones.ts'
 const LON = 'Europe/London', NY = 'America/New_York', AMS = 'Europe/Amsterdam', TICKET = { type: 'image/png', size: 4200 }
 function sampleTrip(): Item {
   const [su] = PEOPLE.map(p => p.id), D = (n: number) => addDays(today(), n + 23)
@@ -46,6 +47,17 @@ function sampleTrip(): Item {
     plan({ id: 'dinner', kind: 'activity', title: 'Dinner with an old classmate', date: D(5), time: '19:00', personId: su }),
     plan({ id: 'whales', kind: 'activity', title: 'Boat trip', date: D(6), time: '12:00', endTime: '15:30', place: 'Long Wharf, Boston' }),
     plan({ id: 'fly2', kind: 'travel', title: 'Flight home', date: D(7), time: '18:10', endDate: D(8), endTime: '07:20', endZone: AMS, place: 'Logan Airport, Boston', leg: leg('flight', 'KS 618', 'BOS', 'AMS', '15:10', 'E', 'E8', '22A, 22B', '3'), extras: [text(9008, 'Booking', 'X7K2PQ'), code(9012, 'Boarding pass Su'), code(9112, 'Boarding pass Yoran')] }),
+  ] }
+}
+/** A trip that is going on, always halfway its flight, to show how the timeline follows along. */
+function liveTrip(): Item {
+  const at = (min: number, zone: string) => clockIn(zone, Date.now() + min * 6e4), a = at(-170, AMS), b = at(-62, AMS), c = at(38, LON), d = at(85, LON)
+  const plan = (p: Partial<Plan> & Pick<Plan, 'id' | 'kind' | 'title' | 'date'>): Plan => ({ time: null, zone: LON, endDate: null, endTime: null, endZone: p.zone ?? LON, place: '', toPlace: '', notes: '', personId: null, extras: [], ...p })
+  return { ...sampleTrip(), id: id(991), title: 'London, right now', date: a.day, endDate: addDays(a.day, 3), leads: [], plans: [
+    plan({ id: 'cab', kind: 'travel', title: 'Taxi to Schiphol', date: a.day, time: a.time, zone: AMS, leg: leg('car', '', 'Home', 'Schiphol'), step: 'home>air' }),
+    plan({ id: 'air', kind: 'travel', title: 'Flight to London', date: b.day, time: b.time, zone: AMS, endDate: c.day === b.day ? null : c.day, endTime: c.time, endZone: LON, leg: leg('flight', 'KS 303', 'AMS', 'LHR', null, '2', 'D8', '9A, 9B', '4') }),
+    plan({ id: 'tube', kind: 'travel', title: 'Shuttle to the hotel', date: d.day, time: d.time, leg: leg('shuttle', '', 'London Heathrow airport', 'Hotel in London'), step: 'air>inn' }),
+    plan({ id: 'inn', kind: 'stay', title: 'Hotel in London', date: a.day, endDate: addDays(a.day, 3), place: 'Covent Garden, London' }),
   ] }
 }
 /** A picture that looks like a code but holds nothing. */
@@ -81,7 +93,7 @@ function sample(): Data {
     people: PEOPLE,
     done: [],
     lists: sampleLists(),
-    items: [sampleTrip(), ...samplePickups(),
+    items: [sampleTrip(), liveTrip(), ...samplePickups(),
       it({ kind: 'event', title: 'Dentist', place: 'Dam 1, Amsterdam', date: D(0), time: '16:30', endTime: '17:00', personId: su, remind: 30 }),
       it({ kind: 'event', title: "Mum's birthday", type: 'birthday', date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null, place: 'Bookshop, Oudegracht 20, Utrecht', status: 'progress', categoryId: id(960), notes: 'She wants the new cookbook' }] }),
       it({ title: 'Groceries delivered', date: saturday, time: '11:00', repeat: 'weekly', categoryId: house, leads: [{ id: 'a', text: 'Fill the order up to the minimum', amount: 48, unit: 'hours', personId: su }] }),
@@ -131,11 +143,12 @@ try {
   }
 } catch {}
 try {
-  if (localStorage.getItem(KEY + '-trip') !== '8') {
-    localStorage.setItem(KEY + '-trip', '8')
+  if (localStorage.getItem(KEY + '-trip') !== '9') {
+    localStorage.setItem(KEY + '-trip', '9')
     data.items = [...data.items.filter(i => i.id !== id(990)).map(i => (i.title === 'Weekend in Ghent' ? { ...i, date: addDays(today(), 45), endDate: addDays(today(), 47) } : i)), sampleTrip()]
   }
 } catch {}
+data.items = [...data.items.filter(i => i.id !== id(991)), liveTrip()]
 try { const day = localStorage.getItem(KEY + '-day'); if (day && day < today()) data.lists = endOfDay(data.lists, data.items) } catch {}
 {
   const gone = new Set(data.items.filter(i => finished(i, data.done, today(), Date.now(), KEEP_DAYS)).map(i => i.id))
@@ -284,7 +297,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   return <>
-    <div className="previewbar"><span>V3 preview of 10:39, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
+    <div className="previewbar"><span>V3 preview of 10:41, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
     <App />
   </>
 }

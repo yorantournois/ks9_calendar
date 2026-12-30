@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inOrder, openIn, planForGap, routeOf, routesFor, WAYS } from '../lib/route.ts'
-import { beforeLeaving, lockIn, PAGE, pageOf, plansFor } from '../lib/trips.ts'
+import { moment } from '../lib/zones.ts'
+import { beforeLeaving, lockIn, nowIndex, PAGE, pageOf, plansFor, progress } from '../lib/trips.ts'
 import { BOTH, PEOPLE, type Item, type Plan } from '../lib/types.ts'
 import { cleanPlan } from '../lib/validate.ts'
 
@@ -77,4 +78,9 @@ test('a ride to the airport stays one when another hotel comes in between', () =
 test('the notes of a trip are kept, and are no plan', () => {
   const page = cleanPlan({ id: PAGE, kind: 'other', title: 'Notes and links', date: '2027-03-01', notes: 'x'.repeat(9000) }), t = trip([f1, page])
   assert.equal(page.notes.length, 9000); assert.equal(pageOf(t)?.id, PAGE); assert.deepEqual(plansFor(t, '').map(p => p.id), ['f1'])
+})
+test('now sits before what is going on or comes next', () => {
+  const list = [f1, { key: 'x' }, f2, go('m', '2027-03-01', '18:00'), go('u', '2027-03-01', null)], at = (z: string, t: string) => moment('2027-03-01', t, z)
+  assert.deepEqual([at(NL, '08:00'), at(NL, '10:30'), at(UK, '11:00'), at(UK, '14:00'), at(NY, '17:00'), at(NY, '22:00')].map(t => nowIndex(list, t)), [0, 0, 1, 2, 3, 4])
+  assert.equal(progress(f1, at(NL, '10:45')), .5); assert.equal(progress(f1, at(NL, '09:00')), null); assert.equal(nowIndex([], 0), 0)
 })

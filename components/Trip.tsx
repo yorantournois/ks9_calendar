@@ -1,9 +1,9 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { addDays, diffDays, fmt } from '../lib/dates.ts'
 import { place } from '../lib/place.ts'
 import { AIRPORTS } from '../lib/airports.ts'
-import { connection, daysOf, endsAt, ideasOf, lockIn, locked, nightsOf, PAGE, pageOf, planFor, plansFor, sorted, startsAt, trips } from '../lib/trips.ts'
+import { connection, daysOf, endsAt, ideasOf, lockIn, locked, nightsOf, nowIndex, PAGE, pageOf, planFor, plansFor, progress, sorted, startsAt, trips, underway } from '../lib/trips.ts'
 import { inOrder, isFlight, openIn, planForGap, routesFor, WAYS, type Gap, type Night } from '../lib/route.ts'
 import { flightFor, isPickup, tellLeads } from '../lib/pickup.ts'
 import { BOTH, isFor, type Data, type Item, type Leg, type Plan, type PlanKind } from '../lib/types.ts'
@@ -51,8 +51,11 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
   const [choosing, setChoosing] = useState<Open<Night> | null>(null)
   const [asking, setAsking] = useState<Open<Gap> | null>(null)
   const [about, setAbout] = useState(false)
+  const spot0 = useRef<HTMLLIElement>(null)
   const [paper, setPaper] = useState<'' | 'files' | 'edit'>('')
   const trip = all.find(t => t.id === id) ?? all[0]
+  // During a trip the timeline opens where you are.
+  useEffect(() => { if (view === 'days' && trip && now > trip.date!) spot0.current?.scrollIntoView({ block: 'center' }) }, [view, trip?.id])
   useEffect(() => {
     if (!adding) return
     added()
@@ -70,6 +73,8 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
     sleepsOn = (d: string) => (d < now ? [] : open0.sleeps.filter(x => x.from <= d && d < x.to).map(x => ({ ...x, from: d, nights: diffDays(d, x.to), n: diffDays(x.from, d) + 1, of: x.nights })))
   const props = { trip, data, at, plans, open: (plan: Plan) => setViewing(plan.id) }
   const page = pageOf(trip)
+  const doing = sorted(plans).findLast(p => p.kind !== 'stay' && p.kind !== 'other' && underway(p, at)), next = sorted(plans).find(p => p.kind !== 'stay' && p.kind !== 'other' && p.time && startsAt(p) > at && startsAt(p) - at < 432e5)
+  const line = <li className="nowline" ref={spot0}><b>{clockIn(hereZone(), at).time}</b><span>{doing ? `${doing.title}${doing.endTime ? `, ${doing.kind === 'travel' ? doing.leg?.by === 'flight' ? 'lands' : 'arrives' : 'ends'} in ${lasting(Math.max(6e4, endsAt(doing) - at))}` : ''}` : next ? `${next.title} in ${lasting(startsAt(next) - at)}` : 'You are here'}</span></li>
   const free = open0.sleeps.find(x => x.from >= now)
   const pick = (p: Plan, nights = free) => { setChoosing(null); setViewing(''); setEdit({ plan: lockIn(trip, p, now, nights), isNew: false, pick: true }) }
   const newStay = (x: Open<Night>) => { setChoosing(null); setEdit({ plan: { ...blankPlan(trip, 'stay', x.from), endDate: x.to, personId: x.person }, isNew: true }) }
@@ -113,9 +118,11 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
         {days.map(({ day, n, leaving, landing, stay, list }) => (
         <li key={day} data-now={day === now} data-past={day < now}>
           <h3><b>{fmt(day, { weekday: 'short', day: 'numeric', month: 'short' })}</b>{day === now ? <span className="tag">Today</span> : n > 0 && <span>Day {n}</span>}<button className="link" aria-label={`Add something on ${short(day)}`} onClick={() => add('activity', day)}>+ Add</button></h3>
+          {day === now && landing.some(p => underway(p, at)) && <ul>{line}</ul>}
           {landing.map(p => <button key={p.id} className="staying out" onClick={() => props.open(p)}><Icon kind="travel" by={p.leg?.by} /><span>Arrive {p.leg?.to && `in ${cityAt(p.leg, 'to') || p.leg.to} `}{p.endTime && <b>{p.endTime}</b>}, {p.title}</span></button>)}
           {leaving.map(p => <button key={p.id} className="staying out" onClick={() => props.open(p)}><Icon kind="stay" /><span>Check out of <b>{p.title}</b>{p.endTime && ` before ${p.endTime}`}</span></button>)}
-          {(list.length > 0 || gapsOn(day).length > 0) && <ul>{withGaps(inOrder(list), gapsOn(day)).map(x => ('key' in x ? <GapRow key={x.key} gap={x} data={data} ask={() => setAsking(x)} /> : <PlanRow key={x.id} {...props} plan={x} />))}</ul>}
+          {(list.length > 0 || gapsOn(day).length > 0 || day === now) && <ul>{withGaps(inOrder(list), gapsOn(day)).map((x, i, xs) => <Fragment key={'key' in x ? x.key : x.id}>{day === now && !landing.some(p => underway(p, at)) && nowIndex(xs, at) === i && line}{'key' in x ? <GapRow gap={x} data={data} ask={() => setAsking(x)} /> : <PlanRow {...props} plan={x} />}</Fragment>)}
+            {day === now && !landing.some(p => underway(p, at)) && (xs => nowIndex(xs, at) === xs.length)(withGaps(inOrder(list), gapsOn(day))) && line}</ul>}
           {stay.map(p => <NightRow key={p.id} {...props} plan={p} day={day} />)}
           {sleepsOn(day).map(x => <SleepRow key={x.from} sleep={x} data={data} ideas={beds.length} ask={() => (beds.length ? setChoosing(x) : newStay(x))} />)}
           {!list.length && !gapsOn(day).length && !sleepsOn(day).length && !stay.length && !leaving.length && !landing.length && <p className="empty">Nothing planned.</p>}
@@ -224,10 +231,11 @@ function IdeaRow({ trip, data, plan: p, open, pick }: RowProps & { pick: () => v
 }
 const cityAt = (leg: Leg, end: 'from' | 'to') => (leg.by === 'flight' ? AIRPORTS[leg[end]]?.city ?? '' : '')
 /** AMS 10:20 ... LHR 10:45, with how long it takes in between. */
-function LegLine({ plan: p, big }: { plan: Plan; big?: boolean }) {
+function LegLine({ plan: p, big, at }: { plan: Plan; big?: boolean; at: number }) {
+  const done = progress(p, at)
   const leg = p.leg!, late = p.endDate ? diffDays(p.date, p.endDate) : 0, flight = leg.by === 'flight'
   const end = (side: 'from' | 'to') => <span className="end"><b data-long={leg[side].length > 4}>{leg[side] || '?'}</b><span className="clock">{(side === 'from' ? p.time : p.endTime) ?? '--:--'}{side === 'to' && late !== 0 && <sup>{late > 0 ? `+${late}` : late}</sup>}</span>{big && <small>{cityAt(leg, side) || `${cityOf(side === 'from' ? p.zone : p.endZone)} time`}</small>}</span>
-  return <span className="leg" data-big={big}>{end('from')}<span className="way"><i>{p.time && p.endTime ? lasting(endsAt(p) - startsAt(p)) : ''}</i><svg viewBox="0 0 24 24" aria-label="to"><path d={flight ? ICONS.travel : 'M4 12h15M13 6l6 6-6 6'} /></svg></span>{end('to')}</span>
+  return <span className="leg" data-big={big}>{end('from')}<span className="way" data-moving={done !== null} style={done === null ? undefined : { '--done': done } as React.CSSProperties}><i>{p.time && p.endTime ? lasting(endsAt(p) - startsAt(p)) : ''}</i><svg viewBox="0 0 24 24" aria-label="to"><path d={flight ? ICONS.travel : 'M4 12h15M13 6l6 6-6 6'} /></svg></span>{end('to')}</span>
 }
 /** What to know before leaving, as far as it is filled in. */
 const facts = (p: Plan): [string, string][] => { const l = p.leg, rail = l?.by === 'train'
@@ -249,7 +257,7 @@ function PlanRow({ trip, data, at, plans, plan: p, open, dated }: RowProps & { d
   const bits = p.kind === 'stay' ? [`${short(p.date)} to ${p.endDate ? short(p.endDate) : ''}, ${nights} night${nights > 1 ? 's' : ''}`, [p.time && `in from ${p.time}`, p.endTime && `out by ${p.endTime}`].filter(Boolean).join(', ')] : leg ? [[dated && short(p.date), leg.number].filter(Boolean).join(', ')] : p.kind === 'other' ? [] : ride ? [[dated && short(p.date), route(p)].filter(Boolean).join(', '), `${p.leg!.from} to ${p.leg!.to.replace(/^Home$/, 'home')}`] : [dated && short(p.date), route(p)]
   return <><li className="row plan" data-past={p.kind !== 'other' && endsAt(p) < at}>
     <Icon kind={p.kind} by={p.leg?.by} />
-    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span>{bits.filter(Boolean).map(b => <span key={String(b)} className="sub">{b}</span>)}{flightLine(p, plans) && <span className="sub">Flight {flightLine(p, plans)}</span>}{leg && <LegLine plan={p} />}{leg && dated && <Facts plan={p} />}<Inside plan={p} /></button>
+    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span>{bits.filter(Boolean).map(b => <span key={String(b)} className="sub">{b}</span>)}{flightLine(p, plans) && <span className="sub">Flight {flightLine(p, plans)}</span>}{leg && <LegLine plan={p} at={at} />}{leg && dated && <Facts plan={p} />}<Inside plan={p} /></button>
       {dated && [where, to].map((w, i) => w && <a key={i} className="where" href={w.url} target="_blank" rel="noreferrer"><Pin /><span>{w.label || 'Open in Google Maps'}</span></a>)}
       {dated && p.kind !== 'other' && p.extras.length > 0 && <DetailsButton item={p} show={() => open(p)} />}</div>
     <Who trip={trip} data={data} plan={p} />
@@ -257,7 +265,7 @@ function PlanRow({ trip, data, at, plans, plan: p, open, dated }: RowProps & { d
   {next && <li className="layover" data-past={startsAt(next.to) < at}>{next.wait < 36e5 ? 'Short layover' : 'Layover'} in {cityAt(p.leg!, 'to') || p.leg!.to}, <b>{lasting(next.wait)}</b></li>}</>
 }
 /** Everything about one plan, tickets first. */
-function PlanView({ trip, data, plans, plan: p, close, edit, pick }: RowProps & { close: () => void; edit: () => void; pick: () => void }) {
+function PlanView({ trip, data, at, plans, plan: p, close, edit, pick }: RowProps & { close: () => void; edit: () => void; pick: () => void }) {
   const leg = !p.idea && p.leg?.from && p.leg.to && !(p.step && !isFlight(p)) ? p.leg : null, next = p.idea ? null : connection(p, plans), person = data.people.find(x => x.id === planFor(trip, p)), nights = nightsOf(p)
   const spots = [place(p.place), place(p.toPlace)].filter(x => x !== null)
   const line = p.idea ? 'An idea, not planned yet' : p.kind === 'stay' ? `${nights} night${nights > 1 ? 's' : ''}` : p.kind === 'other' ? 'For the whole trip' : [short(p.date), leg ? leg.number : route(p)].filter(Boolean).join(', ')
@@ -265,7 +273,7 @@ function PlanView({ trip, data, plans, plan: p, close, edit, pick }: RowProps & 
   return <Sheet title={p.title} close={close}>
     <div className="details planview">
       <div><p className="explain">{line}{person && `, ${person.id === BOTH ? 'for both' : `for ${person.name}`}`}</p>
-        {leg && <><LegLine plan={p} big /><Facts plan={p} /></>}
+        {leg && <><LegLine plan={p} at={at} big /><Facts plan={p} /></>}
         {p.kind === 'stay' && !p.idea && <span className="facts2"><span><small>Check-in</small><b>{short(p.date)}{p.time && `, from ${p.time}`}</b></span>{p.endDate && <span><small>Check-out</small><b>{short(p.endDate)}{p.endTime && `, before ${p.endTime}`}</b></span>}</span>}
         {flightLine(p, plans) && <span className="facts2"><span><small>Flight number to send them</small><b>{flightLine(p, plans)}</b></span></span>}
         {next && <p className="then">Then {next.to.title} at {next.to.time}, after a layover of {lasting(next.wait)}</p>}</div>

@@ -75,3 +75,17 @@ export function lockIn(trip: Item, p: Plan, now: string, free?: { from: string; 
   const zone = p.kind === 'travel' ? {} : (() => { const z = sorted(locked(trip.plans ?? [])).filter(x => x.kind !== 'other' && x.date <= date).at(-1)?.endZone; return z ? { zone: z, endZone: z } : {} })()
   return { ...rest, ...zone, date, endDate: p.kind === 'stay' ? free?.to ?? addDays(date, 1) : null }
 }
+
+/** Going on right now: begun, and with an end that is still to come. Without an end time nobody knows, so then it counts as begun and done. */
+export const underway = (p: Plan, at: number) => !!p.time && !!p.endTime && startsAt(p) <= at && endsAt(p) > at
+/** How far a journey is, from 0 to 1, or null when it is not on its way. */
+export const progress = (p: Plan, at: number) => (underway(p, at) && p.endTime ? (at - startsAt(p)) / (endsAt(p) - startsAt(p)) : null)
+/** Where "now" goes between the things of today: before what is going on or comes next. Things without a time stay below it. */
+export function nowIndex(list: (Plan | { key: string })[], at: number): number {
+  const timed = (x: Plan | { key: string }): x is Plan => 'kind' in x && !!x.time
+  let i = list.findIndex(x => timed(x) && (startsAt(x) > at || underway(x, at)))
+  if (i < 0) return list.findLastIndex(timed) + 1
+  // What is still open before the next flight is still ahead as well.
+  if (!underway(list[i] as Plan, at)) while (i > 0 && !timed(list[i - 1])) i--
+  return i
+}

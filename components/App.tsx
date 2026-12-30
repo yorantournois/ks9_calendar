@@ -259,7 +259,11 @@ function Check({ on, label, onChange }: { on: boolean; label: string; onChange: 
 }
 
 function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, deep, why }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean; deep?: boolean; why?: string }) {
-  const { item, lead } = e, status = lead ? lead.status ?? 'open' : item.status, extras = lead ? lead.extras ?? [] : item.extras
+  const { item, lead } = e, usual = lead ? 'open' : usualStatus(item), own = lead ? lead.status ?? 'open' : item.status
+  // A status is about the turn that is up. The later ones of something that repeats are only planned.
+  const later = () => { const up = turnNow(item, done, now); return e.start > up && !(lead && done.has(`${item.id}#${up}|${lead.id}`)) }
+  const status = own !== usual && item.repeat !== 'none' && later() ? usual : own
+  const extras = lead ? lead.extras ?? [] : item.extras
   // Of a prior, start is the turn of its parent, so its own day has to be worked out.
   const skipped = e.done && data.done.some(d => d.skipped && d.itemId === item.id && d.key === e.key)
   const until = lead ? leadMoment(e.start, item.time, lead).day : e.start, run = lead ? lead.run ?? 0 : runUp(item)
@@ -286,7 +290,7 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, 
       <div className="cellbody"><button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
         <span className="title">{item.type && (!lead || (item.type === 'holiday' && !nested)) && <TypeIcon type={item.type} />}{parts > 0 && <BundleIcon />}{title}{item.repeat !== 'none' && !nested && <Repeats />}{!e.done && (lead ? lead.remind ?? lead.travel : item.remind) != null && <Bell />}</span>
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
-        {!e.done && (lead || item.kind === 'todo') && status !== (lead ? 'open' : usualStatus(item)) && <span className="status"><StatusIcon status={status} />{STATUSES.find(s => s.id === status)?.name}</span>}
+        {!e.done && (lead || item.kind === 'todo') && status !== usual && <span className="status"><StatusIcon status={status} />{STATUSES.find(s => s.id === status)?.name}</span>}
         {skipped && <span className="status"><StatusIcon status="skipped" />Skipped</span>}
         {why && <span className="sub why">{why}</span>}
       </button>

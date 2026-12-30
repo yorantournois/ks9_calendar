@@ -109,3 +109,10 @@ test('without any times, travel still stands in the order of the way', () => {
   assert.deepEqual(order([a, go('t', '2027-03-01', null, { title: 'Taxi to the airport', zone: NL }), h, z]), ['t', 'a', 'z'])
   assert.deepEqual(order([{ ...a, id: 'b' }, made[0], h, z]), ['g0', 'b', 'z'])
 })
+
+test('a flight can be the answer everywhere but between home and the airport there', () => {
+  const g = (p: Plan[]) => routeOf(trip(p), p).gaps.map(x => [x.key, x.fly, x.day])
+  assert.deepEqual(g([f1, f2, h, home]), [['home>f1', false, '2027-03-01'], ['f2>h', true, '2027-03-01'], ['h>f3', true, '2027-03-07'], ['f3>home', false, '2027-03-08']])
+  // Only the way there: getting home is for the last day, and flying is the first thing to think of.
+  const [, back] = routeOf(trip(), [f1]).gaps; assert.deepEqual([back.day, back.fly, back.big, back.codes[0], back.after], ['2027-03-08', true, true, 'LHR', null])
+})

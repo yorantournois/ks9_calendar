@@ -13,6 +13,7 @@ type Column = Status | 'closed' | 'skipped'
 const over = (c: Column) => c === 'closed' || c === 'skipped'
 /** key: what to tick. lead: set when the card is a prior of the item; at is its own day. */
 type Card = { item: Item; lead?: Lead; start: string; at: string; key: string; col: Column; open: number; parts?: number; sort: string }
+const cardId = (c: Card) => `${c.item.id}#${c.lead?.id ?? ''}`
 type Drag = { card: Card; x: number; y: number; dx: number; dy: number; width: number; over: Column | null }
 type Props = {
   data: Data; done: Set<string>; now: string; filter: Filter; setFilter: (f: Filter) => void
@@ -21,6 +22,10 @@ type Props = {
 }
 const COLUMNS: { id: Column; name: string }[] = [...STATUSES, { id: 'closed', name: 'Closed' }, { id: 'skipped', name: 'Skipped' }]
 const HOLD = 280
+/** How many cards a column shows at first. */
+const PEEK = 10
+/** To-dos for a trip only count as near in the last month before their day. */
+const NEAR = 30
 
 /** The to-dos in columns by status. Drag a card to change its status: straight away with a mouse, after a short hold on a phone. */
 export default function Board({ data, done, now, filter, setFilter, tick, setStatus, open, say }: Props) {
@@ -50,8 +55,14 @@ export default function Board({ data, done, now, filter, setFilter, tick, setSta
     }),
   ]
 
+  const far = (c: Card) => !!c.lead && c.item.type === 'holiday' && !over(c.col) && c.at > addDays(now, NEAR)
+  const [full, setFull] = useState<Column[]>([])
+  /** What was moved here stays in sight, also when it belongs further down. */
+  const [kept, setKept] = useState<string[]>([])
+
   async function move(card: Card, to: Column) {
     if (card.col === to) return
+    setKept(k => [...k, cardId(card)])
     if (over(to)) {
       const next = card.lead || card.item.repeat === 'none' ? null : currentTurn(card.item, new Set([...done, `${card.item.id}#${card.start}`]), now)
       if (!(await tick(card.item, card.key, true, to === 'skipped')) && next) say(`${to === 'skipped' ? 'Skipped' : 'Done for now'}. Next time: ${relative(next, now)}.`)
@@ -139,14 +150,18 @@ export default function Board({ data, done, now, filter, setFilter, tick, setSta
       {filters.panel}
       <div className="board" ref={board} data-dragging={!!drag}>
         {COLUMNS.map(c => {
-          const list = cards.filter(x => x.col === c.id)
+          const mine = cards.filter(x => x.col === c.id), list = [...mine.filter(x => !far(x)), ...mine.filter(far)]
+          // One more than the rest would take the place of the button.
+          const all = full.includes(c.id) || list.length <= PEEK + 1, seen = all ? list : list.filter((x, i) => i < PEEK || kept.includes(cardId(x)))
           return (
             <section key={c.id} className="col" data-col={c.id} data-over={!!drag && drag.over === c.id && drag.card.col !== c.id} aria-label={c.name}>
               <h2><StatusIcon status={c.id} />{c.name} <span>{list.length}</span></h2>
-              {list.map(x => (
+              {seen.map(x => (
                 <button key={x.item.id + x.key} className="card" data-held={drag?.card.item.id === x.item.id && drag.card.key === x.key} onPointerDown={e => grab(e, x)} onContextMenu={e => e.preventDefault()}
                   onClick={() => { if (!dropped.current) open({ item: x.item, isNew: false, start: x.start, priorId: x.lead?.id }) }}><Face card={x} data={data} now={now} /></button>
               ))}
+              {seen.length < list.length ? <button className="chip new more" onClick={() => setFull([...full, c.id])}>Show {list.length - seen.length} more</button>
+                : full.includes(c.id) && list.length > PEEK + 1 && <button className="chip new more" onClick={() => setFull(full.filter(x => x !== c.id))}>Show fewer</button>}
               {!list.length && <p className="empty">{over(c.id) ? `${c.name} to-dos stay here for a week.` : 'Drag a to-do here.'}</p>}
             </section>
           )

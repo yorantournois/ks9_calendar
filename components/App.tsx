@@ -5,6 +5,7 @@ import { tickLists } from '../lib/lists.ts'
 import { place } from '../lib/place.ts'
 import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
 import { eventColor, usualStatus } from '../lib/kinds.ts'
+import { nearness } from '../lib/near.ts'
 import { settled } from '../lib/pause.ts'
 import { entriesBetween, leadMoment, line, overdue, own as parent, priors, runUp, turnNow, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
 import { BOTH, isFor, STATUSES, type Data, type Follow, type Item, type Lead, type Status, type Tag } from '../lib/types.ts'
@@ -258,6 +259,15 @@ function Check({ on, label, onChange }: { on: boolean; label: string; onChange: 
   return <label className="check"><input type="checkbox" checked={on} onChange={e => onChange(e.target.checked)} aria-label={label} /><span aria-hidden /></label>
 }
 
+/** The time of a line. Today it says when it is almost there, and of a to-do also that it has passed. */
+function Time({ e, now }: { e: Entry; now: string }) {
+  const watch = e.day === now && !e.done
+  const [clock, setClock] = useState(() => new Date())
+  useEffect(() => { if (!watch) return; const f = () => setClock(new Date()); f(); const t = setInterval(f, 20_000); return () => clearInterval(t) }, [watch])
+  const near = watch ? nearness(e.time!, clock.toTimeString().slice(0, 5), e.tickable) : null
+  return <span className="time" data-near={near?.kind}>{e.time}{!e.lead && e.item.endTime && <small>{e.item.endTime}</small>}{near && <small className="near">{near.text}</small>}</span>
+}
+
 function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, deep, why }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean; deep?: boolean; why?: string }) {
   const { item, lead } = e, usual = lead ? 'open' : usualStatus(item), own = lead ? lead.status ?? 'open' : item.status
   // A status is about the turn that is up. The later ones of something that repeats are only planned.
@@ -299,7 +309,7 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, 
       {(!item.endDate || e.lead || e.day === (e.start < now ? now : e.start)) && <ListLabels data={data} done={done} now={now} openList={openList} item={item} leadId={lead?.id ?? null} start={e.start} />}</div>
       {where && !where.label && <PlaceLink {...where} />}
       <Who data={data} id={personOf(e)} />
-      {e.time && !nested && <span className="time">{e.time}{!lead && item.endTime && <small>{item.endTime}</small>}</span>}
+      {e.time && !nested && <Time e={e} now={now} />}
     </li>
   )
 }

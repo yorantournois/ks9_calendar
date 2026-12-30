@@ -184,12 +184,15 @@ function GapSheet({ gap: g, trip, send, close, more }: { gap: Gap; trip: Item; s
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const plan = (w: typeof WAYS[number]) => planForGap(g, newId().slice(0, 8), w, time || null)
+  const [from, to] = g.codes, zone = AIRPORTS[from]?.zone ?? g.zone
+  const fly = <button type="button" className="chip" onClick={() => more(flightHome(trip, g) ?? { ...blankPlan(trip, 'travel', g.day), date: g.day, zone, endZone: AIRPORTS[to]?.zone ?? zone, leg: { ...blankLeg, from, to } })}>Flight</button>
   return <Sheet title={g.to === 'Home' ? 'How do you get home?' : `How do you get to ${g.to}?`} close={close}>
     <form noValidate onSubmit={async e => { e.preventDefault(); if (busy) return; if (!way) return setError('Pick how you go first.'); setBusy(true); const x = await send({ action: 'savePlan', tripId: trip.id, plan: plan(way) }); if (x) { setError(x); setBusy(false) } else close() }}>
       <p className="explain">{[`From ${g.from === 'Home' ? 'home' : g.from}, ${short(g.day)}`, g.hint].filter(Boolean).join('. ')}.</p>
       <div className="chips" role="group" aria-label="How?">
-        {g.big && <button type="button" className="chip" onClick={() => more(flightHome(trip, g) ?? { ...blankPlan(trip, 'travel', g.day), date: g.day })}>Flight</button>}
+        {g.big && fly}
         {WAYS.map(w => <button type="button" key={w[0]} className="chip" aria-pressed={way === w} onClick={() => { setWay(w); setError('') }}>{w[0]}</button>)}
+        {!g.big && g.fly && fly}
         <button type="button" className="chip" onClick={() => more({ ...plan(['', 'other'] as unknown as typeof WAYS[number]), title: '' })}>Something else</button></div>
       {way?.[1] === 'shuttle' && <PickupNote trip={trip} plan={plan(way)} />}
       {way && <label>{way[1] === 'shuttle' ? 'Pickup at, if you know' : 'Leave at, if you know'}<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>}

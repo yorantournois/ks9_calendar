@@ -6,9 +6,10 @@ import { clockIn, HOME_ZONE, moment } from './zones.ts'
 
 /**
  * Something between two places that nobody has sorted out yet. key names both sides, so that a plan made for it is
- * recognised, also without a time. before and after say next to which plan it belongs in the timeline.
+ * recognised, also without a time. big: nothing is known about it but the places. fly: a flight can be the answer too, with
+ * the airports known so far in codes. before and after say next to which plan it belongs in the timeline.
  */
-export type Gap = { key: string; from: string; to: string; day: string; hint: string; before: string | null; after: string | null; zone: string; limit: string | null; big: boolean }
+export type Gap = { key: string; from: string; to: string; day: string; hint: string; before: string | null; after: string | null; zone: string; limit: string | null; big: boolean; fly: boolean; codes: [string, string] }
 export type Night = { from: string; to: string; nights: number }
 /** What is still open on the way, and between which two stops every train, taxi and so on goes (as in step). */
 export type Route = { gaps: Gap[]; sleeps: Night[]; legs: Record<string, string> }
@@ -61,14 +62,19 @@ export function routeOf(trip: Item, all: Plan[]): Route {
     if (n && n.to === d) { n.to = addDays(d, 1); n.nights++ } else nights.push({ from: d, to: addDays(d, 1), nights: 1 })
   }
 
+  // The airport near home needs no other flight to get to or from. The way back is not there as long as nobody flew home.
+  const out0 = fl[0]?.plan
+  const nearHome = (l: Plan) => l !== out0 && (l.leg!.to.toLowerCase() === out0!.leg!.from.toLowerCase() || l.endZone === out0!.zone)
   const gaps = pairs.filter(p => p.need && !p.by.length).map(({ a, b }): Gap => {
     const f = b.kind === 'flight' ? b.plan! : null, l = a.kind === 'flight' ? a.plan! : null
+    const far = !!l && b.kind === 'home' && !nearHome(l)
     const early = !!f?.leg!.checkIn && !!f.time && f.leg!.checkIn > f.time
     return {
       key: `${a.id}>${b.id}`, from: name(a, 'out'), to: name(b, 'in'),
-      day: f ? (early ? addDays(f.date, -1) : f.date) : l ? l.endDate ?? l.date : b.kind === 'stay' ? b.plan!.date : b.kind === 'there' ? first : a.kind === 'stay' ? a.plan!.endDate! : last,
-      hint: f ? (f.leg!.checkIn ? `Check-in at ${f.leg!.checkIn}` : f.time ? `The flight leaves at ${f.time}` : '') : l?.endTime ? `You land at ${l.endTime}` : '',
-      before: f?.id ?? null, after: f ? null : l?.id ?? null, zone: f?.zone ?? l?.endZone ?? (b.plan ?? a.plan)?.zone ?? HOME_ZONE, limit: f ? f.leg!.checkIn ?? f.time : l?.endTime ?? null, big: !f && !l,
+      day: far ? last : f ? (early ? addDays(f.date, -1) : f.date) : l ? l.endDate ?? l.date : b.kind === 'stay' ? b.plan!.date : b.kind === 'there' ? first : a.kind === 'stay' ? a.plan!.endDate! : last,
+      hint: far ? '' : f ? (f.leg!.checkIn ? `Check-in at ${f.leg!.checkIn}` : f.time ? `The flight leaves at ${f.time}` : '') : l?.endTime ? `You land at ${l.endTime}` : '',
+      before: f?.id ?? null, after: f || far ? null : l?.id ?? null, zone: f?.zone ?? l?.endZone ?? (b.plan ?? a.plan)?.zone ?? HOME_ZONE, limit: far ? null : f ? f.leg!.checkIn ?? f.time : l?.endTime ?? null, big: (!f && !l) || far,
+      fly: !(a.kind === 'home' && f) && !(b.kind === 'home' && l && !far), codes: [l?.leg!.to ?? '', f?.leg!.from ?? ''],
     }
   })
   return { gaps, sleeps: nights, legs: Object.fromEntries(pairs.flatMap(p => p.by.map(g => [g.id, `${p.a.id}>${p.b.id}`]))) }

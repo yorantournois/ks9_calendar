@@ -157,6 +157,11 @@ try {
 /** Whether someone cleared the trips, to add one from nothing. */
 const without = () => { try { return localStorage.getItem(KEY + '-notrips') === '1' } catch { return false } }
 data.items = [...data.items.filter(i => i.id !== id(991)), ...(without() ? [] : [liveTrip()])]
+{ // One to-do that is late and one that is almost due, whatever the time is.
+  const t = new Date(), at = (n: number) => { const m = Math.max(0, Math.min(1439, t.getHours() * 60 + t.getMinutes() + n)); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` }
+  const make = (n: number, title: string, by: number): Item => ({ ...sample().items.find(i => i.title === 'Fix the bathroom tap')!, id: id(n), title, date: today(), time: at(by), personId: PEOPLE[1].id })
+  data.items = [...data.items.filter(i => i.id !== id(992) && i.id !== id(993)), make(992, 'Call the garage', -135), make(993, 'Hang up the laundry', 35)]
+}
 try { const day = localStorage.getItem(KEY + '-day'); if (day && day < today()) data.lists = endOfDay(data.lists, data.items) } catch {}
 {
   const gone = new Set(data.items.filter(i => finished(i, data.done, today(), Date.now(), KEEP_DAYS)).map(i => i.id))
@@ -313,7 +318,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 17:28</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 18:03</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
     <App />
   </>
 }

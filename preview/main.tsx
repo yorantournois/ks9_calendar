@@ -33,7 +33,7 @@ function sampleTrip(): Item {
   return { id: id(990), kind: 'event', title: 'New York and Boston', type: 'holiday', notes: '', place: '', extras: [], categoryId: null, personId: PEOPLE[2].id, date: D(1), endDate: D(8), time: null, endTime: null, repeat: 'none', leads: [{ id: 'esta', text: 'Apply for the US travel permit', amount: 10, unit: 'days', personId: null, deadline: true }, { id: 'pass', text: 'Pick up the new passport', amount: 17, unit: 'days', personId: su, deadline: true }, { id: 'dog', text: 'Plan dogsitter', amount: 14, unit: 'days', personId: PEOPLE[1].id }, { id: 'bags', text: 'Pack the bags', amount: 1, unit: 'days', personId: null }, { id: 'final', text: 'Final check before leaving', amount: 0, unit: 'days', personId: null, travel: 240 }], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', plans: [
     plan({ id: 'insure', kind: 'other', title: 'Travel insurance', date: D(1), notes: 'Call them first before going to a hospital.', extras: [code(9201, 'Policy'), code(9202, 'Insurance card'), text(9203, 'Policy number', '88-1203'), text(9204, 'Emergency number', '+31 20 555 0100')] }),
     plan({ id: 'papers', kind: 'other', title: 'Passport copies', date: D(1), extras: [code(9205, 'Passport Su'), code(9206, 'Passport Yoran')] }),
-    plan({ id: 'fly1', kind: 'travel', title: 'Flight to London', date: D(1), time: '10:20', zone: AMS, endTime: '10:45', endZone: LON, place: 'Schiphol Airport', leg: leg('flight', 'KS 101', 'AMS', 'LHR', '08:20', '2', 'D14', '14A, 14B', '4'), extras: [text(9001, 'Booking', 'X7K2PQ'), code(9002, 'Boarding pass Su'), code(9102, 'Boarding pass Yoran')] }),
+    plan({ id: 'fly1', kind: 'travel', title: 'Flight to London', date: D(1), time: '10:20', zone: AMS, endTime: '10:45', endZone: LON, place: 'Schiphol Airport', leg: leg('flight', 'KS 101', 'AMS', 'LHR', '08:20', '2', 'D14', '14A, 14B', '4'), extras: [code(9207, 'Security time slot, 08:40'), text(9001, 'Booking', 'X7K2PQ'), code(9002, 'Boarding pass Su'), code(9102, 'Boarding pass Yoran')] }),
     plan({ id: 'fly1b', kind: 'travel', title: 'Flight to New York', date: D(1), time: '12:50', zone: LON, endTime: '15:50', endZone: NY, place: 'Heathrow Terminal 4', leg: leg('flight', 'KS 204', 'LHR', 'JFK', null, '4', 'B32', '31H, 31J', '8'), extras: [code(9009, 'Boarding pass Su'), code(9109, 'Boarding pass Yoran')] }),
     plan({ id: 'taxi', kind: 'travel', title: 'Taxi to the hotel', date: D(1), time: '17:00', endTime: '17:50', leg: leg('car', '', 'JFK', 'Brooklyn') }),
     plan({ id: 'hotel1', kind: 'stay', title: 'Hotel in Brooklyn', date: D(1), time: '16:00', endDate: D(3), endTime: '11:00', place: 'Brooklyn Bridge Park, New York', extras: [text(9003, 'Confirmation', '40921'), text(9010, 'Breakfast', 'Included, 07:00 to 10:30')] }),
@@ -144,8 +144,8 @@ try {
   }
 } catch {}
 try {
-  if (localStorage.getItem(KEY + '-trip') !== '10') {
-    localStorage.setItem(KEY + '-trip', '10')
+  if (localStorage.getItem(KEY + '-trip') !== '11') {
+    localStorage.setItem(KEY + '-trip', '11')
     data.items = [...data.items.filter(i => i.id !== id(990)).map(i => (i.title === 'Weekend in Ghent' ? { ...i, date: addDays(today(), 45), endDate: addDays(today(), 47) } : i)), sampleTrip()]
   }
 } catch {}
@@ -271,7 +271,7 @@ async function pretendFiles(id: string, init?: RequestInit) {
     try { kept ??= localStorage.getItem(`${KEY}-file-${id}`) ?? undefined } catch {}
     const doc = sampleTrip().plans!.filter(p => p.kind === 'other').flatMap(p => p.extras).find(x => x.file && x.id === id)
     if (!kept && doc) return fakeDoc(doc.label)
-    if (!kept && [9002, 9004, 9006, 9009, 9012, 9102, 9104, 9106, 9109, 9112].some(n => id === sampleId(n))) return fakeCode(Number(id.slice(-4)))
+    if (!kept && [9002, 9004, 9006, 9009, 9012, 9102, 9104, 9106, 9109, 9112, 9207].some(n => id === sampleId(n))) return fakeCode(Number(id.slice(-4)))
     if (!kept) return Response.json({ error: 'The preview did not keep this file.' }, { status: 404 })
     const [head, body] = kept.split(',')
     return new Response(Uint8Array.from(atob(body), c => c.charCodeAt(0)), { headers: { 'Content-Type': head.slice(5, -7) } })
@@ -298,7 +298,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   return <>
-    <div className="previewbar"><span>V3 preview of 11:01, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
+    <div className="previewbar"><span>V3 preview of 11:04, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
     <App />
   </>
 }

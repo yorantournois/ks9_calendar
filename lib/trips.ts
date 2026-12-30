@@ -1,5 +1,5 @@
 import { addDays, diffDays } from './dates.ts'
-import type { Item, Plan } from './types.ts'
+import { isRide, type Item, type Plan } from './types.ts'
 import { HOME_ZONE, moment } from './zones.ts'
 
 export const isTrip = (i: Item) => i.kind === 'event' && i.type === 'holiday' && !!i.date
@@ -47,7 +47,7 @@ export function checkInAt(p: Plan): number | null {
 /** The journey that connects to this one, with the time in between: from the same place, within a day. */
 export function connection(p: Plan, plans: Plan[]): { to: Plan; wait: number } | null {
   if (!p.leg?.to || !p.endTime) return null
-  const at = endsAt(p), to = sorted(plans).find(x => x.kind === 'travel' && x.id !== p.id && x.time && x.leg?.by !== 'car' && x.leg?.by !== 'shuttle' && x.leg?.from.toLowerCase() === p.leg!.to.toLowerCase() && startsAt(x) >= at && startsAt(x) - at < 864e5)
+  const at = endsAt(p), to = sorted(plans).find(x => x.kind === 'travel' && x.id !== p.id && x.time && !isRide(x.leg?.by) && x.leg?.from.toLowerCase() === p.leg!.to.toLowerCase() && startsAt(x) >= at && startsAt(x) - at < 864e5)
   // Sleeping in between makes it a stop, not a layover.
   return to && !plans.some(s => s.kind === 'stay' && startsAt(s) >= at - 36e5 && startsAt(s) < startsAt(to)) ? { to, wait: startsAt(to) - at } : null
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inOrder, planForGap, routeOf, WAYS } from '../lib/route.ts'
+import { inOrder, nightsFrom, planForGap, routeOf, WAYS } from '../lib/route.ts'
 import { moment } from '../lib/zones.ts'
 import { beforeLeaving, daysFor, lockIn, nowIndex, PAGE, locked, pageOf, plansOf, progress } from '../lib/trips.ts'
 import { BOTH, type Item, type Plan } from '../lib/types.ts'
@@ -83,4 +83,9 @@ test('the days of a plan are those of the trip, but what it had may stay', () =>
   assert.deepEqual([d.min, d.max], ['2027-03-01', '2027-03-08']); assert.deepEqual([move('2027-03-01', '2027-03-08'), move('2027-02-28', '2027-03-02'), move('2027-03-07', '2027-03-09')], [true, false, false])
   assert.equal(d.fits({ ...h, date: '2027-05-01', idea: true }), true)
   const taxi = go('n', '2027-02-28', '22:30', { zone: NL }); assert.equal(daysFor(t, taxi).fits(taxi), true); assert.equal(daysFor(t, taxi).fits({ ...taxi, date: '2027-02-27' }), false)
+})
+test('a new stay starts where the last one ends', () => {
+  const a = stay('a', '2027-03-01', '2027-03-04'), t = trip([f1, f2, home, a])
+  assert.deepEqual(nightsFrom(t, '2027-03-01'), { date: '2027-03-04', endDate: '2027-03-07' }); assert.deepEqual(nightsFrom(t, '2027-03-05'), { date: '2027-03-05', endDate: '2027-03-07' })
+  assert.deepEqual(nightsFrom(trip([f1, f2, home, h]), '2027-03-02'), { date: '2027-03-02', endDate: '2027-03-03' })
 })

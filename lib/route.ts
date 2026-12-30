@@ -1,6 +1,6 @@
 import { AIRPORTS } from './airports.ts'
 import { addDays } from './dates.ts'
-import { endsAt, startsAt } from './trips.ts'
+import { endsAt, locked, plansOf, startsAt } from './trips.ts'
 import type { Item, Plan } from './types.ts'
 import { clockIn, HOME_ZONE, moment } from './zones.ts'
 
@@ -72,7 +72,14 @@ export function routeOf(trip: Item, all: Plan[]): Route {
   return { gaps, sleeps: nights }
 }
 
-export const WAYS = [['Train', 'train'], ['Taxi', 'car'], ['Shuttle or pickup', 'shuttle'], ['Own car', 'car'], ['Rental car', 'car'], ['Bus or metro', 'other'], ['Someone drives us', 'car'], ['Walk', 'other']] as const
+/** The nights for a new stay from a day on: up to the next stay, or the first ones without a bed when that day has one. */
+export function nightsFrom(trip: Item, day: string): { date: string; endDate: string } {
+  const { sleeps } = routeOf(trip, locked(plansOf(trip))), hole = sleeps.find(x => x.from <= day && day < x.to)
+  if (hole) return { date: day, endDate: hole.to }
+  const next = sleeps.find(x => x.from > day) ?? sleeps[0]
+  return next ? { date: next.from, endDate: next.to } : { date: day, endDate: addDays(day, 1) }
+}
+export const WAYS = [['Train', 'train'], ['Taxi', 'taxi'], ['Shuttle or pickup', 'shuttle'], ['Own car', 'car'], ['Rental car', 'car'], ['Bus or metro', 'bus'], ['Someone drives us', 'car'], ['Walk', 'walk']] as const
 /** The plan that closes a gap. A time that does not fit the day of the flight belongs to the day before or after it. */
 export function planForGap(g: Gap, id: string, way: typeof WAYS[number], time: string | null): Plan {
   const shift = !time || !g.limit ? 0 : g.before && time > g.limit ? -1 : g.after && time < g.limit ? 1 : 0

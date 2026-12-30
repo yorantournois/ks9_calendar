@@ -37,7 +37,7 @@ function sampleTrip(): Item {
     plan({ id: 'papers', kind: 'other', title: 'Passport copies', date: D(1), extras: [code(9205, 'Passport Su'), code(9206, 'Passport Yoran')] }),
     plan({ id: 'fly1', kind: 'travel', title: 'Flight to London', date: D(1), time: '10:20', zone: AMS, endTime: '10:45', endZone: LON, place: 'Schiphol Airport', leg: leg('flight', 'KS 101', 'AMS', 'LHR', '08:20', '2', 'D14', '14A, 14B', '4'), extras: [code(9207, 'Security time slot, 08:40'), text(9001, 'Booking', 'X7K2PQ'), code(9002, 'Boarding pass Su'), code(9102, 'Boarding pass Yoran')] }),
     plan({ id: 'fly1b', kind: 'travel', title: 'Flight to New York', date: D(1), time: '12:50', zone: LON, endTime: '15:50', endZone: NY, place: 'Heathrow Terminal 4', leg: leg('flight', 'KS 204', 'LHR', 'JFK', null, '4', 'B32', '31H, 31J', '8'), extras: [code(9009, 'Boarding pass Su'), code(9109, 'Boarding pass Yoran')] }),
-    plan({ id: 'taxi', kind: 'travel', title: 'Taxi to the hotel', date: D(1), time: '17:00', endTime: '17:50', leg: leg('car', '', 'JFK', 'Brooklyn') }),
+    plan({ id: 'taxi', kind: 'travel', title: 'Taxi to the hotel', date: D(1), time: '17:00', endTime: '17:50', leg: leg('taxi', '', 'JFK', 'Brooklyn') }),
     plan({ id: 'hotel1', kind: 'stay', title: 'Hotel in Brooklyn', date: D(1), time: '16:00', endDate: D(3), endTime: '11:00', place: 'Brooklyn Bridge Park, New York', extras: [text(9003, 'Confirmation', '40921'), text(9010, 'Breakfast', 'Included, 07:00 to 10:30')] }),
     plan({ id: 'museum', kind: 'activity', title: 'Museum of Modern Art', date: D(2), time: '10:30', place: 'MoMA, New York', extras: [code(9004, 'Ticket Su'), code(9104, 'Ticket Yoran')] }),
     plan({ id: 'walk', kind: 'activity', title: 'Walk over the Brooklyn Bridge', date: D(2) }),
@@ -56,7 +56,7 @@ function liveTrip(): Item {
   const at = (min: number, zone: string) => clockIn(zone, Date.now() + min * 6e4), a = at(-170, AMS), b = at(-62, AMS), c = at(38, LON), d = at(85, LON)
   const plan = (p: Partial<Plan> & Pick<Plan, 'id' | 'kind' | 'title' | 'date'>): Plan => ({ time: null, zone: LON, endDate: null, endTime: null, endZone: p.zone ?? LON, place: '', toPlace: '', notes: '', personId: null, extras: [], ...p })
   return { ...sampleTrip(), id: id(991), title: 'London, right now', date: a.day, endDate: addDays(a.day, 6), leads: [], plans: [
-    plan({ id: 'cab', kind: 'travel', title: 'Taxi to Schiphol', date: a.day, time: a.time, zone: AMS, leg: leg('car', '', 'Home', 'Schiphol'), step: 'home>air' }),
+    plan({ id: 'cab', kind: 'travel', title: 'Taxi to Schiphol', date: a.day, time: a.time, zone: AMS, leg: leg('taxi', '', 'Home', 'Schiphol'), step: 'home>air' }),
     plan({ id: 'air', kind: 'travel', title: 'Flight to London', date: b.day, time: b.time, zone: AMS, endDate: c.day === b.day ? null : c.day, endTime: c.time, endZone: LON, leg: leg('flight', 'KS 303', 'AMS', 'LHR', null, '2', 'D8', '9A, 9B', '4') }),
     plan({ id: 'tube', kind: 'travel', title: 'Shuttle to the hotel', date: d.day, time: d.time, leg: leg('shuttle', '', 'London Heathrow airport', 'Hotel in London'), step: 'air>inn' }),
     plan({ id: 'show', kind: 'activity', title: 'Musical', date: addDays(a.day, 4), time: '19:30' }),
@@ -146,8 +146,8 @@ try {
   }
 } catch {}
 try {
-  if (localStorage.getItem(KEY + '-trip') !== '12') {
-    localStorage.setItem(KEY + '-trip', '12')
+  if (localStorage.getItem(KEY + '-trip') !== '13') {
+    localStorage.setItem(KEY + '-trip', '13')
     if (!data.lists.some(l => l.id === PACKING)) data.lists = [...data.lists, packing()]
     data.items = [...data.items.filter(i => i.id !== id(990)).map(i => (i.title === 'Weekend in Ghent' ? { ...i, date: addDays(today(), 45), endDate: addDays(today(), 47) } : i)), sampleTrip()]
   }
@@ -309,7 +309,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>V3 preview of 11:21</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
+    <div className="previewbar"><span>V3 preview of 11:25</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
     <App />
   </>
 }

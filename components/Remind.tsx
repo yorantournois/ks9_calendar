@@ -1,6 +1,8 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { fmt } from '../lib/dates.ts'
+import { beforeLeaving } from '../lib/trips.ts'
+import type { Item } from '../lib/types.ts'
 import { cleanRemind, goesOff, MOST, NEW_DAY, NEW_TIMED, said } from '../lib/remind.ts'
 import { clockIn, HOME_ZONE } from '../lib/zones.ts'
 
@@ -51,5 +53,17 @@ export function RemindField({ value, day, time, repeats, set }: { value: number 
     {own && value != null && (timed ? <Before value={value} set={set} /> : <OnDay value={value} set={set} />)}
     {at && (`${at.day} ${at.time}` <= `${now.day} ${now.time}` ? <p className="explain">{fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })} at {at.time} has already passed, so nothing comes{repeats ? ' this time' : ''}.</p>
       : <p className="explain">Comes {fmt(at.day, { weekday: 'short', day: 'numeric', month: 'short' })} at {at.time}, on phones with notifications turned on (in Settings, at the top of Home).</p>)}
+  </fieldset>
+}
+
+/** For the last check before a trip: so long before the first journey leaves. It follows that journey by itself. */
+export function LeaveField({ trip, value, set, off, other }: { trip: Pick<Item, 'date' | 'plans'>; value: number | undefined; set: (v: number) => void; off: () => void; other: () => void }) {
+  const chip = (label: string, on: boolean, pick: () => void) => <button type="button" className="chip" aria-pressed={on} onClick={pick}>{label}</button>
+  const go = value == null ? null : beforeLeaving(trip, value), when = go && clockIn(go.plan?.zone ?? HOME_ZONE, go.at)
+  const day = when && fmt(when.day, { weekday: 'short', day: 'numeric', month: 'short' })
+  return <fieldset><legend>Reminder</legend>
+    <div className="chips">{chip('None', false, off)}{chip('Before you leave', true, () => {})}{chip('Own time', false, other)}</div>
+    <Before value={value ?? 0} set={v => set(Math.min(2880, v))} />
+    <p className="explain">{go?.plan ? `Comes ${day} at ${when!.time}, before “${go.plan.title}” leaves at ${go.plan.time}. It moves along when that changes.` : `There is no journey with a time yet, so for now it comes at midnight, when ${day} starts. Once you add your flight, it moves by itself.`}</p>
   </fieldset>
 }

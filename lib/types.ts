@@ -13,6 +13,8 @@ export type Repeat = string
 export type Lead = {
   id: string; text: string; amount: number; unit: 'hours' | 'days' | 'none'; personId: string | null; place?: string
   deadline?: true; run?: number; time?: string; categoryId?: string; status?: Status; notes?: string; extras?: Extra[]; remind?: number
+  /** Of a trip only, instead of remind: this many minutes before the first journey leaves, whenever that turns out to be. */
+  travel?: number
 }
 export type Kind = 'event' | 'todo'
 /** What sort of event it is; without one it is a regular event. A birthday always comes back every year, a holiday never does.

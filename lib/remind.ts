@@ -1,6 +1,7 @@
 import { addDays, diffDays, relative } from './dates.ts'
 import { leadMoment, starts } from './occurrences.ts'
-import type { Item, Lead } from './types.ts'
+import { beforeLeaving } from './trips.ts'
+import type { Item, Lead, Plan } from './types.ts'
 import { clockIn, HOME_ZONE, moment } from './zones.ts'
 
 /**
@@ -20,7 +21,7 @@ export function goesOff(day: string, time: string | null, remind: number): { day
 const atOf = (day: string, time: string | null, remind: number) => { const g = goesOff(day, time, remind); return moment(g.day, g.time, HOME_ZONE) }
 
 /** key names one reminder of one turn, with its moment: change anything about when it is, and it is another reminder. */
-export type Due = { key: string; at: number; item: Item; lead: Lead | null; day: string; time: string | null }
+export type Due = { key: string; at: number; item: Item; lead: Lead | null; day: string; time: string | null; plan?: Plan | null }
 /** The reminders after `from`, up to and including `to`. Nothing that is already done. */
 export function dueBetween(items: Item[], done: Set<string>, from: number, to: number): Due[] {
   const out: Due[] = [], first = clockIn(HOME_ZONE, from).day, last = clockIn(HOME_ZONE, to).day
@@ -28,13 +29,15 @@ export function dueBetween(items: Item[], done: Set<string>, from: number, to: n
     if (!item.date) continue
     const parts: { lead: Lead | null; remind: number; ahead: number }[] = [
       ...(item.remind != null ? [{ lead: null, remind: item.remind, ahead: 0 }] : []),
-      ...item.leads.flatMap(l => (l.remind != null && l.unit !== 'none' ? [{ lead: l, remind: l.remind, ahead: l.unit === 'days' ? l.amount : Math.ceil(l.amount / 24) }] : [])),
+      // Leaving can be a day earlier or later than the trip itself.
+      ...item.leads.flatMap(l => (l.travel != null ? [{ lead: l, remind: l.travel + 2880, ahead: l.amount }] : l.remind != null && l.unit !== 'none' ? [{ lead: l, remind: l.remind, ahead: l.unit === 'days' ? l.amount : Math.ceil(l.amount / 24) }] : [])),
     ]
     for (const { lead, remind, ahead } of parts) for (const start of starts(item, addDays(first, -1), addDays(last, ahead + Math.ceil(Math.max(0, remind) / 1440) + 1))) {
       if (item.kind === 'todo' && done.has(`${item.id}#${start}`)) continue
       if (lead && done.has(`${item.id}#${start}|${lead.id}`)) continue
-      const { day, time } = lead ? leadMoment(start, item.time, lead) : { day: start, time: item.time }, at = atOf(day, time, remind)
-      if (at > from && at <= to) out.push({ key: [item.id, start, lead?.id ?? '', at].join('|'), at, item, lead, day, time })
+      const { day, time } = lead ? leadMoment(start, item.time, lead) : { day: start, time: item.time }
+      const leaving = lead?.travel != null ? beforeLeaving(item, lead.travel) : null, at = leaving ? leaving.at : atOf(day, time, remind)
+      if (at > from && at <= to) out.push({ key: [item.id, start, lead?.id ?? '', at].join('|'), at, item, lead, day, time, ...(leaving && { plan: leaving.plan }) })
     }
   }
   return out.sort((a, b) => a.at - b.at)
@@ -42,7 +45,8 @@ export function dueBetween(items: Item[], done: Set<string>, from: number, to: n
 export const keyParts = (key: string) => { const [itemId, start, leadId, at] = key.split('|'); return { itemId, start, leadId, at: Number(at) } }
 
 /** What the phone shows. */
-export function wording({ item, lead, day, time, at }: Due): { title: string; body: string } {
+export function wording({ item, lead, day, time, at, plan }: Due): { title: string; body: string } {
+  if (plan) return { title: lead!.text || `Get ready for ${item.title}`, body: `${plan.title} leaves ${relative(plan.date, clockIn(plan.zone, at).day).toLowerCase()} at ${plan.time}` }
   const now = clockIn(HOME_ZONE, at).day, when = `${relative(day, now)}${time ? ` at ${time}` : ''}`, deadline = lead ? lead.deadline : item.deadline
   const where = ((lead ? lead.place : item.place) ?? '').replace(/https?:\/\/\S+/g, '').trim()
   return { title: lead ? lead.text || `Get ready for ${item.title}` : item.title, body: [deadline ? `Deadline ${/^(Today|Tomorrow)/.test(when) ? when.toLowerCase() : when}` : when, lead && `for ${item.title}`, where].filter(Boolean).join(', ') }

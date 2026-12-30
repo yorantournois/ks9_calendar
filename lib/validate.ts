@@ -22,7 +22,7 @@ function leadExtras(l: any, unit: Lead['unit']): Partial<Lead> {
   return {
     ...(deadline && { deadline: true as const }), ...(deadline && Number.isInteger(l.run) && l.run >= 1 && l.run <= 365 && { run: l.run }),
     ...(unit === 'days' && isTime(l.time) && { time: l.time }), ...(isId(l.categoryId) && { categoryId: l.categoryId }),
-    ...(status && status !== 'open' && { status }), ...(notes && { notes }), ...(extras.length > 0 && { extras }), ...(unit !== 'none' && cleanRemind(l.remind) !== null && { remind: cleanRemind(l.remind)! }),
+    ...(status && status !== 'open' && { status }), ...(notes && { notes }), ...(extras.length > 0 && { extras }), ...(unit === 'days' && Number.isInteger(l.travel) && l.travel >= 0 && l.travel <= 2880 ? { travel: l.travel } : unit !== 'none' && cleanRemind(l.remind) !== null && { remind: cleanRemind(l.remind)! }),
   }
 }
 function cleanLeads(v: any, date: string | null): Lead[] {

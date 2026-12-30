@@ -29,7 +29,7 @@ function sampleTrip(): Item {
   const [su] = PEOPLE.map(p => p.id), D = (n: number) => addDays(today(), n + 23)
   const plan = (p: Partial<Plan> & Pick<Plan, 'id' | 'kind' | 'title' | 'date'>): Plan => ({ time: null, zone: NY, endDate: null, endTime: null, endZone: p.zone ?? NY, place: '', toPlace: '', notes: '', personId: null, extras: [], ...p })
   const text = (n: number, label: string, t: string) => ({ id: id(n), label, text: t, file: null }), code = (n: number, label: string) => ({ id: id(n), label, text: '', file: TICKET })
-  return { id: id(990), kind: 'event', title: 'New York and Boston', type: 'holiday', notes: '', place: '', extras: [], categoryId: null, personId: PEOPLE[2].id, date: D(1), endDate: D(8), time: null, endTime: null, repeat: 'none', leads: [{ id: 'esta', text: 'Apply for the US travel permit', amount: 10, unit: 'days', personId: null, deadline: true }, { id: 'pass', text: 'Pick up the new passport', amount: 17, unit: 'days', personId: su, deadline: true }, { id: 'dog', text: 'Plan dogsitter', amount: 14, unit: 'days', personId: PEOPLE[1].id }, { id: 'bags', text: 'Pack the bags', amount: 1, unit: 'days', personId: null }], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', plans: [
+  return { id: id(990), kind: 'event', title: 'New York and Boston', type: 'holiday', notes: '', place: '', extras: [], categoryId: null, personId: PEOPLE[2].id, date: D(1), endDate: D(8), time: null, endTime: null, repeat: 'none', leads: [{ id: 'esta', text: 'Apply for the US travel permit', amount: 10, unit: 'days', personId: null, deadline: true }, { id: 'pass', text: 'Pick up the new passport', amount: 17, unit: 'days', personId: su, deadline: true }, { id: 'dog', text: 'Plan dogsitter', amount: 14, unit: 'days', personId: PEOPLE[1].id }, { id: 'bags', text: 'Pack the bags', amount: 1, unit: 'days', personId: null }, { id: 'final', text: 'Final check before leaving', amount: 0, unit: 'days', personId: null, travel: 240 }], skips: [], follows: [], awaiting: null, deadline: false, startDate: null, status: 'open', plans: [
     plan({ id: 'insure', kind: 'other', title: 'Travel insurance', date: D(1), notes: 'Call them first before going to a hospital.', extras: [code(9201, 'Policy'), code(9202, 'Insurance card'), text(9203, 'Policy number', '88-1203'), text(9204, 'Emergency number', '+31 20 555 0100')] }),
     plan({ id: 'papers', kind: 'other', title: 'Passport copies', date: D(1), extras: [code(9205, 'Passport Su'), code(9206, 'Passport Yoran')] }),
     plan({ id: 'fly1', kind: 'travel', title: 'Flight to London', date: D(1), time: '10:20', zone: AMS, endTime: '10:45', endZone: LON, place: 'Schiphol Airport', leg: leg('flight', 'KS 101', 'AMS', 'LHR', '08:20', '2', 'D14', '14A, 14B', '4'), extras: [text(9001, 'Booking', 'X7K2PQ'), code(9002, 'Boarding pass Su'), code(9102, 'Boarding pass Yoran')] }),
@@ -128,8 +128,8 @@ try {
   }
 } catch {}
 try {
-  if (localStorage.getItem(KEY + '-trip') !== '5') {
-    localStorage.setItem(KEY + '-trip', '5')
+  if (localStorage.getItem(KEY + '-trip') !== '6') {
+    localStorage.setItem(KEY + '-trip', '6')
     data.items = [...data.items.filter(i => i.id !== id(990)).map(i => (i.title === 'Weekend in Ghent' ? { ...i, date: addDays(today(), 45), endDate: addDays(today(), 47) } : i)), sampleTrip()]
   }
 } catch {}
@@ -281,7 +281,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   return <>
-    <div className="previewbar"><span>V3 preview of 10:05, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
+    <div className="previewbar"><span>V3 preview of 10:10, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
     <App />
   </>
 }

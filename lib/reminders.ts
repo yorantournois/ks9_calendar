@@ -7,7 +7,7 @@ import type { Done, Item } from './types.ts'
 
 export const TOPIC = 'reminders'
 const AHEAD = 26 * 36e5
-const WHAT = `select id, kind, title, place, person_id "personId", date, end_date "endDate", time, repeat, until, leads, skips, deadline, remind from items`
+const WHAT = `select id, kind, title, place, person_id "personId", date, end_date "endDate", time, repeat, until, leads, skips, deadline, remind, plans from items`
 const ticks = async (ids: string[]) => doneSet((await q<Done>('select item_id "itemId", key, at from done where item_id = any($1::uuid[])', [ids])).rows)
 
 /**
@@ -17,7 +17,7 @@ const ticks = async (ids: string[]) => doneSet((await q<Done>('select item_id "i
  */
 export async function planReminders(put: (key: string, delay: number) => Promise<unknown> = (key, delay) => send(TOPIC, { key }, { delaySeconds: delay, retentionSeconds: delay + 3600 })) {
   if (!(await q('select 1 from phones limit 1')).rowCount) return 0
-  const { rows: items } = await q<Item>(`${WHAT} where date is not null and (remind is not null or leads::text like '%"remind"%')`)
+  const { rows: items } = await q<Item>(`${WHAT} where date is not null and (remind is not null or leads::text like '%"remind"%' or leads::text like '%"travel"%')`)
   if (!items.length) return 0
   const now = Date.now(), due = dueBetween(items, await ticks(items.map(i => i.id)), now, now + AHEAD)
   let n = 0

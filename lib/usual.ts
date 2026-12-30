@@ -11,7 +11,7 @@ export const USUAL: Usual[] = [
   { id: 'activities', text: 'Figure out activities', days: 21 },
   { id: 'restaurants', text: 'Book restaurants', days: 14 },
   { id: 'prep', text: 'Prepare the trip', days: 1, near: true, lead: { run: 1 }, list: { name: 'Trip prep', entries: ['Food and snacks for the way', 'Entertainment for the way', 'Clothes', 'Toiletries and medicines', 'Chargers and plug adapter', 'Cash and bank cards', 'Check in and save the tickets'] } },
-  { id: 'final', text: 'Final check before leaving', days: 0, near: true, lead: { deadline: undefined, remind: -420 }, list: { name: 'Final check', entries: ['Passports', 'Tickets and bookings', 'Wallet and cash', 'Phones and chargers', 'Medicines', 'Keys', 'Windows, lights and heating'] } },
+  { id: 'final', text: 'Final check before leaving', days: 0, near: true, lead: { deadline: undefined, travel: 240 }, list: { name: 'Final check', entries: ['Passports', 'Tickets and bookings', 'Wallet and cash', 'Phones and chargers', 'Medicines', 'Keys', 'Windows, lights and heating'] } },
 ]
 export type Planned = Usual & { amount: number }
 /** With less than nine weeks to go they move closer together, so that nothing starts out late. What no longer fits is left out. */

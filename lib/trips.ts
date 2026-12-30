@@ -1,6 +1,6 @@
 import { addDays, diffDays } from './dates.ts'
 import { isFor, type Item, type Plan } from './types.ts'
-import { moment } from './zones.ts'
+import { HOME_ZONE, moment } from './zones.ts'
 
 export const isTrip = (i: Item) => i.kind === 'event' && i.type === 'holiday' && !!i.date
 /** A plan without a person is for whoever the trip is for. */
@@ -18,6 +18,14 @@ export const sorted = (plans: Plan[]) => [...plans].sort(order)
 
 /** The journey you are on, or else the next one. */
 export const nextTravel = (plans: Plan[], now: number) => sorted(plans.filter(p => p.kind === 'travel')).find(p => endsAt(p) > now)
+
+/** The journey a trip begins with, once it has a time. A flight home that is filled in first does not count. */
+export const departure = (trip: Pick<Item, 'date' | 'plans'>) => sorted((trip.plans ?? []).filter(p => p.kind === 'travel' && p.time && trip.date && Math.abs(diffDays(trip.date, p.date)) <= 1))[0] ?? null
+/** When a reminder before leaving goes off: before that journey, or at midnight on the first day as long as it is not known. */
+export function beforeLeaving(trip: Pick<Item, 'date' | 'plans'>, minutes: number): { at: number; plan: Plan | null } {
+  const plan = departure(trip)
+  return { plan, at: plan ? startsAt(plan) - minutes * 6e4 : moment(trip.date!, '00:00', HOME_ZONE) }
+}
 
 /** When to be at check-in. A time after the departure means the evening before. */
 export function checkInAt(p: Plan): number | null {

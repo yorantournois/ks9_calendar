@@ -15,7 +15,7 @@ import type { Send } from './App.tsx'
 import { bundleOf, partsOf } from '../lib/bundle.ts'
 import { BundleField } from './Bundle.tsx'
 import { DetailsField } from './Details.tsx'
-import { RemindField } from './Remind.tsx'
+import { LeaveField, loadUsual, RemindField } from './Remind.tsx'
 import { Switch } from './Filters.tsx'
 import { FollowSteps, newFollow, next } from './Follow.tsx'
 import { createList, LinkedLists, NewLists, type NewLink } from './Lists.tsx'
@@ -149,7 +149,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
     if (newCat?.trim() && !categoryId) return
     // Without a date there is nothing to count back from, as the form already shows.
     const extra = missing(it, usual.filter(u => !without.includes(u.id))).slice(0, Math.max(0, MAX_LEADS - it.leads.length)).map(u => ({ u, lead: leadOf(u, newId().slice(0, 8), diffDays(now, it.date!)) }))
-    const leads = it.date ? [...it.leads, ...extra.map(x => x.lead)] : it.leads.map(l => ({ ...l, amount: 0, unit: 'none' as const, deadline: undefined, run: undefined, time: undefined, remind: undefined }))
+    const leads = it.date ? [...it.leads, ...extra.map(x => x.lead)] : it.leads.map(l => ({ ...l, amount: 0, unit: 'none' as const, deadline: undefined, run: undefined, time: undefined, remind: undefined, travel: undefined }))
     const body = { action: 'save', item: { ...it, skips: it.type || it.repeat === 'none' ? [] : live?.skips ?? it.skips, categoryId, leads, date: firstTurn(was, it, now) }, isNew: draft.isNew }
     const key = turn(body.item), tick = !event && !draft.isNew && closed !== lists.done.has(`${it.id}#${key}`)
     setBusy(true)
@@ -238,7 +238,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
         {usual.length > 0 && <fieldset className="usual"><legend>Before you go</legend>
           <p className="explain">Added as priors. Untick what you don’t need; you can change them later on the Trip tab.</p>
           {usual.map(u => <label key={u.id} className="option c-blue"><span className="check"><input type="checkbox" checked={!without.includes(u.id)} onChange={() => setWithout(without.includes(u.id) ? without.filter(x => x !== u.id) : [...without, u.id])} /><span aria-hidden /></span>
-            <span>{u.text}<small>{u.amount === 0 ? 'On the day itself' : `By ${fmt(addDays(it.date!, -u.amount), { weekday: 'short', day: 'numeric', month: 'short' })}`}{u.list && ', with a checklist'}</small></span></label>)}</fieldset>}
+            <span>{u.text}<small>{u.amount === 0 ? 'On the day itself' : `By ${fmt(addDays(it.date!, -u.amount), { weekday: 'short', day: 'numeric', month: 'short' })}`}{u.list && ', with a checklist'}{u.lead?.travel != null && ` and a reminder ${u.lead.travel / 60} hours before you leave`}</small></span></label>)}</fieldset>}
         {skipped.length > 0 && <div className="learn"><p className="explain">Skipped. Tap one to bring it back.</p>
           <div className="chips">{skipped.map(d => <button key={d} type="button" className="chip skip" aria-pressed onClick={async () => { const e = await skip(was, d, false); if (e) setError(e) }}>{fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}</button>)}</div></div>}
         {!draft.isNew && !event && it.repeat === 'none' && <BundleField item={data.items.find(i => i.id === it.id) ?? it} data={data} done={lists.done} now={now} send={send} open={openItem} />}
@@ -345,10 +345,11 @@ function CustomRepeat({ date, repeat, set }: { date: string; repeat: string; set
   )
 }
 /** What a prior has besides its name, moment, person and location: the same as any to-do. */
-export function PriorMore({ lead: l, parent, date, time, data, set, change, setBusy, closed, setClosed }: { lead: Lead; parent: Pick<Item, 'kind'>; date: string | null; time: string | null; data: Data; set: (p: Partial<Lead>) => void; change: (f: (x: Extra[]) => Extra[]) => void; setBusy: (b: boolean) => void; closed?: boolean; setClosed?: (c: boolean) => void }) {
+export function PriorMore({ lead: l, parent, date, time, data, set, change, setBusy, closed, setClosed }: { lead: Lead; parent: Pick<Item, 'kind' | 'type' | 'date' | 'plans'>; date: string | null; time: string | null; data: Data; set: (p: Partial<Lead>) => void; change: (f: (x: Extra[]) => Extra[]) => void; setBusy: (b: boolean) => void; closed?: boolean; setClosed?: (c: boolean) => void }) {
   const at = date && (l.amount > 0 || l.unit === 'days') ? leadMoment(date, time, l) : null
   return <>
-    {at?.day && <RemindField value={l.remind ?? null} day={at.day} time={at.time} set={n => set({ remind: n ?? undefined })} />}
+    {at?.day && (l.travel != null ? <LeaveField trip={parent} value={l.travel} set={travel => set({ travel })} off={() => set({ travel: undefined })} other={() => set({ travel: undefined, remind: loadUsual().day })} /> : <><RemindField value={l.remind ?? null} day={at.day} time={at.time} set={n => set({ remind: n ?? undefined })} />
+      {parent.type === 'holiday' && l.amount <= 1 && l.unit === 'days' && <button type="button" className="chip new" onClick={() => set({ travel: 240, remind: undefined })}>+ Remind before you leave</button>}</>)}
     <Pick label="Category" tags={data.categories} value={l.categoryId ?? null} none={parent.kind === 'event' ? 'None' : 'Same category'} onPick={id => set({ categoryId: id ?? undefined })} />
     <fieldset><legend>Status</legend><div className="chips">
       {STATUSES.map(s => <Chip key={s.id} on={!closed && (l.status ?? 'open') === s.id} onClick={() => { set({ status: s.id }); setClosed?.(false) }}><StatusIcon status={s.id} />{s.name}</Chip>)}

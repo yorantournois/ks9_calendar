@@ -11,11 +11,13 @@ export type Filter = {
   statuses: string[]
   /** Home (and for repeats the board) only: whose items to leave out ('' for unassigned), and whether repeating to-dos show only on their day. */
   hide: string[]; repeatToday: boolean
+  /** Only what repeats, or only what does not. Not on Home or in the calendar. */
+  repeats: '' | 'yes' | 'no'
 }
 export const EVENTS = 'events'
 /** Events from a calendar outside the app. */
 export const EXTERNAL = 'external'
-export const noFilter: Filter = { cats: [], who: '', when: '', statuses: [], hide: [], repeatToday: false }
+export const noFilter: Filter = { cats: [], who: '', when: '', statuses: [], hide: [], repeatToday: false, repeats: '' }
 
 /** The Home filter is kept on the phone itself, so Su and Yoran can each have their own. */
 const KEY = 'ks9-home-filter'
@@ -31,7 +33,7 @@ export const groupOf = (i: Item) => (i.synced ? EXTERNAL : i.kind === 'event' ? 
 export const chosen = (f: Filter, data: Data) => f.cats.filter(c => !c || c === EVENTS || c === EXTERNAL || c === 'birthday' || c === 'holiday' || data.categories.some(x => x.id === c))
 export function passes(f: Filter, item: Item, data: Data) {
   const on = chosen(f, data)
-  return (!on.length || on.includes(groupOf(item)) || (!!item.type && on.includes(item.type)) || (!!item.partyOf && on.includes('birthday'))) && (!f.when || (f.when === 'dated') === !!item.date) && (!f.statuses.length || item.kind === 'event' || f.statuses.includes(item.status))
+  return (!on.length || on.includes(groupOf(item)) || (!!item.type && on.includes(item.type)) || (!!item.partyOf && on.includes('birthday'))) && (!f.when || (f.when === 'dated') === !!item.date) && (!f.repeats || (f.repeats === 'yes') === (item.repeat !== 'none')) && (!f.statuses.length || item.kind === 'event' || f.statuses.includes(item.status))
 }
 
 /** A prior goes along with its parent, but has a status of its own, and can have its own category. */
@@ -51,7 +53,7 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
   const [open, setOpen] = useState(false)
   const cats = chosen(filter, data)
   const calendar = on === 'calendar', home = on === 'home', board = on === 'board'
-  const withStatus = home || calendar || on === 'todo', withRepeat = home || board
+  const withStatus = home || calendar || on === 'todo', withRepeat = home || board, withRepeats = board || on === 'todo' || on === 'done'
   const options = [
     ...(board ? [] : [{ id: EVENTS, name: on === 'todo' || on === 'done' ? 'For events' : calendar || home ? 'All events' : 'Events', color: 'red' },
       ...(calendar || home ? [{ id: 'birthday', name: 'Birthdays', color: 'red' }, { id: 'holiday', name: 'Trips', color: 'trip' }] : []),
@@ -67,6 +69,7 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
     ...(withRepeat && filter.repeatToday ? [{ key: 'repeat', label: 'Repeats today only', off: () => set({ ...filter, repeatToday: false }) }] : []),
     ...(calendar && filter.who ? [{ key: 'who', label: data.people.find(p => p.id === filter.who)?.name, off: () => set({ ...filter, who: '' }) }] : []),
     ...(filter.when ? [{ key: 'when', label: filter.when === 'dated' ? 'With a date' : 'No date', off: () => set({ ...filter, when: '' }) }] : []),
+    ...(withRepeats && filter.repeats ? [{ key: 'repeats', label: filter.repeats === 'yes' ? 'Repeating' : 'One-time', off: () => set({ ...filter, repeats: '' }) }] : []),
     ...(withStatus ? STATUSES.filter(s => filter.statuses.includes(s.id)).map(s => ({ key: 's' + s.id, label: s.name, off: () => flipStatus(s.id) })) : []),
     ...options.filter(o => cats.includes(o.id)).map(o => ({ key: 'c' + o.id, label: o.name, off: () => flip(o.id) })),
   ]
@@ -79,6 +82,7 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
     <div className="filters">
       {calendar && <Switch label="Person" value={filter.who} options={[['', 'All'], ...data.people.map(p => [p.id, p.name] as [string, string])]} onPick={who => set({ ...filter, who })} />}
       {!calendar && <Switch label="Planning" value={filter.when} options={[['', 'All'], ['dated', 'With a date'], ['loose', 'No date']]} onPick={when => set({ ...filter, when: when as Filter['when'] })} />}
+      {withRepeats && <Switch label="Repeating" value={filter.repeats} options={[['', 'All'], ['yes', 'Repeating'], ['no', 'One-time']]} onPick={v => set({ ...filter, repeats: v as Filter['repeats'] })} />}
       {home && <>
         <h3>Hide</h3>
         <div className="chips" role="group" aria-label="Hide items of">

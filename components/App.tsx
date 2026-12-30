@@ -477,7 +477,7 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
         const list = lines.filter(l => under(l.item) === c.id)
         // An empty category stays visible to add to; the two other groups only show when they hold something.
         if (on.length && !on.includes(c.id)) return null
-        if (!list.length && !on.includes(c.id) && (c.id === EVENTS || c.id === EXTERNAL || (!c.id && data.categories.length > 0))) return null
+        if (!list.length && !on.includes(c.id) && (filter.repeats === 'yes' || c.id === EVENTS || c.id === EXTERNAL || (!c.id && data.categories.length > 0))) return null
         return (
           <section key={c.id} className={`group c-${c.color}`}>
             <h2><i aria-hidden />{c.name}</h2>
@@ -488,6 +488,7 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
               {l.after.map(f => <FollowRow key={f.id} item={l.item} follow={f} start={l.start} data={data} open={p.open} label={<ListLabels data={data} done={done} now={now} openList={p.openList} item={l.item} leadId={f.id} start={l.start} />} />)}
             </Fragment>)}</ul>
             {c.id === EVENTS || c.id === EXTERNAL ? !list.length && <p className="empty">Nothing to do for events.</p>
+              : filter.repeats === 'yes' ? !list.length && <p className="empty">Nothing that repeats here.</p>
               : filter.when !== 'dated' ? <QuickAdd label={c.id ? c.name : 'to-dos'} add={title => {
                 const item: Item = { ...blank('todo', null), title, categoryId: c.id || guess(title, data.categories)?.id || null, personId: who || null, status: filter.statuses.length === 1 ? filter.statuses[0] as Status : 'open' }
                 return send({ action: 'save', item, isNew: true }, d => ({ ...d, items: [...d.items, item] }))
@@ -495,6 +496,7 @@ function Todo({ send, filter, setFilter, onCategories, goCompleted, ...p }: Ctx 
           </section>
         )
       })}
+      {filter.repeats === 'yes' && !on.length && !lines.length && <p className="empty">Nothing that repeats fits this filter.</p>}
     </main>
   )
 }

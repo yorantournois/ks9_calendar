@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { addDays } from '../lib/dates.ts'
 import { entriesBetween, overdue } from '../lib/occurrences.ts'
 import type { Data, Item } from '../lib/types.ts'
-import { leadOf, missing, USUAL, usualFor } from '../lib/usual.ts'
+import { leadOf, missing, onDays, USUAL, usualFor } from '../lib/usual.ts'
 import { cleanItem } from '../lib/validate.ts'
 import { finished } from '../lib/wipe.ts'
 import { dueBetween, wording } from '../lib/remind.ts'
@@ -51,4 +51,10 @@ test('the last check follows the first flight', () => {
   // The earliest one counts, and one much later is not how the trip begins.
   assert.equal(iso(only([{ id: 'b', date: t.date, time: '18:00', zone: 'Europe/Amsterdam' }, { id: 'a', date: t.date, time: '12:00', zone: 'Europe/Amsterdam' }]).at), `${t.date}T07:00`)
   assert.equal(iso(only([{ id: 'h', date: addDays(t.date!, 9), time: '12:00', zone: 'Asia/Tokyo' }]).at), `${addDays(t.date!, -1)}T23:00`)
+})
+test('a day someone picked takes the place of the usual one', () => {
+  const date = addDays(now, 90), at = (day: string) => onDays(usualFor(date, now), { visa: day }, date, now), visa = (day: string) => at(day).planned.find(u => u.id === 'visa')!.amount
+  assert.equal(visa(addDays(date, -30)), 30); assert.equal(visa(date), 0); assert.equal(visa(now), 90); assert.equal(visa(''), 56)
+  assert.deepEqual([...at(addDays(date, 1)).wrong, ...at(addDays(now, -1)).wrong], ['visa', 'visa']); assert.equal(at(date).wrong.size, 0)
+  assert.equal(onDays([], {}, addDays(now, 500), now).first, addDays(now, 135))
 })

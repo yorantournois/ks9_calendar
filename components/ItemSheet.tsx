@@ -7,7 +7,7 @@ import { firstTurn } from '../lib/kinds.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
 import { canRestart } from '../lib/late.ts'
-import { leadOf, missing, usualFor, type Planned } from '../lib/usual.ts'
+import { leadOf, missing, onDays, usualFor, type Planned } from '../lib/usual.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
 import { BOTH, STATUSES, TYPE_NAMES, type Data, type EventType, type Extra, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
 import { MAX_LEADS, nextColor } from '../lib/validate.ts'
@@ -147,6 +147,8 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
     // Someone who types a new category and goes straight to Save means to use it.
     const categoryId = newCat?.trim() ? await addCategory() : it.categoryId
     if (newCat?.trim() && !categoryId) return
+    const off = usual.find(u => wrong.has(u.id) && !without.includes(u.id))
+    if (off) return setError(`Pick another day for “${off.text}”.`)
     // Without a date there is nothing to count back from, as the form already shows.
     const extra = missing(it, usual.filter(u => !without.includes(u.id))).slice(0, Math.max(0, MAX_LEADS - it.leads.length)).map(u => ({ u, lead: leadOf(u, newId().slice(0, 8), diffDays(now, it.date!)) }))
     const leads = it.date ? [...it.leads, ...extra.map(x => x.lead)] : it.leads.map(l => ({ ...l, amount: 0, unit: 'none' as const, deadline: undefined, run: undefined, time: undefined, remind: undefined, travel: undefined }))
@@ -168,7 +170,9 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
   }
   // What every trip needs, as a list to untick from; they become priors when the trip is saved.
   const [without, setWithout] = useState<string[]>([])
-  const usual = draft.isNew && holiday && it.date ? usualFor(it.date, now) : []
+  const [byDay, setByDay] = useState<Record<string, string>>({})
+  const { planned: usual, wrong, first: soonest } = onDays(draft.isNew && holiday && it.date ? usualFor(it.date, now) : [], byDay, it.date ?? now, now)
+  const dayName = (d: string) => fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })
   const setFollow = (id: string, to: Follow) => set({ follows: it.follows.map(f => (f.id === id ? to : f)) })
   const setLead = (id: string, p: Partial<Lead>) => set({ leads: it.leads.map(l => (l.id === id ? { ...l, ...p } : l)) })
   const addLead = () => set({ leads: [...it.leads, { id: newId().slice(0, 8), text: '', personId: null, ...(!it.date ? { amount: 0, unit: 'none' } : it.time ? { amount: 24, unit: 'hours' } : { amount: 1, unit: 'days' }) } as Lead] })
@@ -236,9 +240,14 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
         </div>}
         {it.date && <RemindField value={it.remind ?? null} day={birthday ? turnsOn : draft.start && repeating && it.date === was.date ? draft.start : it.date} time={it.time} repeats={it.repeat !== 'none'} set={remind => set({ remind })} />}
         {usual.length > 0 && <fieldset className="usual"><legend>Before you go</legend>
-          <p className="explain">Added as priors. Untick what you don’t need; you can change them later on the Trip tab.</p>
-          {usual.map(u => <label key={u.id} className="option c-blue"><span className="check"><input type="checkbox" checked={!without.includes(u.id)} onChange={() => setWithout(without.includes(u.id) ? without.filter(x => x !== u.id) : [...without, u.id])} /><span aria-hidden /></span>
-            <span>{u.text}<small>{u.amount === 0 ? 'On the day itself' : `By ${fmt(addDays(it.date!, -u.amount), { weekday: 'short', day: 'numeric', month: 'short' })}`}{u.list && ', with a checklist'}{u.lead?.travel != null && ` and a reminder ${u.lead.travel / 60} hours before you leave`}</small></span></label>)}</fieldset>}
+          <p className="explain">Added as priors. Untick what you don’t need, or tap a date to change it.</p>
+          {usual.map(u => { const on = !without.includes(u.id), bad = wrong.has(u.id)
+            return <div key={u.id}><label className="option c-blue"><span className="check"><input type="checkbox" checked={on} onChange={() => setWithout(on ? [...without, u.id] : without.filter(x => x !== u.id))} /><span aria-hidden /></span>
+              <span>{u.text}{u.lead?.travel != null && <small>On the day itself{u.list && ', with a checklist'} and a reminder {u.lead.travel / 60} hours before you leave</small>}</span></label>
+              {/* The date field itself lies over the text, so that one tap opens the calendar of the phone. */}
+              {on && u.lead?.travel == null && <span className="datepick">By {dayName(bad ? byDay[u.id] : addDays(it.date!, -u.amount))}<svg viewBox="0 0 24 24" aria-hidden><path d="M5 6.500h14V20H5zM5 10.500h14M8.500 4v4M15.500 4v4" /></svg>
+                <input type="date" aria-label={`Date for ${u.text}`} min={soonest} max={it.date!} value={byDay[u.id] || addDays(it.date!, -u.amount)} onClick={e => { try { e.currentTarget.showPicker() } catch {} }} onChange={e => { setByDay({ ...byDay, [u.id]: e.target.value }); setError('') }} /></span>}
+              {on && bad && <p className="error">Pick a day from {dayName(soonest)} to {dayName(it.date!)}.</p>}</div> })}</fieldset>}
         {skipped.length > 0 && <div className="learn"><p className="explain">Skipped. Tap one to bring it back.</p>
           <div className="chips">{skipped.map(d => <button key={d} type="button" className="chip skip" aria-pressed onClick={async () => { const e = await skip(was, d, false); if (e) setError(e) }}>{fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}</button>)}</div></div>}
         {!draft.isNew && !event && it.repeat === 'none' && <BundleField item={data.items.find(i => i.id === it.id) ?? it} data={data} done={lists.done} now={now} send={send} open={openItem} />}

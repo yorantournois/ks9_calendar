@@ -1,4 +1,4 @@
-import { diffDays } from './dates.ts'
+import { addDays, diffDays } from './dates.ts'
 import type { Item, Lead } from './types.ts'
 
 /** What has to happen before every trip. days: how long before, when there is plenty of time. near: these keep their own day. */
@@ -21,6 +21,16 @@ export function usualFor(date: string, now: string): Planned[] {
     const amount = u.near ? u.days : Math.max(2, Math.min(u.days, Math.round((u.days * left) / 63)))
     return amount <= left ? [{ ...u, amount }] : []
   })
+}
+/** The days someone picked instead of the usual ones, by id. One that cannot be, after the trip begins or in the past, comes back in wrong. */
+export function onDays(planned: Planned[], picked: Record<string, string>, date: string, now: string): { planned: Planned[]; wrong: Set<string>; first: string } {
+  const first = diffDays(now, date) > 365 ? addDays(date, -365) : now, wrong = new Set<string>()
+  return { first, wrong, planned: planned.map(u => {
+    const day = picked[u.id]
+    if (!day) return u
+    if (day < first || day > date) { wrong.add(u.id); return u }
+    return { ...u, amount: diffDays(day, date) }
+  }) }
 }
 /** The prior itself. Its start falls away when that would be before today. */
 export const leadOf = (u: Planned, id: string, left: number): Lead => {

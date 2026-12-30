@@ -71,22 +71,21 @@ export function tidings(rows: LogRow[], now: string): { title: string; body: str
     : { title: `${rows.length} new things from ${from}`, body: names + (rows.length > 3 ? ` and ${rows.length - 3} more` : '') }
 }
 
-export type Group = { id: string; name: string; rows: Logged[] }
-const GROUPS: [string, string, LogRow['what'][]][] = [['done', 'Done', ['done']], ['added', 'Added', ['added', 'listed']], ['given', 'Passed on', ['given']], ['moved', 'Another day or time', ['moved']], ['skipped', 'Skipped', ['skipped']], ['removed', 'Removed', ['removed']]]
-/** What was done and added, by whom. Things put on a list count as one per list. */
-export function summary(log: LogDay | undefined, now: string) {
+export type Person = { by: string | null; done: number; added: number; rows: Logged[] }
+/** The order things stand in: what got done first. */
+const ORDER: LogRow['what'][] = ['done', 'added', 'listed', 'given', 'moved', 'skipped', 'removed']
+/** What each of you did yesterday. Things put on a list count as one per list. */
+export function summary(log: LogDay | undefined, now: string): { people: Person[]; done: number; added: number; other: number } {
   const rows = log && log.day === addDays(now, -1) ? log.rows : []
-  const folded: Logged[] = [], lists = new Map<string, string[]>()
-  for (const r of rows) {
-    if (r.what !== 'listed') { folded.push(r); continue }
-    const k = `${r.by}|${r.sub}`, there = lists.get(k)
-    if (there) there.push(r.title); else { lists.set(k, [r.title]); folded.push(r) }
-  }
-  const all = folded.map(r => { const names = r.what === 'listed' ? lists.get(`${r.by}|${r.sub}`)! : null
-    return names ? { ...r, title: `${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}`, sub: `On ${r.sub}` } : r })
-  const count = (by: string | null, what: string) => GROUPS.find(g => g[0] === what)![2].reduce((n, w) => n + all.filter(r => r.what === w && r.by === by).length, 0)
-  const people = [...PEOPLE.slice(0, 2).map(p => p.id), null].map(by => ({ by, done: count(by, 'done'), added: count(by, 'added') })).filter(p => p.done || p.added)
-  const groups: Group[] = GROUPS.map(([id, name, whats]) => ({ id, name, rows: all.filter(r => whats.includes(r.what)) })).filter(g => g.rows.length)
-  return { people, groups, done: people.reduce((n, p) => n + p.done, 0), added: people.reduce((n, p) => n + p.added, 0) }
+  const people = [...PEOPLE.slice(0, 2).map(p => p.id), null].map((by): Person => {
+    const mine = rows.filter(r => r.by === by), lists = [...new Set(mine.filter(r => r.what === 'listed').map(r => r.sub))]
+    const folded = [...mine.filter(r => r.what !== 'listed'), ...lists.map(name => {
+      const all = mine.filter(r => r.what === 'listed' && r.sub === name), names = all.map(r => r.title)
+      return { ...all[0], title: names.length > 5 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : names.join(', ') }
+    })].sort((a, b) => ORDER.indexOf(a.what) - ORDER.indexOf(b.what))
+    return { by, rows: folded, done: folded.filter(r => r.what === 'done').length, added: folded.filter(r => r.what === 'added' || r.what === 'listed').length }
+  }).filter(p => p.rows.length)
+  const total = (f: (p: Person) => number) => people.reduce((n, p) => n + f(p), 0)
+  return { people, done: total(p => p.done), added: total(p => p.added), other: total(p => p.rows.length - p.done - p.added) }
 }
-export const counted = (done: number, added: number) => [done && `${done} done`, added && `${added} added`].filter(Boolean).join(', ')
+export const counted = ({ done, added, other }: { done: number; added: number; other: number }) => [done && `${done} done`, added && `${added} added`].filter(Boolean).join(', ') || `${other} change${other === 1 ? '' : 's'}`

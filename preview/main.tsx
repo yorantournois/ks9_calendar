@@ -326,13 +326,13 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 function Preview() {
   const again = (trips: boolean) => {
     data = sample()
-    try { localStorage.removeItem('ks9-yesterday'); if (trips) localStorage.removeItem('ks9-me') } catch {}
+    try { if (trips) localStorage.removeItem('ks9-me') } catch {}
     if (!trips) data.items = data.items.filter(i => i.type !== 'holiday')
     try { localStorage.setItem(KEY + '-notrips', trips ? '0' : '1'); localStorage.setItem(KEY, JSON.stringify(data)) } catch {}
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 19:01</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 19:06</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
     <App />
   </>
 }

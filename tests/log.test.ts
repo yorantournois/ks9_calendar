@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { changeOf, newFor, otherOf, someone, summary, tidings, type Logged, type LogRow } from '../lib/log.ts'
+import { changeOf, counted, newFor, otherOf, someone, summary, tidings, type Logged, type LogRow } from '../lib/log.ts'
 import { BOTH, PEOPLE } from '../lib/types.ts'
 
 const [su, yo] = PEOPLE.map(p => p.id)
@@ -34,7 +34,7 @@ test('the overview of yesterday, and only of yesterday', () => {
   const r = (n: number, by: string | null, what: string, p = {}) => ({ what, itemId: `i${n}`, key: '', kind: 'todo', title: `T${n}`, sub: '', who: null, day: null, time: null, by, at: '', ...p }) as Logged
   const log = { day: '2027-01-01', rows: [r(1, su, 'done'), r(2, yo, 'done'), r(3, yo, 'done'), ...[4, 5, 6].map(n => r(n, su, 'listed', { sub: 'Groceries' })), r(7, null, 'added'), r(8, su, 'moved')] }
   const s = summary(log, '2027-01-02')
-  assert.deepEqual(s.people, [{ by: su, done: 1, added: 1 }, { by: yo, done: 2, added: 0 }, { by: null, done: 0, added: 1 }])
-  assert.deepEqual(s.groups.map(g => [g.id, g.rows.length]), [['done', 3], ['added', 2], ['moved', 1]]); assert.equal(s.groups[1].rows[0].title, 'T4, T5, T6'); assert.equal(s.groups[1].rows[0].sub, 'On Groceries')
-  assert.equal(summary(log, '2027-01-03').groups.length, 0); assert.equal(summary(undefined, '2027-01-03').groups.length, 0)
+  assert.deepEqual(s.people.map(p => [p.by, p.done, p.added, p.rows.map(x => x.title)]), [[su, 1, 1, ['T1', 'T4, T5, T6', 'T8']], [yo, 2, 0, ['T2', 'T3']], [null, 0, 1, ['T7']]])
+  assert.deepEqual([s.done, s.added, s.other], [3, 2, 1]); assert.equal(counted(s), '3 done, 2 added'); assert.equal(counted({ done: 0, added: 0, other: 1 }), '1 change')
+  assert.equal(summary(log, '2027-01-03').people.length, 0); assert.equal(summary(undefined, '2027-01-03').people.length, 0)
 })

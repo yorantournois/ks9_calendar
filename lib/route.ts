@@ -89,12 +89,12 @@ export function openIn(routes: { person: string | null; route: Route }[]) {
   return { gaps: [...gaps.values()], sleeps: [...sleeps.values()] }
 }
 
-export const WAYS = [['Train', 'train'], ['Taxi', 'car'], ['Own car', 'car'], ['Rental car', 'car'], ['Bus or metro', 'other'], ['Someone drives us', 'car'], ['Walk', 'other']] as const
+export const WAYS = [['Train', 'train'], ['Taxi', 'car'], ['Shuttle or pickup', 'shuttle'], ['Own car', 'car'], ['Rental car', 'car'], ['Bus or metro', 'other'], ['Someone drives us', 'car'], ['Walk', 'other']] as const
 /** The plan that closes a gap. A time that does not fit the day of the flight belongs to the day before or after it. */
 export function planForGap(g: Gap, id: string, way: typeof WAYS[number], time: string | null, personId: string | null): Plan {
   const shift = !time || !g.limit ? 0 : g.before && time > g.limit ? -1 : g.after && time < g.limit ? 1 : 0
   return {
-    id, kind: 'travel', title: `${way[0]} ${g.to === 'Home' ? 'home' : `to ${g.to}`}`.slice(0, 200), date: addDays(g.day, shift), time, zone: g.zone, endDate: null, endTime: null, endZone: g.zone, place: '', toPlace: '', notes: '', personId, extras: [], step: g.key,
+    id, kind: 'travel', title: `${way[1] === 'shuttle' ? 'Shuttle' : way[0]} ${g.to === 'Home' ? 'home' : `to ${g.to}`}`.slice(0, 200), date: addDays(g.day, shift), time, zone: g.zone, endDate: null, endTime: null, endZone: g.zone, place: '', toPlace: '', notes: '', personId, extras: [], step: g.key,
     leg: { by: way[1], number: '', from: g.from.slice(0, 60), to: g.to.slice(0, 60), checkIn: null, terminal: '', spot: '', toTerminal: '', seat: '' },
   }
 }

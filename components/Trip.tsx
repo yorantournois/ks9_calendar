@@ -5,6 +5,7 @@ import { place } from '../lib/place.ts'
 import { AIRPORTS } from '../lib/airports.ts'
 import { connection, daysOf, endsAt, ideasOf, lockIn, locked, nightsOf, PAGE, pageOf, planFor, plansFor, sorted, startsAt, trips } from '../lib/trips.ts'
 import { inOrder, isFlight, openIn, planForGap, routesFor, WAYS, type Gap, type Night } from '../lib/route.ts'
+import { flightFor, isPickup, tellLeads } from '../lib/pickup.ts'
 import { BOTH, isFor, type Data, type Item, type Leg, type Plan, type PlanKind } from '../lib/types.ts'
 import { CITIES, cityOf, clockIn, hereZone, HOME_ZONE, lasting } from '../lib/zones.ts'
 import { priors, type Entry } from '../lib/occurrences.ts'
@@ -20,7 +21,7 @@ import Sheet from './Sheet.tsx'
 
 const ICONS: Record<PlanKind, string> = { travel: 'M3 13.500 21 5l-5 15-4-6zM12 14l9-9', stay: 'M4 19V6M4 16h16v3M20 16v-3a3 3 0 0 0-3-3h-6v6M7.500 10.500h.01', activity: 'M4 8h16v3a1.500 1.500 0 0 0 0 3v3H4v-3a1.500 1.500 0 0 0 0-3zM14 8v9', other: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6' }
 const NAMES: Record<PlanKind, string> = { travel: 'Travel', stay: 'Stay', activity: 'Activity', other: 'Other' }
-const BY: Partial<Record<Leg['by'], string>> = { train: 'M7 4h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 11h14M9 14.200h.01M15 14.200h.01M8 17l-2 3M16 17l2 3', car: 'M4 16v-4l2-5.500h12l2 5.500v4zM4 12h16M7 16v2.500M17 16v2.500M7.500 14h.01M16.500 14h.01', other: 'M4 12h15M13 6l6 6-6 6' }
+const BY: Partial<Record<Leg['by'], string>> = { shuttle: 'M3 7a2 2 0 0 1 2-2h11l5 6v5H3zM3 11h18M9 5v6M15 5v6M7.500 16v2.500M16.500 16v2.500', train: 'M7 4h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 11h14M9 14.200h.01M15 14.200h.01M8 17l-2 3M16 17l2 3', car: 'M4 16v-4l2-5.500h12l2 5.500v4zM4 12h16M7 16v2.500M17 16v2.500M7.500 14h.01M16.500 14h.01', other: 'M4 12h15M13 6l6 6-6 6' }
 const Icon = ({ kind, by }: { kind: PlanKind; by?: Leg['by'] }) => <svg className="planicon" viewBox="0 0 24 24" aria-hidden><path d={(kind === 'travel' && by && BY[by]) || ICONS[kind]} /></svg>
 const short = (d: string) => fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })
 type View = 'days' | 'ideas' | PlanKind
@@ -83,6 +84,15 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
     if (!(await send({ action: 'save', isNew: false, item: { ...trip, leads: [...trip.leads, ...made.map(x => x.lead)] } }))) await sendChecklists(send, trip, made)
     setFilling(false)
   }
+  /** Saves or deletes a plan. A pickup brings its to-do along: sending them the flight number. */
+  const sendPlan: Send = async body => {
+    const error = await send(body)
+    if (error || (body.action !== 'savePlan' && body.action !== 'deletePlan')) return error
+    const plan = body.action === 'savePlan' ? (body.plan as Plan) : null, leads = tellLeads(trip, plan?.id ?? String(body.planId), plan, now)
+    // The plan itself is saved by now, so when this fails the app says so by itself.
+    if (leads && leads.length <= MAX_LEADS) await send({ action: 'save', isNew: false, item: { ...trip, leads } })
+    return error
+  }
   const viewed = mine.find(p => p.id === viewing)
   const here = hereZone(), abroad = here !== HOME_ZONE
   return (
@@ -123,8 +133,8 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
       {paper === 'edit' && <PageSheet trip={trip} send={send} close={() => setPaper('')} />}
       {paper === 'files' && page && <DetailsSheet item={page} close={() => setPaper('')} edit={() => setPaper('edit')} />}
       {choosing && !edit && <Sheet title="Where do you sleep?" close={() => setChoosing(null)}><div className="details"><p className="explain">{nightsLine(choosing)}. Pick one of your ideas, or add something else.</p><ul className="ideas">{beds.map(p => <IdeaRow key={p.id} {...props} plan={p} pick={() => pick(p, choosing)} />)}</ul><button type="button" className="chip new" onClick={() => newStay(choosing)}>+ Something else</button></div></Sheet>}
-      {asking && !edit && <GapSheet key={asking.key} gap={asking} trip={trip} send={send} close={() => setAsking(null)} more={plan => { setAsking(null); setEdit({ plan, isNew: true }) }} />}
-      {edit && <PlanSheet key={edit.plan.id} {...edit} trip={trip} data={data} send={send} lock={p => lockIn(trip, p, now, free)} close={() => { setEdit(null); setViewing('') }} />}
+      {asking && !edit && <GapSheet key={asking.key} gap={asking} trip={trip} send={sendPlan} close={() => setAsking(null)} more={plan => { setAsking(null); setEdit({ plan, isNew: true }) }} />}
+      {edit && <PlanSheet key={edit.plan.id} {...edit} trip={trip} data={data} send={sendPlan} lock={p => lockIn(trip, p, now, free)} close={() => { setEdit(null); setViewing('') }} />}
       {viewed && !edit && <PlanView key={viewed.id} {...props} plan={viewed} close={() => setViewing('')} edit={() => setEdit({ plan: viewed, isNew: false })} pick={() => pick(viewed)} />}
       {about && <DetailsSheet item={trip} close={() => setAbout(false)} edit={() => { setAbout(false); open(trip) }} />}
     </main>
@@ -164,12 +174,23 @@ function GapSheet({ gap: g, trip, send, close, more }: { gap: Open<Gap>; trip: I
         {g.big && <button type="button" className="chip" onClick={() => more({ ...blankPlan(trip, 'travel', g.day), date: g.day, personId: g.person })}>Flight</button>}
         {WAYS.map(w => <button type="button" key={w[0]} className="chip" aria-pressed={way === w} onClick={() => { setWay(w); setError('') }}>{w[0]}</button>)}
         <button type="button" className="chip" onClick={() => more({ ...plan(['', 'other'] as unknown as typeof WAYS[number]), title: '' })}>Something else</button></div>
-      {way && <label>Leave at, if you know<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>}
+      {way?.[1] === 'shuttle' && <PickupNote trip={trip} plan={plan(way)} />}
+      {way && <label>{way[1] === 'shuttle' ? 'Pickup at, if you know' : 'Leave at, if you know'}<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>}
       {error && <p className="error" role="alert">{error}</p>}
       {way && <button type="button" className="chip new" onClick={() => more(plan(way))}>+ Add a ticket, QR code or details</button>}
       <button className="primary" disabled={busy}>Save</button>
     </form>
   </Sheet>
+}
+
+/** "KS 204, lands 15:50": what a driver wants to know. */
+const flightLine = (p: Plan, plans: Plan[]) => { const x = isPickup(p) ? flightFor(p, plans) : null
+  return x ? `${x.flight.leg!.number || x.flight.title}${x.landing ? (x.flight.endTime ? `, lands ${x.flight.endTime}` : '') : x.flight.time ? `, leaves ${x.flight.time}` : ''}` : '' }
+/** Says beforehand that a to-do comes along. */
+function PickupNote({ trip, plan }: { trip: Item; plan: Plan }) {
+  const x = flightFor(plan, trip.plans ?? [])
+  if (!isPickup(plan) || !tellLeads(trip, plan.id, plan, clockIn(hereZone(), Date.now()).day)?.some(l => !trip.leads.includes(l))) return null
+  return <p className="explain">They usually need your flight number{x?.flight.leg!.number && `, ${x.flight.leg!.number}`}. You get a to-do to send it before you leave.</p>
 }
 
 type RowProps = { trip: Item; data: Data; at: number; plans: Plan[]; plan: Plan; open: (p: Plan) => void }
@@ -228,7 +249,7 @@ function PlanRow({ trip, data, at, plans, plan: p, open, dated }: RowProps & { d
   const bits = p.kind === 'stay' ? [`${short(p.date)} to ${p.endDate ? short(p.endDate) : ''}, ${nights} night${nights > 1 ? 's' : ''}`, [p.time && `in from ${p.time}`, p.endTime && `out by ${p.endTime}`].filter(Boolean).join(', ')] : leg ? [[dated && short(p.date), leg.number].filter(Boolean).join(', ')] : p.kind === 'other' ? [] : ride ? [[dated && short(p.date), route(p)].filter(Boolean).join(', '), `${p.leg!.from} to ${p.leg!.to.replace(/^Home$/, 'home')}`] : [dated && short(p.date), route(p)]
   return <><li className="row plan" data-past={p.kind !== 'other' && endsAt(p) < at}>
     <Icon kind={p.kind} by={p.leg?.by} />
-    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span>{bits.filter(Boolean).map(b => <span key={String(b)} className="sub">{b}</span>)}{leg && <LegLine plan={p} />}{leg && dated && <Facts plan={p} />}<Inside plan={p} /></button>
+    <div className="cellbody"><button className="body" onClick={() => open(p)}><span className="title">{p.title}</span>{bits.filter(Boolean).map(b => <span key={String(b)} className="sub">{b}</span>)}{flightLine(p, plans) && <span className="sub">Flight {flightLine(p, plans)}</span>}{leg && <LegLine plan={p} />}{leg && dated && <Facts plan={p} />}<Inside plan={p} /></button>
       {dated && [where, to].map((w, i) => w && <a key={i} className="where" href={w.url} target="_blank" rel="noreferrer"><Pin /><span>{w.label || 'Open in Google Maps'}</span></a>)}
       {dated && p.kind !== 'other' && p.extras.length > 0 && <DetailsButton item={p} show={() => open(p)} />}</div>
     <Who trip={trip} data={data} plan={p} />
@@ -246,6 +267,7 @@ function PlanView({ trip, data, plans, plan: p, close, edit, pick }: RowProps & 
       <div><p className="explain">{line}{person && `, ${person.id === BOTH ? 'for both' : `for ${person.name}`}`}</p>
         {leg && <><LegLine plan={p} big /><Facts plan={p} /></>}
         {p.kind === 'stay' && !p.idea && <span className="facts2"><span><small>Check-in</small><b>{short(p.date)}{p.time && `, from ${p.time}`}</b></span>{p.endDate && <span><small>Check-out</small><b>{short(p.endDate)}{p.endTime && `, before ${p.endTime}`}</b></span>}</span>}
+        {flightLine(p, plans) && <span className="facts2"><span><small>Flight number to send them</small><b>{flightLine(p, plans)}</b></span></span>}
         {next && <p className="then">Then {next.to.title} at {next.to.time}, after a layover of {lasting(next.wait)}</p>}</div>
       {pictures.length > 0 && <Tickets tickets={pictures} what={p.kind === 'stay' || p.kind === 'other' ? 'file' : 'ticket'} />}
       <Extras extras={texts} />
@@ -304,7 +326,7 @@ function PlanSheet({ plan, isNew, pick, trip, data, send, lock, close }: Edit & 
   /** A known airport brings its time zone. */
   const setCode = (side: 'from' | 'to', v: string) => { const code = flight && /^[a-z]{3}$/i.test(v.trim()) ? v.trim().toUpperCase() : v, zone = flight ? AIRPORTS[code]?.zone : undefined
     set({ leg: { ...leg, [side]: code }, ...(zone && (side === 'from' ? { zone, ...(!leg.to && { endZone: zone }) } : { endZone: zone })) }) }
-  const title = p.title.trim() || (travel && leg.to ? `${flight ? 'Flight' : leg.by === 'train' ? 'Train' : 'Trip'} to ${cityAt(leg, 'to') || leg.to}` : '')
+  const title = p.title.trim() || (travel && leg.to ? `${flight ? 'Flight' : leg.by === 'train' ? 'Train' : leg.by === 'shuttle' ? 'Shuttle' : 'Trip'} to ${cityAt(leg, 'to') || leg.to}` : '')
   const setKind = (kind: PlanKind) => set({ kind, ...(kind === 'travel' && !p.leg && { leg: blankLeg }), endDate: kind === 'stay' ? p.endDate ?? addDays(p.date, 1) : null, ...(kind !== 'travel' && { endZone: p.zone, toPlace: '' }) })
   const setDate = (date: string) => date && set({ date, endDate: p.endDate && p.endDate <= date ? (stay ? addDays(date, 1) : null) : p.endDate })
   async function run(body: Record<string, unknown>) { setBusy(true); const e = await send(body); if (e) { setError(e); setBusy(false) } else close() }
@@ -314,7 +336,7 @@ function PlanSheet({ plan, isNew, pick, trip, data, send, lock, close }: Edit & 
       {!other && !pick && <Switch label="Is it decided?" value={idea ? 'idea' : 'sure'} options={[['sure', 'Planned'], ['idea', 'Just an idea']]} onPick={v => (v === 'idea' ? set({ idea: true }) : idea && setP(o => lock(o)))} />}
       <input className="name" data-focus={isNew || undefined} value={p.title} maxLength={200} aria-label="Name" placeholder={travel ? title || 'Name, or just fill in where to' : stay ? 'Name of the hotel' : other ? 'Name, like Travel insurance' : 'What are you going to do?'} onChange={e => set({ title: e.target.value })} />
       {travel && <>
-        <div className="chips" role="group" aria-label="How?">{([['flight', 'Flight'], ['train', 'Train'], ['car', 'Car'], ['other', 'Other']] as [Leg['by'], string][]).map(([v, l]) => <button type="button" key={v} className="chip" aria-pressed={leg.by === v} onClick={() => setLeg({ by: v })}>{l}</button>)}</div>
+        <div className="chips" role="group" aria-label="How?">{([['flight', 'Flight'], ['train', 'Train'], ['car', 'Car'], ['shuttle', 'Shuttle or pickup'], ['other', 'Other']] as [Leg['by'], string][]).map(([v, l]) => <button type="button" key={v} className="chip" aria-pressed={leg.by === v} onClick={() => setLeg({ by: v })}>{l}</button>)}</div>
         <div className="pair"><label>{flight ? 'From (airport code)' : 'From'}<input value={leg.from} maxLength={60} autoCapitalize={flight ? 'characters' : 'words'} autoComplete="off" placeholder={flight ? 'AMS' : ''} onChange={e => setCode('from', e.target.value)} /></label>
           <label>{flight ? 'To (airport code)' : 'To'}<input value={leg.to} maxLength={60} autoCapitalize={flight ? 'characters' : 'words'} autoComplete="off" placeholder={flight ? 'JFK' : ''} onChange={e => setCode('to', e.target.value)} /></label></div>
         {flight && (cityAt(leg, 'from') || cityAt(leg, 'to')) && <p className="explain">{[cityAt(leg, 'from'), cityAt(leg, 'to')].filter(Boolean).join(' to ')}. The time zone is filled in.</p>}
@@ -326,7 +348,8 @@ function PlanSheet({ plan, isNew, pick, trip, data, send, lock, close }: Edit & 
         <label>{travel ? 'Time' : stay ? 'Before' : 'Ends at'}<input type="time" value={p.endTime ?? ''} onChange={e => set({ endTime: e.target.value || null })} /></label></div></>}
       {travel && !idea && <Zone label="Time zone where you arrive" value={p.endZone} set={endZone => set({ endZone })} />}
       {travel && !idea && p.time && p.endTime && <p className="explain">{endsAt(p) > startsAt(p) ? `Takes ${lasting(endsAt(p) - startsAt(p))}.` : 'This arrives before it leaves. Check the dates and time zones.'}</p>}
-      {travel && !idea && leg.by !== 'car' && <fieldset><legend>{flight ? 'Flight details' : 'Details of the journey'}</legend>
+      {travel && <PickupNote trip={trip} plan={{ ...p, title: title || 'the pickup' }} />}
+      {travel && !idea && leg.by !== 'car' && leg.by !== 'shuttle' && <fieldset><legend>{flight ? 'Flight details' : 'Details of the journey'}</legend>
         <div className="pair"><label>{flight ? 'Flight number' : 'Number'}<input value={leg.number} maxLength={20} onChange={e => setLeg({ number: e.target.value })} /></label><label>Check-in at<input type="time" value={leg.checkIn ?? ''} onChange={e => setLeg({ checkIn: e.target.value || null })} /></label></div>
         <div className="pair">{flight && <label>Terminal<input value={leg.terminal} maxLength={20} onChange={e => setLeg({ terminal: e.target.value })} /></label>}<label>{leg.by === 'train' ? 'Platform' : 'Gate'}<input value={leg.spot} maxLength={20} onChange={e => setLeg({ spot: e.target.value })} /></label></div>
         <div className="pair"><label>Seat<input value={leg.seat} maxLength={40} onChange={e => setLeg({ seat: e.target.value })} /></label>{flight && <label>Arrival terminal<input value={leg.toTerminal} maxLength={20} onChange={e => setLeg({ toTerminal: e.target.value })} /></label>}</div>

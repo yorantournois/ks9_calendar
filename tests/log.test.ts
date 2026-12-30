@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { changeOf, counted, newFor, otherOf, someone, summary, tidings, type Logged, type LogRow } from '../lib/log.ts'
+import { changeOf, counted, someone, summary, type Logged } from '../lib/log.ts'
 import { BOTH, PEOPLE } from '../lib/types.ts'
 
 const [su, yo] = PEOPLE.map(p => p.id)
@@ -23,13 +23,7 @@ test('ticking, taking it back, and lists', () => {
   assert.deepEqual(rows({ action: 'addEntry', listId: 'x', entry: { id: 'e', text: ' Milk ' } }, { list: 'Groceries' }), [['listed', 'Milk', '', null]])
   assert.deepEqual(rows({ action: 'status', id: 'a' }, was), [])
 })
-test('who is told, and what', () => {
-  const r = (p: Partial<LogRow>): LogRow => ({ what: 'added', itemId: 'a', key: '', kind: 'todo', title: 'Call', sub: '', who: yo, day: null, time: null, by: su, ...p })
-  assert.equal(otherOf(null), null); assert.equal(someone(BOTH), null); assert.equal(someone('x'), null)
-  assert.equal(newFor([r({}), r({ who: su }), r({ who: BOTH }), r({ by: yo }), r({ by: null }), r({ what: 'done' })], yo).length, 1)
-  assert.deepEqual(tidings([r({ day: '2027-01-02', time: '10:00' })], '2027-01-01'), { title: 'New from Su: Call', body: 'Tomorrow at 10:00' })
-  assert.deepEqual(tidings([r({}), r({ title: 'B' }), r({ title: 'C' }), r({ title: 'D' })], '2027-01-01'), { title: '4 new things from Su', body: 'Call, B, C and 1 more' })
-})
+test('only the two who live here can have done something', () => { assert.equal(someone(su), su); assert.equal(someone(BOTH), null); assert.equal(someone('x'), null) })
 test('the overview of yesterday, and only of yesterday', () => {
   const r = (n: number, by: string | null, what: string, p = {}) => ({ what, itemId: `i${n}`, key: '', kind: 'todo', title: `T${n}`, sub: '', who: null, day: null, time: null, by, at: '', ...p }) as Logged
   const log = { day: '2027-01-01', rows: [r(1, su, 'done'), r(2, yo, 'done'), r(3, yo, 'done'), ...[4, 5, 6].map(n => r(n, su, 'listed', { sub: 'Groceries' })), r(7, null, 'added'), r(8, su, 'moved')] }

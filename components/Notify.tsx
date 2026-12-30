@@ -1,7 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { PEOPLE } from '../lib/types.ts'
-import { otherOf } from '../lib/log.ts'
 import { getMe, setMe } from './me.ts'
 
 const bytes = (key: string) => Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
@@ -62,7 +61,7 @@ export default function Notify({ me }: { me: string }) {
       {state === 'blocked' && <p>Notifications of this app are blocked on this phone. Allow them in the settings of your phone, under Notifications or Apps, and open this screen again.</p>}
       {state === 'off' && <><p className="explain">Off. Each phone has its own switch.</p><button type="button" className="primary" disabled={busy} onClick={on}>{busy ? 'Turning on…' : 'Turn on for this phone'}</button></>}
       {state === 'on' && <><p className="explain">On. You can set a reminder on any event, to-do or prior with a date.</p>
-        <p className="explain">{me ? `This phone gets the reminders for ${PEOPLE.find(p => p.id === me)?.name}, for both, and for things nobody is assigned to. And a message when ${PEOPLE.find(p => p.id === otherOf(me))?.name} adds something for you.` : 'Until you choose whose phone this is, it gets all reminders.'}</p>
+        <p className="explain">{me ? `This phone gets the reminders for ${PEOPLE.find(p => p.id === me)?.name}, for both, and for things nobody is assigned to.` : 'Until you choose whose phone this is, it gets all reminders.'}</p>
         <button type="button" className="link" disabled={busy} onClick={off}>Turn off for this phone</button></>}
       {error && <p className="error" role="alert">{error}</p>}
     </div>

@@ -9,7 +9,7 @@ import { clockIn, HOME_ZONE } from '../../../lib/zones.ts'
 import { nest, nestAfter, unnest, withStatus } from '../../../lib/nest.ts'
 import { after } from 'next/server'
 import type pg from 'pg'
-import { record, tell, wasBefore, yesterday } from '../../../lib/changes.ts'
+import { record, wasBefore, yesterday } from '../../../lib/changes.ts'
 import { planReminders } from '../../../lib/reminders.ts'
 import { sweep } from '../../../lib/store.ts'
 import { syncPickups } from '../../../lib/sync.ts'
@@ -377,8 +377,7 @@ export const POST = (req: Request) => guarded(async () => {
       break
     default: throw new Invalid('Unknown request.')
   }
-  const noted = await record(b, was).catch(e => { console.error('log not written', e); return [] })
-  after(() => tell(noted).catch(e => console.error('other not told', e)))
+  await record(b, was).catch(e => console.error('log not written', e))
   after(remindLater)
   return all()
 })

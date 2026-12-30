@@ -1,11 +1,11 @@
-import { addDays, relative } from './dates.ts'
+import { addDays } from './dates.ts'
 import { isTrip } from './trips.ts'
 import { BOTH, PEOPLE, type Item, type Plan } from './types.ts'
 
 /**
  * One thing somebody did. Titles are written down as they were, since what it is about can be gone later.
  * by: who did it, null when that phone never said whose it is. who: whom it is for. sub: the event or list it belongs to.
- * day and time: when it is for. The log only exists for the overview of yesterday, and to tell the other about something new.
+ * day and time: when it is for. The log only exists for the overview of yesterday.
  */
 export type LogRow = { what: 'added' | 'given' | 'done' | 'skipped' | 'moved' | 'removed' | 'listed'; itemId: string; key: string; kind: 'todo' | 'event' | 'trip' | 'birthday' | 'list' | 'plan' | 'entry'; title: string; sub: string; who: string | null; day: string | null; time: string | null; by: string | null }
 export type Logged = LogRow & { at: string }
@@ -57,19 +57,8 @@ export function changeOf(b: any, was: Was): Change {
 /** Removing or moving something that was only added that day says nothing: then it was just made that way. */
 export const needless = (what: LogRow['what']) => what === 'removed' || what === 'moved'
 
-/** The other one of the two, or null when it is not known who asks. */
-export const otherOf = (by: string | null) => (by === PEOPLE[0].id ? PEOPLE[1].id : by === PEOPLE[1].id ? PEOPLE[0].id : null)
 /** Someone who lives here, or null; 'Both' cannot do anything. */
 export const someone = (v: unknown): string | null => (typeof v === 'string' && v !== BOTH && PEOPLE.some(p => p.id === v) ? v : null)
-export const newFor = (rows: LogRow[], person: string) => rows.filter(r => (r.what === 'added' || r.what === 'given') && r.who === person && r.by === otherOf(person))
-/** The notification about what the other one gave you, all of the last minutes in one. */
-export function tidings(rows: LogRow[], now: string): { title: string; body: string } {
-  const from = PEOPLE.find(p => p.id === rows[0].by)?.name, one = rows[0]
-  const when = one.day ? `${relative(one.day, now)}${one.time ? ` at ${one.time}` : ''}` : ''
-  const names = rows.slice(0, 3).map(r => r.title).join(', ')
-  return rows.length === 1 ? { title: `New from ${from}: ${one.title}`, body: [when, one.sub && `For ${one.sub}`].filter(Boolean).join(', ') || (one.kind === 'todo' ? 'A to-do for you' : 'For you') }
-    : { title: `${rows.length} new things from ${from}`, body: names + (rows.length > 3 ? ` and ${rows.length - 3} more` : '') }
-}
 
 export type Person = { by: string | null; done: number; added: number; rows: Logged[] }
 /** The order things stand in: what got done first. */

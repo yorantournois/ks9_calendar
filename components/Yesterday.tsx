@@ -42,6 +42,6 @@ function Text({ r, now }: { r: Logged; now: string }) {
 export function WhoseCard() {
   const me = useMe()
   if (me) return null
-  return <section className="whose"><h2>Whose phone is this?</h2><p className="explain">Then you can both see who added or did something, and get a message when the other has something for you.</p>
+  return <section className="whose"><h2>Whose phone is this?</h2><p className="explain">Then you can both see who added or did something.</p>
     <div className="chips">{PEOPLE.slice(0, 2).map(p => <button key={p.id} className={`chip c-${p.color}`} onClick={() => setMe(p.id)}><i aria-hidden />{p.name}</button>)}</div></section>
 }

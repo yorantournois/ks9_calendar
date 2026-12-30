@@ -59,7 +59,7 @@ function sampleTrip(): Item {
 function liveTrip(): Item {
   const at = (min: number, zone: string) => clockIn(zone, Date.now() + min * 6e4), a = at(-170, AMS), b = at(-62, AMS), c = at(38, LON), d = at(85, LON)
   const plan = (p: Partial<Plan> & Pick<Plan, 'id' | 'kind' | 'title' | 'date'>): Plan => ({ time: null, zone: LON, endDate: null, endTime: null, endZone: p.zone ?? LON, place: '', toPlace: '', notes: '', personId: null, extras: [], ...p })
-  return { ...sampleTrip(), id: id(991), title: 'London, right now', date: a.day, endDate: addDays(a.day, 6), leads: [], plans: [
+  return { ...sampleTrip(), id: id(991), title: 'London', date: a.day, endDate: addDays(a.day, 6), leads: [], plans: [
     plan({ id: 'cab', kind: 'travel', title: 'Taxi to Schiphol', date: a.day, time: a.time, zone: AMS, leg: leg('taxi', '', 'Home', 'Schiphol'), step: 'home>air' }),
     plan({ id: 'air', kind: 'travel', title: 'Flight to London', date: b.day, time: b.time, zone: AMS, endDate: c.day === b.day ? null : c.day, endTime: c.time, endZone: LON, leg: leg('flight', 'KS 303', 'AMS', 'LHR', null, '2', 'D8', '9A, 9B', '4') }),
     plan({ id: 'tube', kind: 'travel', title: 'Shuttle to the hotel', date: d.day, time: d.time, leg: leg('shuttle', '', 'London Heathrow airport', 'Hotel in London'), step: 'air>inn' }),
@@ -347,7 +347,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 00:04</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 00:07</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button></div>
     {account ? <App /> : <><p className="previewnote">Any password works here. Don’t use your real one.</p><Login /></>}
   </>
 }

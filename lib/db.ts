@@ -133,6 +133,9 @@ async function setup(pool: pg.Pool) {
     // Once: your own order in a list. Without one, an entry comes after the others.
     const v23 = await c.query(`insert into meta values ('listorder') on conflict do nothing`)
     if (v23.rowCount) await c.query('alter table list_entries add column if not exists sort int')
+    // Once: the lists themselves in your own order.
+    const v24 = await c.query(`insert into meta values ('listsorder') on conflict do nothing`)
+    if (v24.rowCount) await c.query('alter table lists add column if not exists sort int')
     // Notifications: the phones that want them, and the keys to send them with.
     await c.query(`create table if not exists settings (key text primary key, value jsonb not null)`)
     await c.query(`create table if not exists phones (endpoint text primary key, p256dh text not null, auth text not null, created_at timestamptz not null default now())`)

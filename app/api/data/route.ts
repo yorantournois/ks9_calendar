@@ -93,7 +93,7 @@ async function all() {
     q('select item_id "itemId", key, at, skipped from done order by at desc'),
     q(`select l.id, l.name, l.kind, l.item_id "itemId", l.lead_id "leadId", l.closed_key "closedKey", coalesce((select jsonb_agg(jsonb_build_object(
       'id', e.id, 'text', e.text, 'checked', e.checked, 'late', coalesce(e.created_at > l.closed_at, false)) order by e.sort nulls last, e.created_at, e.id)
-      from list_entries e where e.list_id = l.id), '[]') entries, exists (select 1 from list_entries e where e.list_id = l.id and e.sort is not null) own from lists l order by l.created_at, l.id`),
+      from list_entries e where e.list_id = l.id), '[]') entries, exists (select 1 from list_entries e where e.list_id = l.id and e.sort is not null) own from lists l order by l.sort nulls last, l.kind = 'checklist', l.created_at, l.id`),
     q('select id, name, place from places order by name, id'),
   ])
   return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows, places: places.rows }, { headers: { 'Cache-Control': 'no-store' } })
@@ -348,6 +348,10 @@ export const POST = (req: Request) => guarded(async () => {
     case 'uncheckAll':
       if (!isId(b.id)) throw new Invalid('Unknown list.')
       await q('update list_entries set checked = false where list_id = $1', [b.id])
+      break
+    case 'sortLists':
+      if (!Array.isArray(b.ids) || !b.ids.every(isId)) throw new Invalid('Unknown list.')
+      await q('update lists l set sort = x.n from unnest($1::uuid[]) with ordinality x(id, n) where l.id = x.id', [b.ids])
       break
     case 'sortEntries':
       if (!isId(b.listId) || !Array.isArray(b.ids) || !b.ids.every(isId)) throw new Invalid('Unknown list item.')

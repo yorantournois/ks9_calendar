@@ -1,5 +1,5 @@
 'use client'
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { fmt } from '../lib/dates.ts'
 import { PACKING } from '../lib/packing.ts'
 import { forTrip, listsFor, listTurn, openEntries, reorder } from '../lib/lists.ts'
@@ -53,18 +53,17 @@ function target(l: List, { data, done, now }: Pick<Base, 'data' | 'done' | 'now'
 export default function Lists(p: Base) {
   const { data, send, openList } = p
   const [kind, setKind] = useState<ListKind>('list')
+  const sort = useSort(ids => send({ action: 'sortLists', ids: reorder(data.lists, ids).map(l => l.id) }, d => ({ ...d, lists: reorder(d.lists, ids) })))
   return (
-    <main>
+    <main ref={sort.box} data-moving={sort.moving}>
       <header className="month"><h1>Lists</h1></header>
       {!data.lists.length && <p className="empty">Collect things here as you think of them: groceries, a packing list, questions for the landlord.</p>}
-      {(['list', 'checklist'] as const).map(k => <Fragment key={k}>
-      {k === 'checklist' && data.lists.some(l => l.kind === k) && <section><h2>Checklists</h2></section>}
-      {data.lists.filter(l => l.kind === k).map(l => {
+      {data.lists.map(l => {
         const t = target(l, p), open = openEntries(l)
         // In your own order if there is one. Otherwise the newest first, so what was just added is always in sight. "1 more" would take the line of the item itself.
         const peek = (l.own ? open : [...open].reverse()).slice(0, open.length > PEEK + 1 ? PEEK : PEEK + 1)
         return (
-          <section key={l.id} className="listcard">
+          <section key={l.id} className="listcard" {...sort.line(l.id, 'lists')}>
             <button className="listhead" onClick={() => openList(l.id)}>
               <span className="title">{l.name}</span><span className="count">{count(l)}</span>
               {l.id === PACKING && !t && <span className="sub">For every trip</span>}
@@ -78,7 +77,6 @@ export default function Lists(p: Base) {
           </section>
         )
       })}
-      </Fragment>)}
       <section><h2>{kind === 'list' ? 'New list' : 'New checklist'}</h2>
         <Switch label="Kind of list" value={kind} options={KINDS} onPick={k => setKind(k as ListKind)} />
         <p className="explain">{EXPLAIN[kind]}</p>

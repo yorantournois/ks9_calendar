@@ -2,7 +2,7 @@ import { addDays } from './dates.ts'
 import { currentTurn, horizon, starts } from './occurrences.ts'
 import { PACKING } from './packing.ts'
 import { isTrip } from './trips.ts'
-import type { Data, Item, List, ListEntry } from './types.ts'
+import type { Data, Item, List } from './types.ts'
 
 /** Closes or reopens lists after a tick. Ticking a parent also closes the lists of its priors, since those go away with it. Lists of its posteriors (after) are left alone. */
 export function tickLists(lists: List[], itemId: string, key: string, done: boolean, after: string[] = []): List[] {
@@ -40,8 +40,8 @@ export const forTrip = (l: List, item: Item, leadId: string | null, now: string)
 export const listsFor = (data: Data, done: Set<string>, now: string, item: Item, leadId: string | null, start: string) =>
   data.lists.filter(l => forTrip(l, item, leadId, now) || l.itemId === item.id && l.leadId === leadId &&
     (l.closedKey === start + (leadId ? '|' + leadId : '') || listTurn(item, leadId, done, now) === start))
-/** Puts these entries in this order, in the places they had together. The others stay where they are. */
-export function reorder(entries: ListEntry[], ids: string[]): ListEntry[] {
+/** Puts these in this order, in the places they had together. The others stay where they are. */
+export function reorder<T extends { id: string }>(entries: T[], ids: string[]): T[] {
   const moved = [...new Set(ids)].flatMap(id => entries.find(e => e.id === id) ?? []), mine = new Set(moved)
   let n = 0
   return entries.map(e => (mine.has(e) ? moved[n++] : e))

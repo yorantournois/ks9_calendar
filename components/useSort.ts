@@ -25,7 +25,7 @@ export default function useSort(save: (ids: string[]) => void) {
   useEffect(() => () => stop.current(), [])
 
   function grab(e: React.PointerEvent<HTMLElement>, id: string) {
-    if (e.button !== 0 || !e.isPrimary) return
+    if (e.button !== 0 || !e.isPrimary || (e.target as Element).closest('.quick')) return
     stop.current()
     dropped.current = false
     const row = e.currentTarget, touch = e.pointerType !== 'mouse', from = { x: e.clientX, y: e.clientY }
@@ -37,7 +37,7 @@ export default function useSort(save: (ids: string[]) => void) {
       const by = Math.max(rows[0].top - me.top, Math.min(rows.at(-1)!.bottom - me.bottom, y - from.y + pane.scrollTop - top))
       // A line makes room once more than half of it is covered.
       const to = by < 0 ? rows.findIndex(r => me.top + by < (r.top + r.bottom) / 2) : rows.findLastIndex(r => me.bottom + by > (r.top + r.bottom) / 2)
-      show({ id, y: by, from: n, to, ids: rows.map(r => r.id), height })
+      show({ id, y: by, from: n, to, ids: rows.map(r => r.id), height: height + rows[1].top - rows[0].bottom })
     }
     const begin = () => {
       if (live.current || !row.isConnected) return
@@ -49,11 +49,14 @@ export default function useSort(save: (ids: string[]) => void) {
       navigator.vibrate?.(12)
       place()
       // Near the top or bottom a long list slides along.
+      const bar = pane.tagName === 'DIALOG' ? innerHeight : document.querySelector('nav')?.getBoundingClientRect().top ?? innerHeight, floor = bar > innerHeight / 2 ? bar : innerHeight
       const slide = () => {
         if (!live.current) return
-        const b = pane.getBoundingClientRect(), high = Math.max(b.top, 0), low = Math.min(b.bottom, innerHeight), edge = 64, before = pane.scrollTop
-        if (y < high + edge) pane.scrollTop -= 8
-        else if (y > low - edge) pane.scrollTop += 8
+        const b = pane.getBoundingClientRect(), high = Math.max(b.top, 0), low = Math.min(b.bottom, floor), edge = 64, before = pane.scrollTop
+        const gone = before - top
+        // Only as far as there are lines to pass.
+        if (y < high + edge && rows[0].top - gone < high + edge) pane.scrollTop -= 8
+        else if (y > low - edge && rows.at(-1)!.bottom - gone > low - edge) pane.scrollTop += 8
         if (pane.scrollTop !== before) place()
         frame = requestAnimationFrame(slide)
       }

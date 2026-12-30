@@ -21,7 +21,7 @@ import { BundleSheet } from './Bundle.tsx'
 import { DetailsButton, DetailsSheet } from './Details.tsx'
 import ExternalSheet from './ExternalSheet.tsx'
 import FollowSheet, { FollowRow } from './Follow.tsx'
-import useFilters, { chosen, EVENTS, EXTERNAL, groupOf, loadHomeFilter, noFilter, passes, passesBundle, passesPrior, saveHomeFilter, Switch, type Filter } from './Filters.tsx'
+import useFilters, { aboutEvents, chosen, EVENTS, EXTERNAL, groupOf, loadHomeFilter, noFilter, passes, passesBundle, passesPrior, REGULAR, saveHomeFilter, Switch, type Filter } from './Filters.tsx'
 import ItemSheet, { blank, newId, type Draft } from './ItemSheet.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import { Pin } from './Places.tsx'
@@ -189,7 +189,7 @@ export default function App() {
     if (tab === 'lists') { const box = document.getElementById('newlist'); box?.scrollIntoView({ block: 'center' }); return box?.focus() }
     const f = tab === 'todo' ? todoFilter : tab === 'calendar' ? calFilter : tab === 'board' ? boardFilter : noFilter
     const [only, more] = chosen(f, data)
-    const categoryId = !more && only && only !== EVENTS && only !== EXTERNAL && only !== 'birthday' && only !== 'holiday' ? only : null
+    const categoryId = !more && only && !aboutEvents([only]) ? only : null
     const item = blank(tab === 'todo' || tab === 'board' || categoryId ? 'todo' : 'event', tab === 'todo' || tab === 'board' ? null : tab === 'calendar' && day > now ? day : now)
     setDraft({ item: { ...item, categoryId, personId: f.who || null }, isNew: true, fixed: tab === 'todo' || tab === 'board' })
     setCompleted(false)
@@ -409,9 +409,11 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
   const list = byDay.get(day) ?? []
   const [more, setMore] = useState(false)
   // Pick-up days are in the calendar itself; here they would push everything else away.
-  const events = upcomingEvents(data.items.filter(i => !i.synced), now).filter(x => isFor(x.item.personId, filter.who)
-    // A filter on birthdays or holidays counts here too; one on to-do categories says nothing about events.
-    && (!filter.cats.some(c => c === 'birthday' || c === 'holiday') || passes(filter, x.item, data)))
+  const coming = upcomingEvents(data.items.filter(i => !i.synced), now).filter(x => isFor(x.item.personId, filter.who)
+    // A filter on kinds of events counts here too; one on to-do categories says nothing about them.
+    && (!aboutEvents(filter.cats) || passes(filter, x.item, data)))
+  const events = coming.filter(x => x.item.type !== 'holiday'), trips = coming.filter(x => x.item.type === 'holiday')
+  const wants = (...ids: string[]) => !aboutEvents(filter.cats) || filter.cats.some(c => ids.includes(c))
   return (
     <main>
       <header className="month">
@@ -436,10 +438,13 @@ function Calendar({ day, setDay, filter, setFilter, ...p }: Ctx & Filtered & { d
       <section><h2>{fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
         {list.length ? <ul>{list.map(e => <RowWithPriors key={e.id} {...p} e={e} />)}</ul> : day >= now && <p className="empty">{filters.active ? 'Nothing on this day with this filter.' : 'Nothing planned. Tap Add to put something on this day.'}</p>}
       </section>
-      <section><h2>Upcoming events</h2>
+      {wants(REGULAR, 'birthday') && <section><h2>Upcoming events</h2>
         {events.length ? <ul>{events.slice(0, more ? undefined : 5).map(x => <Row key={x.item.id} {...p} e={parent(x.item, x.start, false)} showDay />)}</ul> : <p className="empty">No events coming up{filter.who ? ' for this person' : ''}.</p>}
         {events.length > 5 && !more && <button className="link" onClick={() => setMore(true)}>Show all {events.length} events</button>}
-      </section>
+      </section>}
+      {wants('holiday') && (trips.length > 0 || filter.cats.includes('holiday')) && <section><h2>Upcoming trips</h2>
+        {trips.length ? <ul>{trips.map(x => <Row key={x.item.id} {...p} e={parent(x.item, x.start, false)} showDay />)}</ul> : <p className="empty">No trips coming up{filter.who ? ' for this person' : ''}.</p>}
+      </section>}
     </main>
   )
 }

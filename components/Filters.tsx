@@ -15,6 +15,11 @@ export type Filter = {
   repeats: '' | 'yes' | 'no'
 }
 export const EVENTS = 'events'
+/** In the calendar and on Home trips are apart, so there this is every event but those. Birthdays are in it. */
+export const REGULAR = 'regular'
+const KINDS = [EVENTS, REGULAR, 'external', 'birthday', 'holiday']
+/** Whether a filter says something about events, and not only about categories. */
+export const aboutEvents = (cats: string[]) => cats.some(c => KINDS.includes(c))
 /** Events from a calendar outside the app. */
 export const EXTERNAL = 'external'
 export const noFilter: Filter = { cats: [], who: '', when: '', statuses: [], hide: [], repeatToday: false, repeats: '' }
@@ -24,16 +29,16 @@ const KEY = 'ks9-home-filter'
 export function loadHomeFilter(): Filter {
   try {
     const f = JSON.parse(localStorage.getItem(KEY)!), strings = (v: unknown) => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : [])
-    return { ...noFilter, cats: strings(f.cats), statuses: strings(f.statuses).filter(x => STATUSES.some(s => s.id === x)), hide: strings(f.hide), when: ['dated', 'loose'].includes(f.when) ? f.when : '', repeatToday: f.repeatToday === true }
+    return { ...noFilter, cats: strings(f.cats).flatMap(c => (c === EVENTS ? [REGULAR, 'holiday'] : [c])), statuses: strings(f.statuses).filter(x => STATUSES.some(s => s.id === x)), hide: strings(f.hide), when: ['dated', 'loose'].includes(f.when) ? f.when : '', repeatToday: f.repeatToday === true }
   } catch { return noFilter }
 }
 export function saveHomeFilter(f: Filter) { try { localStorage.setItem(KEY, JSON.stringify(f)) } catch {} }
 export const groupOf = (i: Item) => (i.synced ? EXTERNAL : i.kind === 'event' ? EVENTS : i.categoryId ?? '')
 /** A category that was removed stops counting. */
-export const chosen = (f: Filter, data: Data) => f.cats.filter(c => !c || c === EVENTS || c === EXTERNAL || c === 'birthday' || c === 'holiday' || data.categories.some(x => x.id === c))
+export const chosen = (f: Filter, data: Data) => f.cats.filter(c => !c || KINDS.includes(c) || data.categories.some(x => x.id === c))
 export function passes(f: Filter, item: Item, data: Data) {
   const on = chosen(f, data)
-  return (!on.length || on.includes(groupOf(item)) || (!!item.type && on.includes(item.type)) || (!!item.partyOf && on.includes('birthday'))) && (!f.when || (f.when === 'dated') === !!item.date) && (!f.repeats || (f.repeats === 'yes') === (item.repeat !== 'none')) && (!f.statuses.length || item.kind === 'event' || f.statuses.includes(item.status))
+  return (!on.length || on.includes(groupOf(item)) || (!!item.type && on.includes(item.type)) || (!!item.partyOf && on.includes('birthday')) || (on.includes(REGULAR) && item.kind === 'event' && !item.synced && item.type !== 'holiday')) && (!f.when || (f.when === 'dated') === !!item.date) && (!f.repeats || (f.repeats === 'yes') === (item.repeat !== 'none')) && (!f.statuses.length || item.kind === 'event' || f.statuses.includes(item.status))
 }
 
 /** A prior goes along with its parent, but has a status of its own, and can have its own category. */
@@ -55,7 +60,7 @@ export default function useFilters({ data, filter, set, on, onCategories }: Prop
   const calendar = on === 'calendar', home = on === 'home', board = on === 'board'
   const withStatus = home || calendar || on === 'todo', withRepeat = home || board, withRepeats = board || on === 'todo' || on === 'done'
   const options = [
-    ...(board ? [] : [{ id: EVENTS, name: on === 'todo' || on === 'done' ? 'For events' : calendar || home ? 'All events' : 'Events', color: 'red' },
+    ...(board ? [] : [{ id: calendar || home ? REGULAR : EVENTS, name: on === 'todo' || on === 'done' ? 'For events' : 'Events', color: 'red' },
       ...(calendar || home ? [{ id: 'birthday', name: 'Birthdays', color: 'red' }, { id: 'holiday', name: 'Trips', color: 'trip' }] : []),
       ...(data.items.some(i => i.synced) ? [{ id: EXTERNAL, name: on === 'todo' || on === 'done' ? 'For external events' : 'External events', color: 'white' }] : [])]), ...data.categories,
     ...(!calendar && data.items.some(i => i.kind === 'todo' && !i.categoryId) ? [{ id: '', name: 'No category', color: 'grey' }] : []),

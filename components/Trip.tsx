@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { addDays, diffDays, fmt } from '../lib/dates.ts'
 import { place } from '../lib/place.ts'
 import { AIRPORTS } from '../lib/airports.ts'
-import { connection, daysOf, endsAt, ideasOf, lockIn, locked, nightsOf, nowIndex, PAGE, pageOf, plansOf, progress, sorted, startsAt, trips, underway } from '../lib/trips.ts'
+import { connection, daysFor, daysOf, endsAt, ideasOf, lockIn, locked, nightsOf, nowIndex, PAGE, pageOf, plansOf, progress, sorted, startsAt, trips, underway } from '../lib/trips.ts'
 import { inOrder, isFlight, planForGap, routeOf, WAYS, type Gap, type Night } from '../lib/route.ts'
 import { flightFor, isPickup, tellLeads } from '../lib/pickup.ts'
 import type { Data, Item, Leg, Plan, PlanKind } from '../lib/types.ts'
@@ -337,9 +337,10 @@ function PlanSheet({ plan, isNew, pick, trip, data, send, lock, close }: Edit & 
   const title = p.title.trim() || (travel && leg.to ? `${flight ? 'Flight' : leg.by === 'train' ? 'Train' : leg.by === 'shuttle' ? 'Shuttle' : 'Trip'} to ${cityAt(leg, 'to') || leg.to}` : '')
   const setKind = (kind: PlanKind) => set({ kind, ...(kind === 'travel' && !p.leg && { leg: blankLeg }), endDate: kind === 'stay' ? p.endDate ?? addDays(p.date, 1) : null, ...(kind !== 'travel' && { endZone: p.zone, toPlace: '' }) })
   const setDate = (date: string) => date && set({ date, endDate: p.endDate && p.endDate <= date ? (stay ? addDays(date, 1) : null) : p.endDate })
+  const within = daysFor(trip, plan)
   async function run(body: Record<string, unknown>) { setBusy(true); const e = await send(body); if (e) { setError(e); setBusy(false) } else close() }
   return <Sheet title={pick ? `Lock in ${p.title || NAMES[p.kind].toLowerCase()}` : idea ? `${isNew ? 'New' : 'Edit'} idea` : `${isNew ? 'New' : 'Edit'} ${other ? 'documents' : NAMES[p.kind].toLowerCase()}`} close={close}>
-    <form noValidate onSubmit={e => { e.preventDefault(); if (busy) return; if (!title) return setError('Give it a name first.'); run({ action: 'savePlan', tripId: trip.id, plan: { ...p, title, ...(other && { idea: undefined }) } }) }}>
+    <form noValidate onSubmit={e => { e.preventDefault(); if (busy) return; if (!title) return setError('Give it a name first.'); if (!within.fits(p)) return setError(`This trip is from ${short(trip.date!)} to ${short(trip.endDate ?? trip.date!)}. Pick days in between, or change the dates of the trip first.`); run({ action: 'savePlan', tripId: trip.id, plan: { ...p, title, ...(other && { idea: undefined }) } }) }}>
       <Switch label="What is it?" value={p.kind} options={(Object.keys(NAMES) as PlanKind[]).map(k => [k, NAMES[k]])} onPick={v => setKind(v as PlanKind)} />
       {!other && !pick && <Switch label="Is it decided?" value={idea ? 'idea' : 'sure'} options={[['sure', 'Planned'], ['idea', 'Just an idea']]} onPick={v => (v === 'idea' ? set({ idea: true }) : idea && setP(o => lock(o)))} />}
       <input className="name" data-focus={isNew || undefined} value={p.title} maxLength={200} aria-label="Name" placeholder={travel ? title || 'Name, or just fill in where to' : stay ? 'Name of the hotel' : other ? 'Name, like Travel insurance' : 'What are you going to do?'} onChange={e => set({ title: e.target.value })} />
@@ -349,10 +350,10 @@ function PlanSheet({ plan, isNew, pick, trip, data, send, lock, close }: Edit & 
           <label>{flight ? 'To (airport code)' : 'To'}<input value={leg.to} maxLength={60} autoCapitalize={flight ? 'characters' : 'words'} autoComplete="off" placeholder={flight ? 'JFK' : ''} onChange={e => setCode('to', e.target.value)} /></label></div>
         {flight && (cityAt(leg, 'from') || cityAt(leg, 'to')) && <p className="explain">{[cityAt(leg, 'from'), cityAt(leg, 'to')].filter(Boolean).join(' to ')}. The time zone is filled in.</p>}
       </>}
-      {!other && !idea && <><div className="pair"><label>{travel ? 'Leaves on' : stay ? 'Check-in' : 'Date'}<input type="date" value={p.date} onChange={e => setDate(e.target.value)} /></label>
+      {!other && !idea && <><div className="pair"><label>{travel ? 'Leaves on' : stay ? 'Check-in' : 'Date'}<input type="date" min={within.min} max={within.max} value={p.date} onChange={e => setDate(e.target.value)} /></label>
         <label>{stay ? 'From' : 'Time'}<input type="time" value={p.time ?? ''} onChange={e => set({ time: e.target.value || null })} /></label></div>
       <Zone label={travel ? 'Time zone where you leave' : 'Time zone'} value={p.zone} set={zone => set({ zone, ...(!travel || p.endZone === p.zone ? { endZone: zone } : {}) })} />
-      <div className="pair">{(travel || stay) && <label>{travel ? 'Arrives on' : 'Check-out'}<input type="date" min={p.date} value={p.endDate ?? p.date} onChange={e => set({ endDate: e.target.value > p.date ? e.target.value : stay ? addDays(p.date, 1) : null })} /></label>}
+      <div className="pair">{(travel || stay) && <label>{travel ? 'Arrives on' : 'Check-out'}<input type="date" min={p.date} max={within.max} value={p.endDate ?? p.date} onChange={e => set({ endDate: e.target.value > p.date ? e.target.value : stay ? addDays(p.date, 1) : null })} /></label>}
         <label>{travel ? 'Time' : stay ? 'Before' : 'Ends at'}<input type="time" value={p.endTime ?? ''} onChange={e => set({ endTime: e.target.value || null })} /></label></div></>}
       {travel && !idea && <Zone label="Time zone where you arrive" value={p.endZone} set={endZone => set({ endZone })} />}
       {travel && !idea && p.time && p.endTime && <p className="explain">{endsAt(p) > startsAt(p) ? `Takes ${lasting(endsAt(p) - startsAt(p))}.` : 'This arrives before it leaves. Check the dates and time zones.'}</p>}

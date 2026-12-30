@@ -80,7 +80,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
   const [picked, setPicked] = useState(false)
   const learn = picked && !event && it.categoryId && hit?.id !== it.categoryId ? candidates(it.title) : []
   const birthday = event && it.type === 'birthday', holiday = event && it.type === 'holiday'
-  const setType = (v: string) => set(v === 'birthday' ? { type: 'birthday', repeat: 'yearly', endDate: null, skips: [] } : { type: v === 'holiday' ? v : null, ...(v === 'holiday' && draft.isNew && !it.personId && { personId: BOTH }), ...((v === 'holiday' || birthday) && { repeat: 'none', skips: [] }) })
+  const setType = (v: string) => set(v === 'birthday' ? { type: 'birthday', repeat: 'yearly', endDate: null, skips: [] } : { type: v === 'holiday' ? v : null, ...(v === 'holiday' && !draft.item.place && { place: '' }), ...(v === 'holiday' && draft.isNew && !it.personId && { personId: BOTH }), ...((v === 'holiday' || birthday) && { repeat: 'none', skips: [] }) })
   /** What only the other kind has, kept until saving so that switching back and forth loses nothing. */
   const [kept, setKept] = useState<Partial<Item>>({})
   const turnInto = (kind: Item['kind']) => {
@@ -283,7 +283,8 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
             hint={`It waits under ${target.i.title}${it.date ? ' and loses its date' : ''}. When that is ${target.i.kind === 'event' ? 'over' : 'done'}, you pick the date.${target.i.repeat !== 'none' ? ' That repeats, so this comes after it every time.' : ''}`} />}
         </fieldset>
         {draft.isNew ? <NewLists data={data} links={links} setLinks={setLinks} /> : <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
-        <PlaceField value={it.place} set={place => set({ place })} places={data.places} send={send} />
+        {/* A trip goes to several places, which its stays know. One that had a location from before can still lose it. */}
+        {(!holiday || !!draft.item.place) && <PlaceField value={it.place} set={place => set({ place })} places={data.places} send={send} />}
         <DetailsField extras={it.extras} change={f => { setIt(x => ({ ...x, extras: f(x.extras) })); setError('') }} setBusy={setBusy} />
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
         {error && <p className="error" role="alert">{error}</p>}

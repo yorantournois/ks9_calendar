@@ -88,3 +88,9 @@ export function nowIndex(list: (Plan | { key: string })[], at: number): number {
   if (!underway(list[i] as Plan, at)) while (i > 0 && !timed(list[i - 1])) i--
   return i
 }
+
+/** The days a plan can have: those of the trip. One it already had may stay, like a taxi late on the evening before. */
+export function daysFor(trip: Item, was: Plan) {
+  const end = trip.endDate ?? trip.date!, wasEnd = was.endDate ?? was.date, min = was.date < trip.date! ? was.date : trip.date!, max = wasEnd > end ? wasEnd : end
+  return { min, max, fits: (p: Plan) => p.kind === 'other' || !!p.idea || (p.date >= min && (p.endDate ?? p.date) <= max) }
+}

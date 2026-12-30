@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inOrder, planForGap, routeOf, WAYS } from '../lib/route.ts'
 import { moment } from '../lib/zones.ts'
-import { beforeLeaving, lockIn, nowIndex, PAGE, locked, pageOf, plansOf, progress } from '../lib/trips.ts'
+import { beforeLeaving, daysFor, lockIn, nowIndex, PAGE, locked, pageOf, plansOf, progress } from '../lib/trips.ts'
 import { BOTH, type Item, type Plan } from '../lib/types.ts'
 import { cleanPlan } from '../lib/validate.ts'
 
@@ -77,4 +77,10 @@ test('now sits before what is going on or comes next', () => {
   const list = [f1, { key: 'x' }, f2, go('m', '2027-03-01', '18:00'), go('u', '2027-03-01', null)], at = (z: string, t: string) => moment('2027-03-01', t, z)
   assert.deepEqual([at(NL, '08:00'), at(NL, '10:30'), at(UK, '11:00'), at(UK, '14:00'), at(NY, '17:00'), at(NY, '22:00')].map(t => nowIndex(list, t)), [0, 0, 1, 2, 3, 4])
   assert.equal(progress(f1, at(NL, '10:45')), .5); assert.equal(progress(f1, at(NL, '09:00')), null); assert.equal(nowIndex([], 0), 0)
+})
+test('the days of a plan are those of the trip, but what it had may stay', () => {
+  const t = trip(), d = daysFor(t, h), move = (date: string, endDate: string | null) => d.fits({ ...h, date, endDate })
+  assert.deepEqual([d.min, d.max], ['2027-03-01', '2027-03-08']); assert.deepEqual([move('2027-03-01', '2027-03-08'), move('2027-02-28', '2027-03-02'), move('2027-03-07', '2027-03-09')], [true, false, false])
+  assert.equal(d.fits({ ...h, date: '2027-05-01', idea: true }), true)
+  const taxi = go('n', '2027-02-28', '22:30', { zone: NL }); assert.equal(daysFor(t, taxi).fits(taxi), true); assert.equal(daysFor(t, taxi).fits({ ...taxi, date: '2027-02-27' }), false)
 })

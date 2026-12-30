@@ -53,11 +53,12 @@ function sampleTrip(): Item {
 function liveTrip(): Item {
   const at = (min: number, zone: string) => clockIn(zone, Date.now() + min * 6e4), a = at(-170, AMS), b = at(-62, AMS), c = at(38, LON), d = at(85, LON)
   const plan = (p: Partial<Plan> & Pick<Plan, 'id' | 'kind' | 'title' | 'date'>): Plan => ({ time: null, zone: LON, endDate: null, endTime: null, endZone: p.zone ?? LON, place: '', toPlace: '', notes: '', personId: null, extras: [], ...p })
-  return { ...sampleTrip(), id: id(991), title: 'London, right now', date: a.day, endDate: addDays(a.day, 3), leads: [], plans: [
+  return { ...sampleTrip(), id: id(991), title: 'London, right now', date: a.day, endDate: addDays(a.day, 6), leads: [], plans: [
     plan({ id: 'cab', kind: 'travel', title: 'Taxi to Schiphol', date: a.day, time: a.time, zone: AMS, leg: leg('car', '', 'Home', 'Schiphol'), step: 'home>air' }),
     plan({ id: 'air', kind: 'travel', title: 'Flight to London', date: b.day, time: b.time, zone: AMS, endDate: c.day === b.day ? null : c.day, endTime: c.time, endZone: LON, leg: leg('flight', 'KS 303', 'AMS', 'LHR', null, '2', 'D8', '9A, 9B', '4') }),
     plan({ id: 'tube', kind: 'travel', title: 'Shuttle to the hotel', date: d.day, time: d.time, leg: leg('shuttle', '', 'London Heathrow airport', 'Hotel in London'), step: 'air>inn' }),
-    plan({ id: 'inn', kind: 'stay', title: 'Hotel in London', date: a.day, endDate: addDays(a.day, 3), place: 'Covent Garden, London' }),
+    plan({ id: 'show', kind: 'activity', title: 'Musical', date: addDays(a.day, 4), time: '19:30' }),
+    plan({ id: 'inn', kind: 'stay', title: 'Hotel in London', date: a.day, endDate: addDays(a.day, 6), place: 'Covent Garden, London' }),
   ] }
 }
 /** A picture that looks like a code but holds nothing. */
@@ -297,7 +298,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   return <>
-    <div className="previewbar"><span>V3 preview of 10:55, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
+    <div className="previewbar"><span>V3 preview of 10:57, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
     <App />
   </>
 }

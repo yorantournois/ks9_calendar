@@ -116,7 +116,10 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
           {/* Offered to a trip from before there were any, not to one where some were left out or are done. */}
           {absent.length === usualFor(trip.date!, now).length && absent.length > 0 && <button className="chip new" disabled={filling} onClick={fill}>{filling ? 'Adding…' : '+ Add the usual to-dos'}</button>}</li>}
         {days.map(({ day, n, leaving, landing, stay, list }) => (
-        <li key={day} data-now={day === now} data-past={day < now}>
+        // Halfway a stay with nothing planned is only a dot: the stay itself says from when to when.
+        stay.length && stay.every(p => p.date < day) && day !== now && !list.length && !leaving.length && !landing.length && !gapsOn(day).length && !sleepsOn(day).length
+          ? <li key={day} className="dot" data-stay data-past={day < now}><button aria-label={`${short(day)}, nothing planned. Add something`} onClick={() => add('activity', day)}><span aria-hidden>+</span></button></li>
+          : <li key={day} data-now={day === now} data-past={day < now} data-stay={stay.length > 0 || undefined}>
           <h3><b>{fmt(day, { weekday: 'short', day: 'numeric', month: 'short' })}</b>{day === now ? <span className="tag">Today</span> : n > 0 && <span>Day {n}</span>}<button className="link" aria-label={`Add something on ${short(day)}`} onClick={() => add('activity', day)}>+ Add</button></h3>
           {day === now && landing.some(p => underway(p, at)) && <ul>{line}</ul>}
           {landing.map(p => <button key={p.id} className="staying out" onClick={() => props.open(p)}><Icon kind="travel" by={p.leg?.by} /><span>Arrive {p.leg?.to && `in ${cityAt(p.leg, 'to') || p.leg.to} `}{p.endTime && <b>{p.endTime}</b>}, {p.title}</span></button>)}

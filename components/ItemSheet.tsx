@@ -6,6 +6,7 @@ import { candidates, guess, teach } from '../lib/guess.ts'
 import { firstTurn } from '../lib/kinds.ts'
 import { nest } from '../lib/nest.ts'
 import { leadMoment, starts } from '../lib/occurrences.ts'
+import { canRestart } from '../lib/late.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
 import { STATUSES, TYPE_NAMES, type Data, type EventType, type Extra, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
 import { nextColor } from '../lib/validate.ts'
@@ -214,6 +215,8 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
           {it.repeat !== 'none' && <>
             <Switch label="Until when" value={it.until ? 'date' : ''} options={[['', 'Forever'], ['date', 'Until a date']]} onPick={v => set({ until: v ? it.until ?? addDays(it.date! > now ? it.date! : now, 91) : null })} />
             {it.until && <label>Last day<input type="date" min={it.date} value={it.until} onChange={e => set({ until: e.target.value || null })} /></label>}
+            {!event && canRestart(it.repeat) && <label className="option c-blue"><span className="check"><input type="checkbox" checked={!!it.restart} onChange={e => set({ restart: e.target.checked })} /><span aria-hidden /></span>
+              <span>Update the schedule when done late<small>{it.restart ? 'The next time counts from the day you do it.' : 'Now the next time stays on its own day, also when you are late.'}</small></span></label>}
           </>}
         </div>}
         {it.date && <RemindField value={it.remind ?? null} day={birthday ? turnsOn : draft.start && repeating && it.date === was.date ? draft.start : it.date} time={it.time} repeats={it.repeat !== 'none'} set={remind => set({ remind })} />}

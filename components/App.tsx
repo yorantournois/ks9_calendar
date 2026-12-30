@@ -11,6 +11,7 @@ import { picked, spawn, type Moment } from '../lib/follow.ts'
 import { partyOf } from '../lib/birthdays.ts'
 import { bundleOf, covered, openParts, together } from '../lib/bundle.ts'
 import { guess } from '../lib/guess.ts'
+import { moveTo, restarted } from '../lib/late.ts'
 import { withStatus } from '../lib/nest.ts'
 import { search, type Hit } from '../lib/search.ts'
 import Board from './Board.tsx'
@@ -123,7 +124,7 @@ export default function App() {
     const failed = await send({ action: 'tick', id: item.id, key, done: on, at, made }, d => ({
       ...d, done: on ? [{ itemId: item.id, key, at: new Date().toISOString() }, ...d.done] : d.done.filter(x => !(x.itemId === item.id && x.key === key)),
       lists: tickLists(d.lists, item.id, key, on, item.follows.map(f => f.id)),
-      items: on && item.repeat !== 'none' ? d.items.map(i => (i.id !== item.id ? i : key.includes('|') ? { ...i, leads: withStatus(i.leads, key.split('|')[1], 'open') } : { ...i, status: 'open' })) : d.items,
+      items: on && item.repeat !== 'none' ? d.items.map(i => (i.id !== item.id ? i : key.includes('|') ? { ...i, leads: withStatus(i.leads, key.split('|')[1], 'open') } : { ...i, status: 'open', ...restarted(i, key, at.day) })) : !on && item.restart && key < (item.date ?? '') ? d.items.map(i => (i.id === item.id ? { ...i, ...moveTo(i, key) } : i)) : d.items,
     }))
     if (!failed && next.length) begin(item, next, at, made)
     return failed
@@ -131,8 +132,9 @@ export default function App() {
   /** Ticks something, with everything that goes along in a bundle. */
   const tick = async (item: Item, key: string, on: boolean) => {
     const all = together(data!, done, data!.items.find(i => i.id === item.id) ?? item, key, on)
+    const live = all[0]?.item, moved = on && live && !key.includes('|') ? restarted(live, key, now) : null
     // With posteriors something else comes up already, and those would stay after an undo.
-    setUndo(on && !all.some(t => t.item.kind === 'todo' && !t.key.includes('|') && t.item.follows.length) ? { text: `Done: ${item.leads.find(l => l.id === key.split('|')[1])?.text || item.title}`, run: () => { for (const t of all) tickOne(t.item, t.key, false) } } : null)
+    setUndo(on && !all.some(t => t.item.kind === 'todo' && !t.key.includes('|') && t.item.follows.length) ? { text: `Done: ${item.leads.find(l => l.id === key.split('|')[1])?.text || item.title}${moved ? `. Next: ${fmt(moved.date!, { weekday: 'short', day: 'numeric', month: 'short' })}` : ''}`, run: () => { for (const t of all) tickOne(t.item, t.key, false) } } : null)
     if (on) setToast('')
     const failed = (await Promise.all(all.map(t => tickOne(t.item, t.key, on)))).find(Boolean) ?? null
     if (failed) setUndo(null)

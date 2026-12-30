@@ -2,6 +2,7 @@
 import { createRoot } from 'react-dom/client'
 import App from '../components/App.tsx'
 import { addDays, today, weekStart } from '../lib/dates.ts'
+import { moveTo, restarted } from '../lib/late.ts'
 import { PEOPLE, type Data, type Follow, type Item, type List } from '../lib/types.ts'
 import { endOfDay, tickLists } from '../lib/lists.ts'
 import { dueFollows, spawn, type Moment } from '../lib/follow.ts'
@@ -41,7 +42,7 @@ function sample(): Data {
       it({ kind: 'event', title: "Mum's birthday", type: 'birthday', date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null, place: 'Bookshop, Oudegracht 20, Utrecht', status: 'progress', categoryId: id(960), notes: 'She wants the new cookbook' }] }),
       it({ title: 'Groceries delivered', date: saturday, time: '11:00', repeat: 'weekly', categoryId: house, leads: [{ id: 'a', text: 'Fill the order up to the minimum', amount: 48, unit: 'hours', personId: su }] }),
       it({ title: 'Put the bins out', date: D(1), repeat: 'weekly', personId: yoran, categoryId: house }),
-      it({ title: 'Pay the plumber', date: D(-2), categoryId: house }),
+      it({ title: 'Pay the plumber', date: D(-2), categoryId: house }), it({ title: 'Water the plants', date: D(-2), repeat: 'weekly', restart: true, categoryId: house }),
       it({ kind: 'event', title: 'Dinner with the neighbours', date: D(2), time: '19:00' }),
       it({ kind: 'event', title: 'Weekend in Ghent', type: 'holiday', date: D(4), endDate: D(6), time: '10:00', personId: yoran, extras: [{ id: id(900), label: 'Booking number', text: 'GH-48213', file: null }, { id: id(901), label: 'Check-in', text: 'From 15:00. The key is in the box next to the door.', file: null }], leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', time: '20:00', personId: su }, { id: 'c', text: 'Buy the train tickets', amount: 2, unit: 'days', deadline: true, personId: yoran, extras: [{ id: id(902), label: 'Discount code', text: 'WINTER10', file: null }] }] }),
       it({ title: 'Change the water filter', date: D(1), repeat: 'every:6:weeks', categoryId: house }),
@@ -69,6 +70,10 @@ try { if (localStorage.getItem(KEY + '-pickups') !== '3') { localStorage.setItem
 
 // New in 2.9: the two events that show what priors can do come fresh.
 try { if (localStorage.getItem(KEY + '-priors') !== '1') { localStorage.setItem(KEY + '-priors', '1'); const names = ["Mum's birthday", 'Weekend in Ghent'], fresh = sample().items.filter(i => names.includes(i.title)); data.items = [...data.items.filter(i => !names.includes(i.title) && !fresh.some(f => f.id === i.id)), ...fresh] } } catch {}
+// New in 2.10: something that is late and counts from the day it is done.
+try { if (localStorage.getItem(KEY + '-late') !== '1') { localStorage.setItem(KEY + '-late', '1'); if (!data.items.some(i => i.title === 'Water the plants')) data.items.push(sample().items.find(i => i.title === 'Water the plants')!) } } catch {}
+/** Which first date a late tick replaced by which other one, for undo. */
+const was = new Map<string, [string, string]>()
 const change = (listId: string, f: (l: List) => List) => { data.lists = data.lists.map(l => (l.id === listId ? f(l) : l)) }
 try {
   if (localStorage.getItem(KEY + '-bundles') !== '2') {
@@ -151,6 +156,7 @@ function apply(b: any) {
   } else if (b.action === 'tick') {
     if (b.done && String(b.key).includes('|')) data.items = data.items.map(i => (i.id === b.id && i.repeat !== 'none' ? { ...i, leads: withStatus(i.leads, b.key.split('|')[1], 'open') } : i))
     if (b.done && !String(b.key).includes('|')) data.items = data.items.map(i => (i.id === b.id && i.repeat !== 'none' ? { ...i, status: 'open' } : i))
+    if (!String(b.key).includes('|')) data.items = data.items.map(i => { if (i.id !== b.id) return i; if (b.done) { const n = restarted(i, b.key, b.at.day); if (n) was.set(`${b.id}#${b.key}`, [i.date!, n.date!]); return { ...i, ...n } } const w = was.get(`${b.id}#${b.key}`); return w && w[1] === i.date ? { ...i, ...moveTo(i, w[0]) } : i })
     data.done = data.done.filter(d => !(d.itemId === b.id && d.key === b.key))
     const item = data.items.find(i => i.id === b.id)!
     data.lists = tickLists(data.lists, b.id, b.key, b.done, item.follows.map(f => f.id))
@@ -219,7 +225,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   return <>
-    <div className="previewbar"><span>V2 preview of 21:42, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
+    <div className="previewbar"><span>V2 preview of 07:48, made-up data</span><button className="link" onClick={() => { try { localStorage.removeItem(KEY) } catch {}; data = sample(); root.render(<Preview key={Date.now()} />) }}>Start over</button></div>
     <App />
   </>
 }

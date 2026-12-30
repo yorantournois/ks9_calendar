@@ -318,7 +318,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 18:03</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 18:04</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
     <App />
   </>
 }

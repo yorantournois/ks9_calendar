@@ -185,7 +185,7 @@ function GapSheet({ gap: g, trip, send, close, more }: { gap: Gap; trip: Item; s
   const [busy, setBusy] = useState(false)
   const plan = (w: typeof WAYS[number]) => planForGap(g, newId().slice(0, 8), w, time || null)
   const [from, to] = g.codes, zone = AIRPORTS[from]?.zone ?? g.zone
-  const fly = <button type="button" className="chip" onClick={() => more(flightHome(trip, g) ?? { ...blankPlan(trip, 'travel', g.day), date: g.day, zone, endZone: AIRPORTS[to]?.zone ?? zone, leg: { ...blankLeg, from, to } })}>Flight</button>
+  const fly = <button type="button" className="chip" onClick={() => more({ ...(flightHome(trip, g) ?? { ...blankPlan(trip, 'travel', g.day), date: g.day, zone, endZone: AIRPORTS[to]?.zone ?? zone, leg: { ...blankLeg, from, to } }), step: g.key })}>Flight</button>
   return <Sheet title={g.to === 'Home' ? 'How do you get home?' : `How do you get to ${g.to}?`} close={close}>
     <form noValidate onSubmit={async e => { e.preventDefault(); if (busy) return; if (!way) return setError('Pick how you go first.'); setBusy(true); const x = await send({ action: 'savePlan', tripId: trip.id, plan: plan(way) }); if (x) { setError(x); setBusy(false) } else close() }}>
       <p className="explain">{[`From ${g.from === 'Home' ? 'home' : g.from}, ${short(g.day)}`, g.hint].filter(Boolean).join('. ')}.</p>

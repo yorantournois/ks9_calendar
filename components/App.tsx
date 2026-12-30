@@ -4,7 +4,8 @@ import { addDays, addMonths, fmt, localDay, monthStart, relative, today, weekSta
 import { tickLists } from '../lib/lists.ts'
 import { place } from '../lib/place.ts'
 import { DAY, finished, KEEP_DAYS } from '../lib/wipe.ts'
-import { doneSet, entriesBetween, leadMoment, line, overdue, own as parent, priors, runUp, turnNow, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
+import { settled } from '../lib/pause.ts'
+import { entriesBetween, leadMoment, line, overdue, own as parent, priors, runUp, turnNow, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
 import { BOTH, isFor, STATUSES, type Data, type Follow, type Item, type Lead, type Status, type Tag } from '../lib/types.ts'
 import { VERSION } from '../lib/version.ts'
 import { picked, spawn, type Moment } from '../lib/follow.ts'
@@ -123,7 +124,7 @@ export default function App() {
     return error
   }, [load])
 
-  const done = useMemo(() => doneSet(data?.done ?? []), [data])
+  const done = useMemo(() => (data ? settled(data.items, data.done, now) : new Set<string>()), [data, now])
   const clock = (): Moment => ({ day: today(), time: new Date().toTimeString().slice(0, 5) })
   /** Opens the forms of posteriors that ask for details, and names the ones that simply started. */
   const begin = (parent: Item, list: Follow[], at: Moment, ids: Record<string, string>) => {
@@ -132,25 +133,28 @@ export default function App() {
     const started = made.filter(i => !i.awaiting)
     if (started.length) setToast(`Next up: ${started.map(i => i.title).join(', ')}.`)
   }
-  const tickOne = async (item: Item, key: string, on: boolean) => {
-    const next = on && !key.includes('|') && item.kind === 'todo' ? item.follows : []
+  const tickOne = async (item: Item, key: string, on: boolean, skipped = false) => {
+    const next = on && !skipped && !key.includes('|') && item.kind === 'todo' ? item.follows : []
     const at = clock(), made = Object.fromEntries(next.map(f => [f.id, newId()]))
-    const failed = await send({ action: 'tick', id: item.id, key, done: on, at, made }, d => ({
-      ...d, done: on ? [{ itemId: item.id, key, at: new Date().toISOString() }, ...d.done] : d.done.filter(x => !(x.itemId === item.id && x.key === key)),
-      lists: tickLists(d.lists, item.id, key, on, item.follows.map(f => f.id)),
-      items: on && item.repeat !== 'none' ? d.items.map(i => (i.id !== item.id ? i : key.includes('|') ? { ...i, leads: withStatus(i.leads, key.split('|')[1], 'open') } : { ...i, status: 'open', ...restarted(i, key, at.day) })) : !on && item.restart && key < (item.date ?? '') ? d.items.map(i => (i.id === item.id ? { ...i, ...moveTo(i, key) } : i)) : d.items,
+    const failed = await send({ action: 'tick', id: item.id, key, done: on, at, made, skipped }, d => ({
+      ...d, done: on ? [{ itemId: item.id, key, at: new Date().toISOString(), skipped }, ...d.done] : d.done.filter(x => !(x.itemId === item.id && x.key === key)),
+      lists: skipped ? d.lists : tickLists(d.lists, item.id, key, on, item.follows.map(f => f.id)),
+      items: on && item.repeat !== 'none' ? d.items.map(i => (i.id !== item.id ? i : key.includes('|') ? { ...i, leads: withStatus(i.leads, key.split('|')[1], 'open') } : { ...i, status: 'open', ...(!skipped && restarted(i, key, at.day)) })) : !on && item.restart && key < (item.date ?? '') ? d.items.map(i => (i.id === item.id ? { ...i, ...moveTo(i, key) } : i)) : d.items,
     }))
     if (!failed && next.length) begin(item, next, at, made)
     return failed
   }
-  /** Ticks something, with everything that goes along in a bundle. */
-  const tick = async (item: Item, key: string, on: boolean) => {
+  /** Ticks or skips something, with everything that goes along in a bundle. */
+  const tick = async (item: Item, key: string, on: boolean, skipped = false) => {
+    // From closed to skipped, or the other way: first take back what the one did.
+    const had = on ? data!.done.find(d => d.itemId === item.id && d.key === key) : undefined
+    if (had) { if (!!had.skipped === skipped) return null; const e = await tickOne(item, key, false); if (e) return e }
     const all = together(data!, done, data!.items.find(i => i.id === item.id) ?? item, key, on)
-    const live = all[0]?.item, moved = on && live && !key.includes('|') ? restarted(live, key, now) : null
+    const live = all[0]?.item, moved = on && !skipped && live && !key.includes('|') ? restarted(live, key, now) : null
     // With posteriors something else comes up already, and those would stay after an undo.
-    setUndo(on && !all.some(t => t.item.kind === 'todo' && !t.key.includes('|') && t.item.follows.length) ? { text: `Done: ${item.leads.find(l => l.id === key.split('|')[1])?.text || item.title}${moved ? `. Next: ${fmt(moved.date!, { weekday: 'short', day: 'numeric', month: 'short' })}` : ''}`, run: () => { for (const t of all) tickOne(t.item, t.key, false) } } : null)
+    setUndo(on && (skipped || !all.some(t => t.item.kind === 'todo' && !t.key.includes('|') && t.item.follows.length)) ? { text: `${skipped ? 'Skipped' : 'Done'}: ${item.leads.find(l => l.id === key.split('|')[1])?.text || item.title}${moved ? `. Next: ${fmt(moved.date!, { weekday: 'short', day: 'numeric', month: 'short' })}` : ''}`, run: () => { for (const t of all) tickOne(t.item, t.key, false) } } : null)
     if (on) setToast('')
-    const failed = (await Promise.all(all.map(t => tickOne(t.item, t.key, on)))).find(Boolean) ?? null
+    const failed = (await Promise.all(all.map(t => tickOne(t.item, t.key, on, skipped && t.item.id !== item.bundleId)))).find(Boolean) ?? null
     if (failed) setUndo(null)
     return failed
   }
@@ -255,6 +259,7 @@ function Check({ on, label, onChange }: { on: boolean; label: string; onChange: 
 function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, deep, why }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean; deep?: boolean; why?: string }) {
   const { item, lead } = e, status = lead ? lead.status ?? 'open' : item.status, extras = lead ? lead.extras ?? [] : item.extras
   // Of a prior, start is the turn of its parent, so its own day has to be worked out.
+  const skipped = e.done && data.done.some(d => d.skipped && d.itemId === item.id && d.key === e.key)
   const until = lead ? leadMoment(e.start, item.time, lead).day : e.start, run = lead ? lead.run ?? 0 : runUp(item)
   const where = e.done ? null : place((lead ? lead.place : item.place) ?? '')
   const title = lead ? lead.text || `Get ready for ${item.title}` : item.title
@@ -274,12 +279,13 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, 
   else if (!lead && item.type === 'birthday') { const p = partyOf(data, item.id); if (p?.date) bits.push(`${bits.length ? 'party' : 'Party'} ${p.date === e.start ? 'the same day' : fmt(p.date, { weekday: 'short', day: 'numeric', month: 'short' })}`) }
   else if (!lead && item.endDate) bits.push(`${bits.length ? 'until' : 'Until'} ${fmt(addDays(e.start, (Date.parse(item.endDate) - Date.parse(item.date!)) / 864e5), { weekday: 'short', day: 'numeric', month: 'short' })}`)
   return (
-    <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-lead={!!lead} data-nested={!!nested} data-deep={!!deep} data-deadline={e.role === 'deadline'}>
-      {e.tickable ? <Check on={e.done} label={`Done: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}
+    <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-skipped={skipped} data-lead={!!lead} data-nested={!!nested} data-deep={!!deep} data-deadline={e.role === 'deadline'}>
+      {e.tickable ? <Check on={e.done} label={`${skipped ? 'Skipped' : 'Done'}: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}
       <div className="cellbody"><button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
         <span className="title">{!lead && item.type && <TypeIcon type={item.type} />}{parts > 0 && <BundleIcon />}{title}{item.repeat !== 'none' && !nested && <Repeats />}{!e.done && (lead ? lead.remind ?? lead.travel : item.remind) != null && <Bell />}</span>
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
         {!e.done && (lead || item.kind === 'todo') && status !== 'open' && <span className="status"><StatusIcon status={status} />{STATUSES.find(s => s.id === status)?.name}</span>}
+        {skipped && <span className="status"><StatusIcon status="skipped" />Skipped</span>}
         {why && <span className="sub why">{why}</span>}
       </button>
       {where?.label && <PlaceLink {...where} />}
@@ -512,7 +518,7 @@ function Completed({ filter, setFilter, back, ...p }: Ctx & Filtered & { back: (
       <header className="month"><h1>Completed</h1>{filters.button}</header>
       <Switch label="Show completed to-dos of" value={who} options={[['', 'All'], ...data.people.map(x => [x.id, x.name] as [string, string])]} onPick={w => setFilter({ ...filter, who: w })} />
       {filters.panel}
-      <p className="empty">From the past {KEEP_DAYS} days. Untick something to bring it back.</p>
+      <p className="empty">From the past {KEEP_DAYS} days. Done or skipped. Untick something to bring it back.</p>
       {!list.length && <p className="empty">Nothing completed{who || filters.active ? ' with this filter' : ' yet'}.</p>}
       {days.map(d => <section key={d}><h2>{relative(d, now)}</h2><ul>{list.filter(x => x.on === d).map(({ e }) => <Row key={e.id} {...p} e={e} />)}</ul></section>)}
     </main>

@@ -1,14 +1,19 @@
+import { clockIn, HOME_ZONE } from './zones.ts'
 import { send } from '@vercel/queue'
 import { q } from './db.ts'
 import { notify, phonesFor } from './push.ts'
-import { doneSet } from './occurrences.ts'
+import { settled } from './pause.ts'
 import { dueBetween, keyParts, wording } from './remind.ts'
 import type { Done, Item } from './types.ts'
 
 export const TOPIC = 'reminders'
 const AHEAD = 26 * 36e5
-const WHAT = `select id, kind, title, place, person_id "personId", date, end_date "endDate", time, repeat, until, leads, skips, deadline, remind, plans from items`
-const ticks = async (ids: string[]) => doneSet((await q<Done>('select item_id "itemId", key, at from done where item_id = any($1::uuid[])', [ids])).rows)
+const WHAT = `select id, kind, title, place, person_id "personId", date, end_date "endDate", time, repeat, until, leads, skips, deadline, remind, plans, type, pause from items`
+/** What needs no reminder any more, also because of a trip. */
+const ticks = async (items: Item[]) => {
+  const [done, trips] = await Promise.all([q<Done>('select item_id "itemId", key, at from done where item_id = any($1::uuid[])', [items.map(i => i.id)]), q<Item>(`${WHAT} where kind = 'event' and type = 'holiday'`)])
+  return settled(items, done.rows, clockIn(HOME_ZONE, Date.now()).day, trips.rows)
+}
 
 /**
  * Puts the reminders of the coming day in the queue of Vercel, each to come out at its own moment. Runs after every
@@ -19,7 +24,7 @@ export async function planReminders(put: (key: string, delay: number) => Promise
   if (!(await q('select 1 from phones limit 1')).rowCount) return 0
   const { rows: items } = await q<Item>(`${WHAT} where date is not null and (remind is not null or leads::text like '%"remind"%' or leads::text like '%"travel"%')`)
   if (!items.length) return 0
-  const now = Date.now(), due = dueBetween(items, await ticks(items.map(i => i.id)), now, now + AHEAD)
+  const now = Date.now(), due = dueBetween(items, await ticks(items), now, now + AHEAD)
   let n = 0
   for (const d of due) {
     if (!(await q('insert into reminders (key, at) values ($1, to_timestamp($2)) on conflict do nothing', [d.key, d.at / 1000])).rowCount) continue
@@ -35,7 +40,7 @@ export async function remindNow(key: string): Promise<string> {
   const { itemId, at } = keyParts(key)
   if (!(at > 0) || Date.now() - at > 36e5) return 'too late'
   const { rows } = await q<Item>(`${WHAT} where id = $1`, [itemId])
-  const d = dueBetween(rows, await ticks([itemId]), at - 1, at).find(x => x.key === key)
+  const d = dueBetween(rows, await ticks(rows), at - 1, at).find(x => x.key === key)
   if (!d) return 'changed'
   if (!(await q('update reminders set sent_at = now() where key = $1 and sent_at is null', [key])).rowCount) return 'sent before'
   const message = { ...wording(d), tag: key }

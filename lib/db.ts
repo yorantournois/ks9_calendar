@@ -114,6 +114,12 @@ async function setup(pool: pg.Pool) {
       await c.query(`insert into lists (id, name, kind) values ($1, $2, 'checklist') on conflict (id) do nothing`, [PACKING, PACKING_NAME])
       await c.query(`insert into list_entries (id, list_id, text, created_at) select gen_random_uuid(), $1, t, clock_timestamp() + n * interval '1 millisecond' from unnest($2::text[]) with ordinality x(t, n)`, [PACKING, PACKING_ITEMS])
     }
+    // Once: skipped as something else than done, and repeats that are skipped during a trip.
+    const v21 = await c.query(`insert into meta values ('skipped') on conflict do nothing`)
+    if (v21.rowCount) {
+      await c.query('alter table done add column if not exists skipped boolean not null default false')
+      await c.query('alter table items add column if not exists pause boolean not null default false')
+    }
     // Notifications: the phones that want them, and the keys to send them with.
     await c.query(`create table if not exists settings (key text primary key, value jsonb not null)`)
     await c.query(`create table if not exists phones (endpoint text primary key, p256dh text not null, auth text not null, created_at timestamptz not null default now())`)

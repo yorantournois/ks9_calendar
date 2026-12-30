@@ -101,7 +101,7 @@ function sample(): Data {
       it({ kind: 'event', title: "Mum's birthday", type: 'birthday', date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null, place: 'Bookshop, Oudegracht 20, Utrecht', status: 'progress', categoryId: id(960), notes: 'She wants the new cookbook' }] }),
       it({ title: 'Groceries delivered', date: saturday, time: '11:00', repeat: 'weekly', categoryId: house, leads: [{ id: 'a', text: 'Fill the order up to the minimum', amount: 48, unit: 'hours', personId: su }] }),
       it({ title: 'Put the bins out', date: D(1), repeat: 'weekly', personId: yoran, categoryId: house }),
-      it({ title: 'Pay the plumber', date: D(-2), categoryId: house }), it({ title: 'Water the plants', date: D(-2), repeat: 'weekly', restart: true, categoryId: house }),
+      it({ title: 'Pay the plumber', date: D(-2), categoryId: house }), it({ title: 'Water the plants', date: D(-2), repeat: 'weekly', restart: true, pause: true, categoryId: house }),
       it({ kind: 'event', title: 'Dinner with the neighbours', date: D(2), time: '19:00' }),
       it({ kind: 'event', title: 'Weekend in Ghent', type: 'holiday', date: D(45), endDate: D(47), time: '10:00', personId: yoran, extras: [{ id: id(900), label: 'Booking number', text: 'GH-48213', file: null }, { id: id(901), label: 'Check-in', text: 'From 15:00. The key is in the box next to the door.', file: null }], leads: [{ id: 'a', text: 'Charge the car', amount: 24, unit: 'hours', personId: null }, { id: 'b', text: 'Pack the bags', amount: 1, unit: 'days', time: '20:00', personId: su }, { id: 'c', text: 'Buy the train tickets', amount: 2, unit: 'days', deadline: true, personId: yoran, extras: [{ id: id(902), label: 'Discount code', text: 'WINTER10', file: null }] }] }),
       it({ title: 'Change the water filter', date: D(1), repeat: 'every:6:weeks', categoryId: house }),
@@ -230,17 +230,17 @@ function apply(b: any) {
   } else if (b.action === 'tick') {
     if (b.done && String(b.key).includes('|')) data.items = data.items.map(i => (i.id === b.id && i.repeat !== 'none' ? { ...i, leads: withStatus(i.leads, b.key.split('|')[1], 'open') } : i))
     if (b.done && !String(b.key).includes('|')) data.items = data.items.map(i => (i.id === b.id && i.repeat !== 'none' ? { ...i, status: 'open' } : i))
-    if (!String(b.key).includes('|')) data.items = data.items.map(i => { if (i.id !== b.id) return i; if (b.done) { const n = restarted(i, b.key, b.at.day); if (n) was.set(`${b.id}#${b.key}`, [i.date!, n.date!]); return { ...i, ...n } } const w = was.get(`${b.id}#${b.key}`); return w && w[1] === i.date ? { ...i, ...moveTo(i, w[0]) } : i })
+    if (!String(b.key).includes('|')) data.items = data.items.map(i => { if (i.id !== b.id) return i; if (b.done && !b.skipped) { const n = restarted(i, b.key, b.at.day); if (n) was.set(`${b.id}#${b.key}`, [i.date!, n.date!]); return { ...i, ...n } } if (b.done) return i; const w = was.get(`${b.id}#${b.key}`); return w && w[1] === i.date ? { ...i, ...moveTo(i, w[0]) } : i })
     data.done = data.done.filter(d => !(d.itemId === b.id && d.key === b.key))
     const item = data.items.find(i => i.id === b.id)!
-    data.lists = tickLists(data.lists, b.id, b.key, b.done, item.follows.map(f => f.id))
-    if (!String(b.key).includes('|') && b.done && item.kind === 'todo') for (const f of item.follows) start(item, f, b.at, b.made[f.id], `${b.id}#${b.key}#${f.id}`)
+    if (!b.skipped) data.lists = tickLists(data.lists, b.id, b.key, b.done, item.follows.map(f => f.id))
+    if (!String(b.key).includes('|') && b.done && !b.skipped && item.kind === 'todo') for (const f of item.follows) start(item, f, b.at, b.made[f.id], `${b.id}#${b.key}#${f.id}`)
     if (!String(b.key).includes('|') && !b.done) for (const [x, from] of born) if (from.startsWith(`${b.id}#${b.key}#`) && !data.done.some(d => d.itemId === x)) {
       data.items = data.items.filter(i => i.id !== x)
       data.lists = item.repeat === 'none' ? data.lists.map(l => (l.itemId === x ? { ...l, itemId: b.id, leadId: from.split('#')[2] } : l)) : data.lists.filter(l => l.itemId !== x)
       born.delete(x)
     }
-    if (b.done) data.done.unshift({ itemId: b.id, key: b.key, at: new Date().toISOString() })
+    if (b.done) data.done.unshift({ itemId: b.id, key: b.key, at: new Date().toISOString(), skipped: !!b.skipped })
   } else if (b.action === 'saveCategory') {
     const tag = cleanCategory(b.tag)
     data.categories = b.isNew ? [...data.categories, tag] : data.categories.map(c => (c.id === tag.id ? tag : c))
@@ -309,7 +309,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>V3 preview of 11:35</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 14:13</span><button className="link" onClick={() => again(false)}>Clear trips</button><button className="link" onClick={() => again(true)}>Show examples</button></div>
     <App />
   </>
 }

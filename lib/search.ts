@@ -1,5 +1,6 @@
 import { addDays } from './dates.ts'
-import { doneSet, priors, turnNow } from './occurrences.ts'
+import { settled } from './pause.ts'
+import { priors, turnNow } from './occurrences.ts'
 import type { Data, Extra, Item, List } from './types.ts'
 
 /** Something that was found. where says in which other words than its name; leadId when it is a prior of the item. */
@@ -29,7 +30,7 @@ function match(words: string[], name: string, more: readonly (readonly [string, 
 export function search(data: Data, now: string, query: string): Found {
   const words = wordsOf(query), found: Found = { open: [], done: [], lists: [] }
   if (!words.length) return found
-  const done = doneSet(data.done)
+  const done = settled(data.items, data.done, now)
   for (const item of data.items) {
     // Pick-up days go on for a year; the coming weeks are enough.
     if (item.synced && item.date! > addDays(now, 14)) continue

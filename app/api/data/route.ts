@@ -4,6 +4,7 @@ import { isDate } from '../../../lib/dates.ts'
 import { q, together } from '../../../lib/db.ts'
 import { dueFollows, spawn, type Moment } from '../../../lib/follow.ts'
 import { dayOf, moveTo, restarted } from '../../../lib/late.ts'
+import { pausedBefore } from '../../../lib/pause.ts'
 import { clockIn, HOME_ZONE } from '../../../lib/zones.ts'
 import { nest, nestAfter, unnest, withStatus } from '../../../lib/nest.ts'
 import { after } from 'next/server'
@@ -15,7 +16,7 @@ import { STATUSES, type Follow, type Item, type Plan } from '../../../lib/types.
 import { KEEP_DAYS, KEEP_TRIP } from '../../../lib/wipe.ts'
 import { cleanEntry, cleanFollows, cleanItem, cleanList, cleanSpot, cleanCategory, Invalid, isId, isLeadId, cleanPlan, MAX_PLANS } from '../../../lib/validate.ts'
 
-const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf", bundle_id "bundleId", until, remind, restart, plans from items`
+const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf", bundle_id "bundleId", until, remind, restart, plans, pause from items`
 const no = (error: string, status: number) => Response.json({ error }, { status })
 
 /** Closed lists last until the end of the day at home; see List in lib/types.ts for what happens then. */
@@ -34,6 +35,13 @@ async function unpack() {
   await q(`with t as (select max(coalesce(end_date, date)) d from items where kind = 'event' and type = 'holiday' and coalesce(end_date, date) < to_char(now() at time zone 'Europe/Amsterdam', 'YYYY-MM-DD')),
     s as (insert into settings (key, value) select 'unpacked', to_jsonb(d) from t where d is not null on conflict (key) do update set value = excluded.value where settings.value #>> '{}' < excluded.value #>> '{}' returning 1)
     update list_entries set checked = false where list_id = $1 and checked and exists (select 1 from s)`, [PACKING])
+}
+
+/** Writes down what was skipped because of a trip, once that day is over. */
+async function skipPaused() {
+  const { rows } = await q<Item>(`${ITEMS} where date is not null and ((pause and kind = 'todo' and repeat <> 'none') or (kind = 'event' and type = 'holiday'))`)
+  const gone = pausedBefore(rows, rows, clockIn(HOME_ZONE, Date.now()).day)
+  if (gone.length) await q('insert into done (item_id, key, skipped) select x.id, x.key, true from unnest($1::uuid[], $2::text[]) x(id, key) on conflict do nothing', [gone.map(g => g.itemId), gone.map(g => g.key)])
 }
 
 /** Deletes completed to-dos after a week past events after a day and trips after a month; see lib/wipe.ts. Runs after endOfDay, so their lists are already dealt with. */
@@ -76,12 +84,13 @@ async function all() {
   await endOfDay()
   await unpack()
   await follow()
+  await skipPaused()
   await wipe()
   const [items, categories, people, done, lists, places] = await Promise.all([
     q(`${ITEMS} order by created_at, id`),
     q('select id, name, color, words from categories order by created_at, id'),
     q('select id, name, color from people order by created_at, id'),
-    q('select item_id "itemId", key, at from done order by at desc'),
+    q('select item_id "itemId", key, at, skipped from done order by at desc'),
     q(`select l.id, l.name, l.kind, l.item_id "itemId", l.lead_id "leadId", l.closed_key "closedKey", coalesce((select jsonb_agg(jsonb_build_object(
       'id', e.id, 'text', e.text, 'checked', e.checked, 'late', coalesce(e.created_at > l.closed_at, false)) order by e.created_at, e.id)
       from list_entries e where e.list_id = l.id), '[]') entries from lists l order by l.created_at, l.id`),
@@ -120,13 +129,13 @@ export const POST = (req: Request) => guarded(async () => {
   switch (b?.action) {
     case 'save': {
       const i = cleanItem(b.item)
-      const vals = [i.id, i.kind, i.title, i.notes, i.categoryId, i.personId, i.date, i.endDate, i.time, i.endTime, i.repeat, JSON.stringify(i.leads), JSON.stringify(i.skips), i.deadline, i.startDate, i.status, b.item.follows === undefined ? null : JSON.stringify(i.follows), i.awaiting, b.item.place === undefined ? null : i.place, b.item.extras === undefined ? null : JSON.stringify(i.extras), i.type, i.partyOf, i.until, i.remind ?? null, i.restart]
-      if (b.isNew) await q(`insert into items (id, kind, title, notes, category_id, person_id, date, end_date, time, end_time, repeat, leads, skips, deadline, start_date, status, follows, awaiting, place, extras, type, party_of, until, remind, restart)
-        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,coalesce($17::jsonb, '[]'),$18,coalesce($19::text, ''), coalesce($20::jsonb, '[]'), $21, (select id from items where id = $22), $23, $24, $25) on conflict (id) do nothing`, vals)
+      const vals = [i.id, i.kind, i.title, i.notes, i.categoryId, i.personId, i.date, i.endDate, i.time, i.endTime, i.repeat, JSON.stringify(i.leads), JSON.stringify(i.skips), i.deadline, i.startDate, i.status, b.item.follows === undefined ? null : JSON.stringify(i.follows), i.awaiting, b.item.place === undefined ? null : i.place, b.item.extras === undefined ? null : JSON.stringify(i.extras), i.type, i.partyOf, i.until, i.remind ?? null, i.restart, i.pause]
+      if (b.isNew) await q(`insert into items (id, kind, title, notes, category_id, person_id, date, end_date, time, end_time, repeat, leads, skips, deadline, start_date, status, follows, awaiting, place, extras, type, party_of, until, remind, restart, pause)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,coalesce($17::jsonb, '[]'),$18,coalesce($19::text, ''), coalesce($20::jsonb, '[]'), $21, (select id from items where id = $22), $23, $24, $25, $26) on conflict (id) do nothing`, vals)
       else {
         const old = (await q('select date, repeat from items where id = $1', [i.id])).rows[0]
         const r = await q(`update items set kind=$2, title=$3, notes=$4, category_id=$5, person_id=$6, date=$7, end_date=$8, time=$9, end_time=$10, repeat=$11, leads=$12, skips=$13, deadline=$14, start_date=$15, status=$16, follows=coalesce($17::jsonb, follows), awaiting=$18, place=coalesce($19::text, place), extras=coalesce($20::jsonb, extras),
-          type=case when $26 then $21 else type end, party_of=case when $26 then (select p.id from items p where p.id = $22) else party_of end, until=case when $27 or $11 = 'none' then $23 else until end, remind=case when $28 or $7::text is null then $24 else remind end, restart=case when $29 or $11 = 'none' or $2 = 'event' then $25 else restart end, born=null where id=$1`, [...vals, b.item.type !== undefined, b.item.until !== undefined, b.item.remind !== undefined, b.item.restart !== undefined])
+          type=case when $27 then $21 else type end, party_of=case when $27 then (select p.id from items p where p.id = $22) else party_of end, until=case when $28 or $11 = 'none' then $23 else until end, remind=case when $29 or $7::text is null then $24 else remind end, restart=case when $30 or $11 = 'none' or $2 = 'event' then $25 else restart end, pause=case when $31 or $11 = 'none' or $2 = 'event' then $26 else pause end, born=null where id=$1`, [...vals, b.item.type !== undefined, b.item.until !== undefined, b.item.remind !== undefined, b.item.restart !== undefined, b.item.pause !== undefined])
         if (!r.rowCount) return no('Someone just removed that. The list is now up to date.', 409)
         if (b.item.type !== undefined && i.type !== 'birthday') await q('update items set party_of = null where party_of = $1', [i.id])
         // Only one-time to-dos can be bundled.
@@ -249,15 +258,17 @@ export const POST = (req: Request) => guarded(async () => {
     case 'tick': {
       const [d, lead] = String(b.key).split('|')
       if (!isId(b.id) || !(b.key === '' || (isDate(d) && lead === undefined) || ((d === '' || isDate(d)) && isLeadId(lead)))) throw new Invalid('Unknown item.')
-      const at = b.done && lead === undefined && b.made ? moment(b.at) : null
+      // Skipped is out of the way as well, but nothing follows from it: no posteriors, no new schedule, and its lists stay as they are.
+      const skipped = b.done && b.skipped === true
+      const at = b.done && !skipped && lead === undefined && b.made ? moment(b.at) : null
       await together(async c => {
         const { rows: [item] } = await c.query<Item>(`${ITEMS} where id = $1 for update`, [b.id])
         if (!item) return
         if (b.done) {
-          const r = await c.query('insert into done (item_id, key) values ($1, $2) on conflict do nothing', [b.id, b.key])
+          const r = await c.query('insert into done (item_id, key, skipped) values ($1, $2, $3) on conflict do nothing', [b.id, b.key, skipped])
           if (!r.rowCount) return
           // Done late, and set to count from then: the schedule starts again.
-          const again = lead === undefined ? restarted(item, d, dayOf(b.at?.day, clockIn(HOME_ZONE, Date.now()).day)) : null
+          const again = lead === undefined && !skipped ? restarted(item, d, dayOf(b.at?.day, clockIn(HOME_ZONE, Date.now()).day)) : null
           if (again) {
             await c.query('update items set date = $2, start_date = $3 where id = $1', [b.id, again.date, again.startDate])
             await c.query('update done set was = $3 where item_id = $1 and key = $2', [b.id, b.key, `${item.date}>${again.date}`])
@@ -265,6 +276,7 @@ export const POST = (req: Request) => guarded(async () => {
           // The next turn of a repeating to-do starts afresh.
           if (lead === undefined) await c.query(`update items set status = 'open' where id = $1 and repeat <> 'none'`, [b.id])
           else if (item.repeat !== 'none' && item.leads.some(l => l.id === lead && l.status)) await c.query('update items set leads = $2 where id = $1', [b.id, JSON.stringify(withStatus(item.leads, lead, 'open'))])
+          if (skipped) return
           await c.query('update lists set closed_key = $2, closed_at = clock_timestamp() where item_id = $1 and closed_at is null and ($3::text is null or lead_id = $3) and coalesce(lead_id, \'\') <> all($4::text[])', [b.id, b.key, lead ?? null, item.follows.map(f => f.id)])
           if (at && item.kind === 'todo') for (const f of item.follows) await start(c, item, f, at, isId(b.made[f.id]) ? b.made[f.id] : crypto.randomUUID(), `${b.id}#${b.key}#${f.id}`)
           return

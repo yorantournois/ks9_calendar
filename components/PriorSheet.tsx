@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { diffDays, fmt, today } from '../lib/dates.ts'
 import type { Data, Lead } from '../lib/types.ts'
 import type { Send } from './App.tsx'
-import { PriorFields, PriorMore, type Draft, type ListTools } from './ItemSheet.tsx'
+import { endOf, PriorFields, PriorMore, type Draft, type ListTools } from './ItemSheet.tsx'
 import { LinkedLists } from './Lists.tsx'
 import Sheet from './Sheet.tsx'
 
@@ -16,7 +16,7 @@ export default function PriorSheet({ draft, lists, data, send, close, openParent
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   // Closed is the tick of this turn, as with any to-do.
-  const key = `${draft.start ?? parent.date ?? ''}|${lead.id}`, was = lists.done.has(`${parent.id}#${key}`)
+  const key = `${draft.start ?? parent.date ?? ''}|${lead.id}`, was = endOf(data, lists.done, parent.id, key)
   const [closed, setClosed] = useState(was)
   async function store(leads: Lead[], loose = false) {
     setBusy(true)
@@ -24,7 +24,7 @@ export default function PriorSheet({ draft, lists, data, send, close, openParent
       ?? (loose ? await send({ action: 'unnest', parentId: parent.id, leadId: lead.id, start: draft.start ?? parent.date ?? '' }) : null)
     if (e) { setError(e); return setBusy(false) }
     close()
-    if (!isNew && !loose && closed !== was && leads.some(l => l.id === lead.id)) lists.tick({ ...parent, leads }, key, closed)
+    if (!isNew && !loose && closed !== was && leads.some(l => l.id === lead.id)) lists.tick({ ...parent, leads }, key, !!closed, closed === 'skipped')
   }
   const edited = isNew ? [...parent.leads, lead] : parent.leads.map(l => (l.id === lead.id ? lead : l))
   return (

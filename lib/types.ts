@@ -62,6 +62,8 @@ export type Item = {
   until?: string | null
   /** Repeating to-dos only: when ticked late, the next turn counts from the day it was done. See lib/late.ts. */
   restart?: boolean
+  /** Repeating to-dos only: turns on the days of a trip are skipped. See lib/pause.ts. */
+  pause?: boolean
   /** To-dos only: the date is a deadline, with possibly a day to start before it. */
   /** What comes after this, waiting inside it until it is done. */
   follows: Follow[]
@@ -93,7 +95,10 @@ export const PEOPLE: Tag[] = [
 export const BOTH = PEOPLE[2].id
 /** Whether something assigned to `id` belongs in the view of `who`: what is for both is in everyone's. No `who` shows everything. */
 export const isFor = (id: string | null, who: string) => !who || id === who || id === BOTH
-export type Done = { itemId: string; key: string; at: string }
+/** skipped: it is out of the way like something that was done, but nobody did it. */
+export type Done = { itemId: string; key: string; at: string; skipped?: boolean }
+/** How something came to be out of the way; '' while it is still open. */
+export type End = '' | 'closed' | 'skipped'
 /** late: added after the list was closed, so it is meant for next time. */
 export type ListEntry = { id: string; text: string; checked: boolean; late: boolean }
 /** A list empties once it is dealt with, like groceries. A checklist keeps its items and is unticked for the next time, like packing. */

@@ -103,7 +103,7 @@ export function cleanItem(v: any): Item {
     id: v.id, kind, title, notes: text(v.notes, 4000), place: text(v.place, 1000), extras: cleanExtras(v.extras),
     categoryId: !event && isId(v.categoryId) ? v.categoryId : null, personId: isId(v.personId) ? v.personId : null,
     date, endDate, time, endTime,
-    repeat: pattern?.repeat ?? 'none', until, restart: !event && !!pattern && canRestart(pattern.repeat) && v.restart === true,
+    repeat: pattern?.repeat ?? 'none', until, restart: !event && !!pattern && canRestart(pattern.repeat) && v.restart === true, pause: !event && !!pattern && v.pause === true,
     remind: date ? cleanRemind(v.remind) : null,
     leads: cleanLeads(v.leads, date), follows: cleanFollows(v.follows), awaiting: !event && (v.awaiting === 'event' || v.awaiting === 'todo') ? v.awaiting : null,
     deadline, startDate: shifted === date ? null : shifted, status: event ? 'open' : STATUSES.find(s => s.id === v.status)?.id ?? 'open',

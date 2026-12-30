@@ -8,7 +8,7 @@ import { eventColor, usualStatus } from '../lib/kinds.ts'
 import { nearness } from '../lib/near.ts'
 import { spanText, within, type Span } from '../lib/ahead.ts'
 import { loadAhead } from './Ahead.tsx'
-import { bars } from '../lib/bars.ts'
+import { bars, blocks } from '../lib/bars.ts'
 import { settled } from '../lib/pause.ts'
 import { entriesBetween, leadMoment, line, overdue, own as parent, priors, runUp, turnNow, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
 import { BOTH, isFor, STATUSES, type Data, type Follow, type Item, type Lead, type Status, type Tag } from '../lib/types.ts'
@@ -354,7 +354,11 @@ function Home({ filter, setFilter, all: everything, onCategories, ...p }: Ctx & 
     // One in a bundle has a deadline of its own, unless the bundle itself is in this list already, with everything in it.
     .filter((e, _, list) => e.lead || !covered(data.items, done, e.item) || !list.some(x => !x.lead && x.item.id === e.item.bundleId))
   const [more, setMore] = useState(false)
-  const days = Array.from({ length: 6 }, (_, i) => addDays(now, i + 1)).map(d => [d, week.filter(e => e.day === d && e.role !== 'deadline')] as const).filter(([, l]) => l.length)
+  const next = Array.from({ length: 6 }, (_, i) => addDays(now, i + 1)).filter(d => week.some(e => e.day === d && e.role !== 'deadline'))
+  // An event of several days is written out once, on its first day, and goes on as a block next to the days after it.
+  const long = blocks(week, next, 2), going = (e: Entry) => !e.lead && e.day !== e.start && long.some(b => b.e.item.id === e.item.id && b.e.start === e.start)
+  const days = next.map(d => [d, week.filter(e => e.day === d && e.role !== 'deadline' && !going(e))] as const)
+  const lines = Math.max(0, ...long.map(b => b.lane + 1))
   const loose = data.items.filter(i => i.kind === 'todo' && !i.date && !done.has(i.id + '#')).map(i => parent(i, '', false)).filter(e => show(e))
   const [query, setQuery] = useState('')
   const nothing = (text: string) => <p className="empty">{filters.active ? 'Nothing to show with your filter.' : text}</p>
@@ -378,11 +382,14 @@ function Home({ filter, setFilter, all: everything, onCategories, ...p }: Ctx & 
         {deadlines.length > 5 && !more && <button className="link" onClick={() => setMore(true)}>Show all {deadlines.length} deadlines</button>}
       </section>}
       <section><h2>Next days</h2>
-        {days.length ? days.map(([d, list]) => (
-          <div className="dayrow" key={d}>
+        {days.length ? <div className="dayrows" data-blocks={lines || undefined}>{days.map(([d, list], n) => (
+          <div className="dayrow" key={d} style={lines ? { gridRow: n + 1 } : undefined}>
             <div className="daytag"><b aria-hidden>{Number(d.slice(8))}</b><h3><span className="vh">{fmt(d, { day: 'numeric', month: 'long' })}, </span>{fmt(d, { weekday: 'short' })}</h3></div>
-            <ul>{list.map(e => <RowWithPriors key={e.id} {...p} e={e} only={fits} />)}</ul>
-          </div>)) : nothing('The coming six days are free.')}
+            {list.length > 0 && <ul>{list.map(e => <RowWithPriors key={e.id} {...p} e={e} only={fits} />)}</ul>}
+          </div>))}
+          {long.map(({ e, lane, from, to, first, last }) => <button key={e.id} type="button" className={`block c-${colorOf(e, data)}`} data-first={first} data-last={last} style={{ gridRow: `${from + 1} / ${to + 2}`, gridColumn: lane + 2 }}
+            aria-label={`${e.item.title}, ${first ? '' : 'already on, '}${last ? `until ${fmt(next[to], { weekday: 'long', day: 'numeric', month: 'long' })}` : 'goes on after these days'}`} onClick={() => p.open({ item: e.item, isNew: false, start: e.start })}><span>{e.item.title}</span></button>)}
+        </div> : nothing('The coming six days are free.')}
       </section>
       <section><h2>To do, any time</h2>
         {loose.length ? <ul>{loose.slice(0, 5).map(e => <RowWithPriors key={e.id} {...p} e={e} only={fits} />)}</ul> : nothing('No open to-dos.')}

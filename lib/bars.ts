@@ -5,10 +5,10 @@ import type { Entry } from './occurrences.ts'
 export type Bar = { e: Entry; lane: number; first: boolean; last: boolean }
 const long = (e: Entry) => e.item.kind === 'event' && !e.lead && !!e.item.endDate && !!e.item.date && e.item.endDate > e.item.date
 /** An event of several days keeps the same line all week, so it is one bar, also when several go on at once. Per day, in order of line. */
-export function bars(entries: Entry[]): Map<string, Bar[]> {
+export function bars(entries: Entry[], weekOf: (day: string) => string = weekStart): Map<string, Bar[]> {
   const weeks = new Map<string, Map<string, Entry[]>>(), out = new Map<string, Bar[]>()
   for (const e of entries) if (long(e)) {
-    const w = weekStart(e.day), week = weeks.get(w) ?? weeks.set(w, new Map()).get(w)!, id = `${e.item.id}#${e.start}`
+    const w = weekOf(e.day), week = weeks.get(w) ?? weeks.set(w, new Map()).get(w)!, id = `${e.item.id}#${e.start}`
     week.set(id, [...(week.get(id) ?? []), e])
   }
   for (const week of weeks.values()) {
@@ -24,4 +24,19 @@ export function bars(entries: Entry[]): Map<string, Bar[]> {
     }
   }
   return out
+}
+
+/** An event that goes on next to the days of a list: on which line, and from which of those days up to and including which. */
+export type Block = Bar & { from: number; to: number }
+/** For a list of days in a row. An event that is only on one of them is a line like any other, and so is one for which there is no room. */
+export function blocks(entries: Entry[], days: string[], room: number): Block[] {
+  const count = new Map<string, number>(), id = (e: Entry) => `${e.item.id}#${e.start}`
+  const here = entries.filter(e => days.includes(e.day))
+  for (const e of here) if (long(e)) count.set(id(e), (count.get(id(e)) ?? 0) + 1)
+  const out = new Map<string, Block>()
+  for (const [day, bs] of [...bars(here.filter(e => (count.get(id(e)) ?? 0) > 1), () => '')].sort((a, b) => a[0].localeCompare(b[0]))) for (const b of bs) if (b.lane < room) {
+    const was = out.get(id(b.e)), at = days.indexOf(day)
+    out.set(id(b.e), was ? { ...was, to: at, last: b.last } : { ...b, from: at, to: at })
+  }
+  return [...out.values()]
 }

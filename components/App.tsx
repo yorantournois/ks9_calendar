@@ -318,10 +318,10 @@ function Home({ filter, setFilter, all: everything, onCategories, ...p }: Ctx & 
   const filters = useFilters({ data, filter, set: setFilter, on: 'home' })
   const theirs = (e: Entry) => !filter.hide.includes(personOf(e) ?? '')
   // Under a hidden parent there can be a prior without a date for someone who is shown; the parent then stays above it.
-  const show = (e: Entry) => (e.lead ? passesPrior(filter, e.item, e.lead, data) : passesBundle(filter, e.item, data, done) && !covered(data.items, done, e.item)) && (theirs(e) || (!e.lead && e.day === e.start && priors(e.item, e.start, done).some(x => !x.day && !x.done && theirs(x) && passesPrior(filter, e.item, x.lead!, data))))
+  const show = (e: Entry, inside = false) => (e.lead ? passesPrior(filter, e.item, e.lead, data) : passesBundle(filter, e.item, data, done) && (inside || !covered(data.items, done, e.item))) && (theirs(e) || (!e.lead && e.day === e.start && priors(e.item, e.start, done).some(x => !x.day && !x.done && theirs(x) && passesPrior(filter, e.item, x.lead!, data))))
   const fits = (e: Entry) => theirs(e) && passesPrior(filter, e.item, e.lead!, data)
   const later = (e: Entry) => !filter.repeatToday || e.day === now || e.item.kind === 'event' || e.item.repeat === 'none'
-  const late = useMemo(() => overdue(data.items, done, now), [data, done, now]).filter(show)
+  const late = useMemo(() => overdue(data.items, done, now), [data, done, now]).filter(e => show(e))
   const all = useMemo(() => entriesBetween(data.items, done, now, addDays(now, 6)), [data, done, now]).filter(e => show(e) && later(e))
   // What is done is out of sight here; it is under Completed in the To-do tab.
   const week = all.filter(e => !e.done)
@@ -329,10 +329,12 @@ function Home({ filter, setFilter, all: everything, onCategories, ...p }: Ctx & 
   const [prefs, setPrefs] = useState(false)
   const todays = week.filter(e => e.day === now)
   // Deadlines of the coming week have a section of their own, so they are left out of the days below it.
-  const deadlines = useMemo(() => upcomingDeadlines(data.items, done, now), [data, done, now]).filter(e => e.day <= addDays(now, 7) && show(e) && later(e))
+  const deadlines = useMemo(() => upcomingDeadlines(data.items, done, now), [data, done, now]).filter(e => e.day <= addDays(now, 7) && show(e, true) && later(e))
+    // One in a bundle has a deadline of its own, unless the bundle itself is in this list already, with everything in it.
+    .filter((e, _, list) => e.lead || !covered(data.items, done, e.item) || !list.some(x => !x.lead && x.item.id === e.item.bundleId))
   const [more, setMore] = useState(false)
   const days = Array.from({ length: 6 }, (_, i) => addDays(now, i + 1)).map(d => [d, week.filter(e => e.day === d && e.role !== 'deadline')] as const).filter(([, l]) => l.length)
-  const loose = data.items.filter(i => i.kind === 'todo' && !i.date && !done.has(i.id + '#')).map(i => parent(i, '', false)).filter(show)
+  const loose = data.items.filter(i => i.kind === 'todo' && !i.date && !done.has(i.id + '#')).map(i => parent(i, '', false)).filter(e => show(e))
   const [query, setQuery] = useState('')
   const nothing = (text: string) => <p className="empty">{filters.active ? 'Nothing to show with your filter.' : text}</p>
   return (

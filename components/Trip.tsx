@@ -109,7 +109,7 @@ export default function Trip({ data, done, now, send, open, openList, adding, ad
         {person && <span className={`who c-${person.color}`}>{person.name}</span>}<button className="link" onClick={() => open(trip)}>Edit</button></div>
       <Switch label="Show plans of" value={who} options={[['', 'All'], ...data.people.map(x => [x.id, x.name] as [string, string])]} onPick={setWho} />
 
-      <div className="viewpick"><Switch label="Show" value={view} options={[['days', 'Timeline'], ['ideas', 'Ideas'], ['travel', 'Travel'], ['stay', 'Stays'], ['activity', 'Activities'], ['other', 'Other']]} onPick={v => setView(v as View)} /></div>
+      <div className="viewpick"><Switch label="Show" value={view} options={[['days', 'Timeline'], ['travel', 'Travel'], ['stay', 'Stays'], ['activity', 'Activities'], ['ideas', 'Ideas'], ['other', 'Other']]} onPick={v => setView(v as View)} /></div>
       {view === 'days' ? <ol className="days">
         {(first.length > 0 || now < trip.date!) && <li><h3><b>Before you go</b><button className="link" aria-label="Add something to do before the trip" onClick={() => addPrior(trip, trip.date!)}>+ Add</button></h3>
           {first.length ? <ul className="before">{first.map(before)}</ul> : <p className="empty">Nothing to do before this trip.</p>}

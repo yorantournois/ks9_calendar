@@ -1,4 +1,5 @@
 'use client'
+import TimeInput from './TimeInput.tsx'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { addDays, diffDays, fmt } from '../lib/dates.ts'
 import { place } from '../lib/place.ts'
@@ -195,7 +196,7 @@ function GapSheet({ gap: g, trip, send, close, more }: { gap: Gap; trip: Item; s
         {!g.big && g.fly && fly}
         <button type="button" className="chip" onClick={() => more({ ...plan(['', 'other'] as unknown as typeof WAYS[number]), title: '' })}>Something else</button></div>
       {way?.[1] === 'shuttle' && <PickupNote trip={trip} plan={plan(way)} />}
-      {way && <label>{way[1] === 'shuttle' ? 'Pickup at, if you know' : 'Leave at, if you know'}<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>}
+      {way && <label>{way[1] === 'shuttle' ? 'Pickup at, if you know' : 'Leave at, if you know'}<TimeInput value={time} onChange={v => setTime(v)} /></label>}
       {error && <p className="error" role="alert">{error}</p>}
       {way && <button type="button" className="chip new" onClick={() => more(plan(way))}>+ Add a ticket, QR code or details</button>}
       <button className="primary" disabled={busy}>Save</button>
@@ -368,14 +369,14 @@ function PlanSheet({ plan, isNew, pick, trip, data, send, lock, close }: Edit & 
       </>}
       {!other && !idea && <>
         <TripDays key={p.kind} kind={p.kind} from={p.date} to={p.endDate ?? (stay ? addDays(p.date, 1) : p.date)} min={within.min} max={within.max} others={sorted(locked(plansOf(trip)).filter(x => x.id !== p.id))} icon={x => <Icon kind={x.kind} by={x.leg?.by} />} set={(date, end) => set({ date, endDate: end > date ? end : null })} />
-        <div className="pair"><label>{travel ? 'Leaves at' : stay ? 'Check in from' : 'Starts at'}<input type="time" value={p.time ?? ''} onChange={e => set({ time: e.target.value || null })} /></label>
-          <label>{travel ? 'Arrives at' : stay ? 'Check out before' : 'Ends at'}<input type="time" value={p.endTime ?? ''} onChange={e => set({ endTime: e.target.value || null })} /></label></div>
+        <div className="pair"><label>{travel ? 'Leaves at' : stay ? 'Check in from' : 'Starts at'}<TimeInput value={p.time ?? ''} onChange={v => set({ time: v || null })} /></label>
+          <label>{travel ? 'Arrives at' : stay ? 'Check out before' : 'Ends at'}<TimeInput value={p.endTime ?? ''} onChange={v => set({ endTime: v || null })} /></label></div>
         <Zone label={travel ? 'Time zone where you leave' : 'Time zone'} value={p.zone} set={zone => set({ zone, ...(!travel || p.endZone === p.zone ? { endZone: zone } : {}) })} /></>}
       {travel && !idea && <Zone label="Time zone where you arrive" value={p.endZone} set={endZone => set({ endZone })} />}
       {travel && !idea && p.time && p.endTime && <p className="explain">{endsAt(p) > startsAt(p) ? `Takes ${lasting(endsAt(p) - startsAt(p))}.` : 'This arrives before it leaves. Check the dates and time zones.'}</p>}
       {travel && <PickupNote trip={trip} plan={{ ...p, title: title || 'the pickup' }} />}
       {travel && !idea && !isRide(leg.by) && <fieldset><legend>{flight ? 'Flight details' : 'Details of the journey'}</legend>
-        <div className="pair"><label>{flight ? 'Flight number' : 'Number'}<input value={leg.number} maxLength={20} onChange={e => setLeg({ number: e.target.value })} /></label><label>Check-in at<input type="time" value={leg.checkIn ?? ''} onChange={e => setLeg({ checkIn: e.target.value || null })} /></label></div>
+        <div className="pair"><label>{flight ? 'Flight number' : 'Number'}<input value={leg.number} maxLength={20} onChange={e => setLeg({ number: e.target.value })} /></label><label>Check-in at<TimeInput value={leg.checkIn ?? ''} onChange={v => setLeg({ checkIn: v || null })} /></label></div>
         <div className="pair">{flight && <label>Terminal<input value={leg.terminal} maxLength={20} onChange={e => setLeg({ terminal: e.target.value })} /></label>}<label>{SPOT[leg.by] ?? 'Gate'}<input value={leg.spot} maxLength={20} onChange={e => setLeg({ spot: e.target.value })} /></label></div>
         <div className="pair"><label>Seat<input value={leg.seat} maxLength={40} onChange={e => setLeg({ seat: e.target.value })} /></label>{flight && <label>Arrival terminal<input value={leg.toTerminal} maxLength={20} onChange={e => setLeg({ toTerminal: e.target.value })} /></label>}</div>
       </fieldset>}

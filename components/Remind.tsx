@@ -1,4 +1,5 @@
 'use client'
+import TimeInput from './TimeInput.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { fmt } from '../lib/dates.ts'
 import { beforeLeaving } from '../lib/trips.ts'
@@ -33,7 +34,7 @@ export function OnDay({ value, set }: { value: number; set: (v: number) => void 
   const put = (t: string, before: boolean) => { const [h, m] = t.split(':').map(Number), n = h * 60 + m; set(before ? 1440 - n : -n) }
   return <div className="remindwhen onday">
     <select aria-label="Which day" value={early ? 'before' : 'day'} onChange={e => put(time, e.target.value === 'before')}><option value="day">On the day</option><option value="before">The day before</option></select>
-    <input type="time" aria-label="Time of the reminder" value={time} onChange={e => e.target.value && put(e.target.value, early)} /></div>
+    <TimeInput aria-label="Time of the reminder" value={time} onChange={v => v && put(v, early)} /></div>
 }
 
 /** At most one reminder: none, the usual one from Settings, or another. */

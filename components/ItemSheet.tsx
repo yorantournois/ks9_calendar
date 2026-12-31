@@ -1,4 +1,5 @@
 'use client'
+import TimeInput from './TimeInput.tsx'
 import { useState } from 'react'
 import { addDays, diffDays, fmt, today, weekday } from '../lib/dates.ts'
 import { nextBirthday, partyOf, partyTitle, saturdayAfter } from '../lib/birthdays.ts'
@@ -214,20 +215,20 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
           <label>Start, if you like<input type="date" max={it.date ?? undefined} value={it.startDate ?? ''} onChange={e => set({ startDate: e.target.value || null })} /></label>
           <label>Deadline<input type="date" min={it.startDate && it.startDate > now ? it.startDate : now} value={it.date ?? ''} onChange={e => set({ date: e.target.value || null })} /></label>
         </div>}
-        {mode === 'range' && it.date && <div className="pair"><label>Deadline time<input type="time" value={it.time ?? ''} onChange={e => set({ time: e.target.value || null })} /></label></div>}
+        {mode === 'range' && it.date && <div className="pair"><label>Deadline time<TimeInput value={it.time ?? ''} onChange={v => set({ time: v || null })} /></label></div>}
         {(event || mode === 'day') && <>{!it.type && <div className="chips" role="group" aria-label="Date">
           <Chip on={it.date === now} onClick={() => set({ date: now, endDate: null })}>Today</Chip>
           <Chip on={it.date === addDays(now, 1)} onClick={() => set({ date: addDays(now, 1), endDate: null })}>Tomorrow</Chip>
         </div>}
         <div className="pair">
           <label>{birthday ? 'Birthday' : holiday ? 'First day' : it.repeat !== 'none' ? 'Starts on' : 'Date'}<input type="date" min={birthday ? undefined : now} value={it.date ?? ''} onChange={e => { const d = e.target.value || null; set({ date: d, endDate: d && it.endDate && it.endDate > d ? it.endDate : null }) }} /></label>
-          {it.date && (!birthday || it.time) && <label>Time<input type="time" value={it.time ?? ''} onChange={e => set({ time: e.target.value || null, endTime: e.target.value ? it.endTime : null })} /></label>}
+          {it.date && (!birthday || it.time) && <label>Time<TimeInput value={it.time ?? ''} onChange={v => set({ time: v || null, endTime: v ? it.endTime : null })} /></label>}
         </div></>}
         {birthday && <p className="explain">Comes back every year.</p>}
         {birthday && it.date && <Celebration day={turnsOn} has={has} party={party} setParty={setParty} open={openItem} remove={async () => { const e = await send({ action: 'delete', id: has!.id }); if (e) setError(e) }} />}
         {event && !birthday && it.date && <div className="pair">
           <label>Last day<input type="date" min={it.date} value={it.endDate ?? it.date} onChange={e => set({ endDate: e.target.value > it.date! ? e.target.value : null })} /></label>
-          {it.time && <label>Ends at<input type="time" value={it.endTime ?? ''} onChange={e => set({ endTime: e.target.value || null })} /></label>}
+          {it.time && <label>Ends at<TimeInput value={it.endTime ?? ''} onChange={v => set({ endTime: v || null })} /></label>}
         </div>}
         {!event && <Pick label="Category" tags={data.categories} value={it.categoryId} none="None" onPick={categoryId => { set({ categoryId }); setNewCat(null); setByHand(true); setPicked(true) }}>
           {newCat === null ? <button type="button" className="chip new" onClick={() => setNewCat('')}>+ New category</button> : <div className="newcat">
@@ -326,7 +327,7 @@ function Celebration({ day, has, party, setParty, open, remove }: { day: string;
       <button type="button" className="link" onClick={() => open(has)}>Open</button><button type="button" className="link red" onClick={remove}>Remove</button></div>
       : party ? <div className="prior">
         <div className="chips"><Chip on={party.date === day} onClick={() => setParty({ ...party, date: day })}>On the day, {short(day)}</Chip><Chip on={party.date === saturday} onClick={() => setParty({ ...party, date: saturday })}>{short(saturday)}</Chip></div>
-        <div className="pair"><label>Date<input type="date" min={today()} value={party.date} onChange={e => setParty({ ...party, date: e.target.value })} /></label><label>Time<input type="time" value={party.time} onChange={e => setParty({ ...party, time: e.target.value })} /></label></div>
+        <div className="pair"><label>Date<input type="date" min={today()} value={party.date} onChange={e => setParty({ ...party, date: e.target.value })} /></label><label>Time<TimeInput value={party.time} onChange={v => setParty({ ...party, time: v })} /></label></div>
         <p className="explain">Becomes an event of its own when you save. Open that to add a location, priors and so on.</p>
         <button type="button" className="link red" onClick={() => setParty(null)}>No celebration</button>
       </div>
@@ -406,7 +407,7 @@ export function PriorFields({ lead: l, date, time, people, places, send, focus, 
     {date && l.unit !== 'none' && <div className="chips"><Chip on={!l.deadline} onClick={() => set({ deadline: undefined, run: undefined })}>On that day</Chip><Chip on={!!l.deadline} onClick={() => set({ deadline: true })}>Deadline</Chip></div>}
     {date && l.unit === 'days' && <div className="pair">
       <label>{l.deadline ? 'Finish by' : 'Date'}<input type="date" value={at?.day ?? ''} min={addDays(date, -365)} max={date} onChange={e => { const n = e.target.value ? diffDays(e.target.value, date) : -1; if (n >= 0 && n <= 365) set({ amount: n }) }} /></label>
-      <label>Time<input type="time" value={l.time ?? ''} onChange={e => set({ time: e.target.value || undefined })} /></label>
+      <label>Time<TimeInput value={l.time ?? ''} onChange={v => set({ time: v || undefined })} /></label>
     </div>}
     {l.deadline && at?.day && <label>Start, if you like<input type="date" max={at.day} value={l.run ? addDays(at.day, -l.run) : ''} onChange={e => { const n = e.target.value ? diffDays(e.target.value, at.day) : 0; set({ run: n > 0 && n <= 365 ? n : undefined }) }} /></label>}
     <div className="chips">

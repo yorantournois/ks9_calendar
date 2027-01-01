@@ -151,7 +151,7 @@ async function setup(pool: pg.Pool) {
     // Once: projects.
     const v28 = await c.query(`insert into meta values ('projects') on conflict do nothing`)
     if (v28.rowCount) {
-      await c.query(`create table if not exists projects (id uuid primary key, name text not null, category_id uuid references categories on delete set null, seen_by uuid, sort int, until text, finished_at timestamptz, created_at timestamptz not null default clock_timestamp())`)
+      await c.query(`create table if not exists projects (id uuid primary key, name text not null, category_id uuid references categories on delete set null, sort int, until text, finished_at timestamptz, created_at timestamptz not null default clock_timestamp())`)
       await c.query('alter table items add column if not exists project_id uuid references projects on delete set null, add column if not exists project_sort int')
     }
     // What Su and Yoran each like, see components/prefs.ts.

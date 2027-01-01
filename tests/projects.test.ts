@@ -12,7 +12,7 @@ test('names that begin the same are an idea for a project', () => {
   const x = [t('a', 'House: paint', { categoryId: 'h' }), t('b', 'house: Call', { categoryId: 'h' }), t('c', 'House: old'), t('d', 'Gym: lamp'), t('e', 'At 10:30 call'), t('f', 'House: in one', { projectId: 'p' }), t('g', 'House: secret', { only: 'me' })]
   assert.deepEqual(ideas(x, new Set(['c#'])), [{ name: 'House', categoryId: 'h', items: [{ id: 'a', title: 'Paint' }, { id: 'b', title: 'Call' }] }])
 })
-test('a project gives its category, but does not take one away', () => {
-  const r = putIn([t('a', 'A'), t('b', 'B', { categoryId: 'x' })], ['a', 'b'], { id: 'p', name: 'P', categoryId: 'h', only: 'me' })
-  assert.deepEqual(r.map(i => [i.projectId, i.categoryId, i.only, i.personId]), [['p', 'h', 'me', 'me'], ['p', 'x', 'me', 'me']])
+test('a project gives its category, but does not take one away, and private things stay out', () => {
+  const r = putIn([t('a', 'A'), t('b', 'B', { categoryId: 'x' }), t('c', 'C', { only: 'me' })], ['a', 'b', 'c'], { id: 'p', name: 'P', categoryId: 'h' })
+  assert.deepEqual(r.map(i => [i.projectId, i.categoryId]), [['p', 'h'], ['p', 'x'], [undefined, null]])
 })

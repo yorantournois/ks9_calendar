@@ -117,8 +117,8 @@ export type ListKind = 'list' | 'checklist'
 export type List = { id: string; name: string; kind: ListKind; itemId: string | null; leadId: string | null; closedKey: string | null; entries: ListEntry[]; own?: boolean; only?: string | null }
 /** A favourite place, to pick as a location. place is an address or a link, or empty when the name alone finds it. */
 export type Spot = { id: string; name: string; place: string }
-/** Something with many steps. Its to-dos are to-dos like any other; what is added to it gets its category. */
-export type Project = { id: string; name: string; categoryId: string | null; only?: string | null; /** The day it should be ready. */ until?: string | null; /** When it was finished and put away. */ finished?: string | null }
+/** Something with many steps, always for both of you. Its to-dos are to-dos like any other; what is added to it gets its category. */
+export type Project = { id: string; name: string; categoryId: string | null; /** The day it should be ready. */ until?: string | null; /** When it was finished and put away. */ finished?: string | null }
 export type Data = { projects?: Project[]; places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[]; yesterday?: LogDay; me?: string | null; prefs?: Record<string, unknown> }
 
 /** 'other' is for papers, like the insurance: it belongs to the whole trip, so its date means nothing. */

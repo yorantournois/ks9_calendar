@@ -171,10 +171,10 @@ function withProjects(d: Data): Data {
   const t = (n: number, title: string, p: Partial<Item> = {}) => ({ ...cleanItem({ id: id(n), kind: 'todo', title, repeat: 'none', categoryId: id(1), ...p }), projectId: null, ...p }) as Item, [su, yoran] = PEOPLE.map(p => p.id)
   const make = [t(900, 'Call the electrician back', { projectId: id(930), personId: yoran }), t(901, 'Order the floor tiles', { projectId: id(930), date: addDays(today(), 2), personId: su }), t(902, 'Return the old furniture', { projectId: id(930), personId: su, status: 'progress' }), t(903, 'Paint the hallway', { projectId: id(930), status: 'blocked' }), { ...t(912, 'Electrician comes by', { projectId: id(930), kind: 'event', categoryId: null, date: addDays(today(), 6), time: '10:00', endTime: '12:00' }), status: 'open' as const }, { ...t(913, 'New floor is laid', { projectId: id(930), kind: 'event', categoryId: null, date: addDays(today(), 12), endDate: addDays(today(), 14) }), status: 'open' as const },
     t(904, 'Measure the rooms', { projectId: id(930) }), t(905, 'Choose the colours', { projectId: id(930) }), t(906, 'Ask three painters for a price', { projectId: id(930) }),
-    t(907, 'Gym: hang up the rings', { personId: yoran }), t(908, 'Gym: buy a lamp'), t(909, 'Gym: sell the old bike', { categoryId: null }), t(910, 'Book the hotel', { projectId: id(931), only: yoran, personId: yoran, categoryId: null }), t(911, 'Ask for a day off', { projectId: id(931), only: yoran, personId: yoran, categoryId: null })]
-  return { ...d, projects: [{ id: id(930), name: 'Renovation', categoryId: id(1), only: null, until: addDays(today(), 24) }, { id: id(931), name: 'Surprise weekend', categoryId: null, only: yoran }], items: [...d.items.filter(i => !make.some(m => m.id === i.id)), ...make], done: [...d.done, ...[904, 905, 906].map(n => ({ itemId: id(n), key: '', at: new Date(Date.now() - 3 * 864e5).toISOString() }))] }
+    t(907, 'Gym: hang up the rings', { personId: yoran }), t(908, 'Gym: buy a lamp'), t(909, 'Gym: sell the old bike', { categoryId: null }), t(910, 'Book the hotel', { only: yoran, personId: yoran, categoryId: null }), t(911, 'Ask for a day off', { only: yoran, personId: yoran, categoryId: null })]
+  return { ...d, projects: [{ id: id(930), name: 'Renovation', categoryId: id(1), until: addDays(today(), 24) }], items: [...d.items.filter(i => !make.some(m => m.id === i.id)), ...make], done: [...d.done, ...[904, 905, 906].map(n => ({ itemId: id(n), key: '', at: new Date(Date.now() - 3 * 864e5).toISOString() }))] }
 }
-try { if (localStorage.getItem(KEY + '-projects') !== '2') { localStorage.setItem(KEY + '-projects', '2'); data = withProjects(data) } } catch {}
+try { if (localStorage.getItem(KEY + '-projects') !== '3') { localStorage.setItem(KEY + '-projects', '3'); data = withProjects(data) } } catch {}
 /** Whether someone cleared the trips, to add one from nothing. */
 const without = () => { try { return localStorage.getItem(KEY + '-notrips') === '1' } catch { return false } }
 data.items = [...data.items.filter(i => i.id !== id(991)), ...(without() ? [] : [liveTrip()])]
@@ -232,7 +232,7 @@ function apply(b: any) {
   } else if (b.action === 'save') {
     born.delete(b.item?.id)
     const old = data.items.find(i => i.id === b.item?.id), item = { ...cleanItem(b.item), synced: old?.synced, bundleId: b.item.kind === 'todo' && b.item.repeat === 'none' ? old?.bundleId : null, plans: old?.plans ?? [], only: b.item.only === undefined ? old?.only ?? null : b.item.only ? account : null, projectId: b.item.kind !== 'todo' && b.item.type ? null : b.item.projectId === undefined ? old?.projectId ?? null : b.item.projectId, projectSort: old && old.projectId === b.item.projectId ? old.projectSort ?? null : null }
-    if (item.only) { item.personId = item.only; data.lists = data.lists.map(l => (l.itemId === item.id ? { ...l, only: item.only } : l)) }
+    if (item.only) { item.personId = item.only; item.projectId = null; data.lists = data.lists.map(l => (l.itemId === item.id ? { ...l, only: item.only } : l)) }
     if (old && old.date !== item.date && old.repeat === 'none' && item.repeat === 'none')
       data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith((old.date ?? '') + '|') ? { ...d, key: (item.date ?? '') + d.key.slice((old.date ?? '').length) } : d))
     data.lists = data.lists.map(l => (l.itemId === item.id && l.leadId && ![...item.leads, ...item.follows].some(x => x.id === l.leadId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l))
@@ -290,10 +290,10 @@ function apply(b: any) {
     data.items = data.items.map(i => (i.categoryId === b.id ? { ...i, categoryId: null } : i))
   }
   else if (b.action === 'saveProject' || b.action === 'makeProject') {
-    const p = { ...cleanProject(b.project), only: b.project.only ? account : null, finished: b.project.finished ? new Date().toISOString() : null }, all = data.projects ?? []
+    const p = { ...cleanProject(b.project), finished: b.project.finished ? new Date().toISOString() : null }, all = data.projects ?? []
     data.projects = all.some(x => x.id === p.id) ? all.map(x => (x.id === p.id ? p : x)) : [...all, p]
     const names = new Map<string, string>((b.items ?? []).map((x: { id: string; title: string }) => [x.id, x.title]))
-    data.items = putIn(data.items, [...names.keys(), ...(p.only ? data.items.filter(i => i.projectId === p.id).map(i => i.id) : [])], p).map(i => (names.has(i.id) ? { ...i, title: names.get(i.id)! } : i))
+    data.items = putIn(data.items, [...names.keys()], p).map(i => (names.has(i.id) ? { ...i, title: names.get(i.id)! } : i))
   } else if (b.action === 'deleteProject') { data.projects = data.projects?.filter(p => p.id !== b.id); data.items = data.items.map(i => (i.projectId === b.id ? { ...i, projectId: null } : i)) }
   else if (b.action === 'toProject') data.items = putIn(data.items, b.ids, data.projects?.find(p => p.id === b.projectId) ?? null)
   else if (b.action === 'sortProjects') data.projects = reorder(data.projects ?? [], b.ids)
@@ -358,7 +358,7 @@ window.fetch = async (url, init) => {
     return Response.json({ error: e instanceof Invalid ? e.message : 'Something went wrong in the preview.' }, { status: 400 })
   }
   const mine = (x: { only?: string | null }) => !x.only || x.only === account
-  return Response.json({ ...data, items: data.items.filter(mine), lists: data.lists.filter(mine), projects: (data.projects ?? []).filter(mine), yesterday: sampleYesterday(), me: account, prefs: prefs() })
+  return Response.json({ ...data, items: data.items.filter(mine), lists: data.lists.filter(mine), projects: data.projects ?? [], yesterday: sampleYesterday(), me: account, prefs: prefs() })
 }
 // The preview frame does not send forms, so hand the submit straight to the app.
 const submit = (e: Event, form: HTMLFormElement | null) => { if (form) { e.preventDefault(); form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) } }
@@ -373,7 +373,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 16:30</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 16:37</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button></div>
     {account ? <App /> : <><p className="previewnote">Any password works here. Don’t use your real one.</p><Login /></>}
   </>
 }

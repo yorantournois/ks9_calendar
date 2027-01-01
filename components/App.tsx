@@ -195,7 +195,7 @@ export default function App() {
   const ctx: Ctx = { data: shown, done, now, tick, open: openDraft, openList: setListId, show: (item, lead) => setShowing({ item, lead }) }
   const lists = { data: shown, done, now, send, openList: setListId, tick }
   // A new item starts with what is being looked at: the day, the person, or the one chosen category.
-  const addTo = (x: Project, date: string | null = null) => setDraft({ item: { ...blank('todo', date), categoryId: x.categoryId, projectId: x.id, ...(x.only && { only: x.only, personId: x.only }) }, isNew: true })
+  const addTo = (x: Project, date: string | null = null) => setDraft({ item: { ...blank('todo', date), categoryId: x.categoryId, projectId: x.id }, isNew: true })
   const add = () => {
     if (tab === 'trip') return setPlanning(true)
     const into = tab === 'projects' ? data.projects?.find(x => x.id === project) : undefined

@@ -11,7 +11,7 @@ import { after } from 'next/server'
 import type pg from 'pg'
 import { record, wasBefore, yesterday } from '../../../lib/changes.ts'
 import { someone } from '../../../lib/log.ts'
-import { hide, intoProject } from '../../../lib/intoProject.ts'
+import { intoProject } from '../../../lib/intoProject.ts'
 import { goAlong, hideListLog, maySee, outOfSight } from '../../../lib/private.ts'
 import { planReminders } from '../../../lib/reminders.ts'
 import { sweep } from '../../../lib/store.ts'
@@ -100,9 +100,9 @@ async function all(me: string | null) {
       'id', e.id, 'text', e.text, 'checked', e.checked, 'late', coalesce(e.created_at > l.closed_at, false)) order by e.sort nulls last, e.created_at, e.id)
       from list_entries e where e.list_id = l.id), '[]') entries, exists (select 1 from list_entries e where e.list_id = l.id and e.sort is not null) own, l.seen_by "only" from lists l where ${maySee('l', 1)} order by l.sort nulls last, l.kind = 'checklist', l.created_at, l.id`, [me]),
     q('select id, name, place from places order by name, id'),
-    yesterday(me),
+    yesterday(),
     q<{ name: string; value: unknown }>('select name, value from prefs where person_id = $1', [me]),
-    q(`select id, name, category_id "categoryId", seen_by "only", until, finished_at finished from projects where ${maySee('projects', 1)} order by sort nulls last, created_at, id`, [me]),
+    q(`select id, name, category_id "categoryId", until, finished_at finished from projects order by sort nulls last, created_at, id`),
   ])
   return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows, places: places.rows, projects: projects.rows, yesterday: log, me, prefs: Object.fromEntries(prefs.rows.map(p => [p.name, p.value])) }, { headers: { 'Cache-Control': 'no-store' } })
 }
@@ -165,22 +165,21 @@ export const POST = (req: Request) => guarded(async me => {
             insert into done (item_id, key, at) select $1, $3 || substr(key, length($2::text) + 1), at from moved on conflict do nothing`, [i.id, old.date ?? '', i.date ?? ''])
         }
       }
-      if (b.item.projectId !== undefined) await together(c => intoProject(c, [i.id], isId(b.item.projectId) ? b.item.projectId : null, me))
+      if (b.item.projectId !== undefined) await together(c => intoProject(c, [i.id], isId(b.item.projectId) ? b.item.projectId : null))
       break
     }
     case 'saveProject':
     case 'makeProject': {
-      const p = cleanProject(b.project), only = b.project.only ? me : null, make = b.action === 'makeProject'
+      const p = cleanProject(b.project), make = b.action === 'makeProject'
       const names = new Map<string, string>(make && Array.isArray(b.items) ? b.items.slice(0, 200).filter((x: any) => isId(x?.id) && typeof x.title === 'string' && x.title.trim()).map((x: any) => [x.id, x.title.trim().slice(0, 200)]) : [])
       if (await outOfSight({ ids: [...names.keys()] }, me)) return no('Someone just removed that. The list is now up to date.', 409)
       const found = await together(async c => {
-        if (b.isNew || make) await c.query('insert into projects (id, name, category_id, seen_by) values ($1, $2, (select id from categories where id = $3), $4) on conflict (id) do nothing', [p.id, p.name, p.categoryId, only])
+        if (b.isNew || make) await c.query('insert into projects (id, name, category_id) values ($1, $2, (select id from categories where id = $3)) on conflict (id) do nothing', [p.id, p.name, p.categoryId])
         else {
-          const r = await c.query('update projects set name = $2, category_id = (select id from categories where id = $3), seen_by = $4, until = $5, finished_at = case when $6 then coalesce(finished_at, now()) end where id = $1', [p.id, p.name, p.categoryId, only, p.until, p.finished])
+          const r = await c.query('update projects set name = $2, category_id = (select id from categories where id = $3), until = $4, finished_at = case when $5 then coalesce(finished_at, now()) end where id = $1', [p.id, p.name, p.categoryId, p.until, p.finished])
           if (!r.rowCount) return false
-          if (only) await hide(c, (await c.query<{ id: string }>('select id from items where project_id = $1', [p.id])).rows.map(i => i.id), only)
         }
-        await intoProject(c, [...names.keys()], p.id, me)
+        await intoProject(c, [...names.keys()], p.id)
         for (const [id, title] of names) await c.query(`update items set title = $2 where id = $1 and kind = 'todo'`, [id, title])
         return true
       })
@@ -193,7 +192,7 @@ export const POST = (req: Request) => guarded(async me => {
       break
     case 'toProject':
       if (!isId(b.projectId) || !Array.isArray(b.ids) || !b.ids.every(isId)) throw new Invalid('Unknown to-do.')
-      await together(c => intoProject(c, b.ids, b.projectId, me))
+      await together(c => intoProject(c, b.ids, b.projectId))
       break
     case 'sortProjects':
     case 'sortInProject':

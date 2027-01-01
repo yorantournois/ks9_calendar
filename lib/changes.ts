@@ -1,7 +1,6 @@
 import { q } from './db.ts'
 import { addDays } from './dates.ts'
 import { changeOf, needless, type LogDay, type Logged, type Was } from './log.ts'
-import { maySee } from './private.ts'
 import { isId } from './validate.ts'
 import { clockIn, HOME_ZONE } from './zones.ts'
 
@@ -29,10 +28,10 @@ export async function record(b: any, was: Was, by: string | null): Promise<void>
       [a.what, a.itemId, a.key, a.kind, a.title.slice(0, 200), a.sub.slice(0, 200), a.who, a.day, a.time, by, now ? now.only : was.item?.only ?? null])
   }
 }
-/** Everything that happened yesterday, on the clock at home, as far as it is for the one who asks. */
-export async function yesterday(me: string | null): Promise<LogDay> {
+/** Everything that happened yesterday, on the clock at home, without what only one of you can see: not even in your own, as the other one can be looking along. */
+export async function yesterday(): Promise<LogDay> {
   const day = addDays(clockIn(HOME_ZONE, Date.now()).day, -1)
-  const { rows } = await q<Logged>(`select ${ROW} from log where at >= ${TODAY} - interval '1 day' - interval '2 hours' and to_char(at at time zone '${HOME_ZONE}', 'YYYY-MM-DD') = $1 and ${maySee('log', 2)} order by at`, [day, me])
+  const { rows } = await q<Logged>(`select ${ROW} from log where at >= ${TODAY} - interval '1 day' - interval '2 hours' and to_char(at at time zone '${HOME_ZONE}', 'YYYY-MM-DD') = $1 and seen_by is null order by at`, [day])
   return { day, rows }
 }
 export const forgetOld = () => q(`delete from log where at < now() - interval '3 days'`)

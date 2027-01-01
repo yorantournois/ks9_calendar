@@ -91,8 +91,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
   const guessed = !byHand && !event && hit && it.categoryId === hit.id ? hit : null
   const setTitle = (title: string) => set({ title, ...(!byHand && !event && { categoryId: guess(title, data.categories)?.id ?? null }) })
   const [picked, setPicked] = useState(false)
-  // One that only you see is not named in the form of something for both.
-  const projects = (data.projects ?? []).filter(p => it.projectId === p.id || (!p.finished && (!p.only || it.only)))
+  const projects = it.only ? [] : (data.projects ?? []).filter(p => it.projectId === p.id || !p.finished)
   const learn = picked && !event && it.categoryId && hit?.id !== it.categoryId ? candidates(it.title) : []
   const birthday = event && it.type === 'birthday', holiday = event && it.type === 'holiday'
   const setType = (v: string) => set(v === 'birthday' ? { projectId: null, type: 'birthday', repeat: 'yearly', endDate: null, skips: [] } : { ...(v && { projectId: null }), type: v === 'holiday' ? v : null, ...(v === 'holiday' && !draft.item.place && { place: '' }), ...(v === 'holiday' && draft.isNew && !it.personId && { personId: BOTH }), ...((v === 'holiday' || birthday) && { repeat: 'none', skips: [] }) })
@@ -244,16 +243,16 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
         </Pick>}
         {!it.type && !it.partyOf && projects.length > 0 && <Pick label="Project" tags={projects.map(p => ({ id: p.id, name: p.name, color: data.categories.find(c => c.id === p.categoryId)?.color ?? 'grey' }))} value={it.projectId ?? null} none="None" onPick={id => {
           const p = data.projects!.find(x => x.id === id)
-          set({ projectId: id, ...(p?.categoryId && !event && (!byHand || !it.categoryId) && { categoryId: p.categoryId }), ...(p?.only && { only: p.only, personId: p.only }) })
+          set({ projectId: id, ...(p?.categoryId && !event && (!byHand || !it.categoryId) && { categoryId: p.categoryId }) })
           if (p?.categoryId) setByHand(true)
         }} />}
         {guessed && <p className="explain">Picked because of {guessed.words.map(w => `“${w}”`).join(' and ')}.</p>}
         {learn.length > 0 && <div className="learn"><p className="explain">Always pick {data.categories.find(c => c.id === it.categoryId)?.name} for:</p>
           <div className="chips">{learn.map(w => <button type="button" key={w} className="chip new" onClick={async () => { for (const tag of teach(w, it.categoryId!, data.categories)) { const e = await send({ action: 'saveCategory', tag, isNew: false }); if (e) return setError(e) } }}>{w}</button>)}</div></div>}
-        <Pick label="For" tags={data.people} value={it.only ? ONLY : it.personId} none="Unassigned" onPick={personId => set({ personId, only: null, ...(data.projects?.some(p => p.id === it.projectId && p.only) && { projectId: null }) })}>
-          <Chip on={!!it.only} onClick={() => set({ only: data.me, personId: data.me ?? null })}><Lock />Only me</Chip>
+        <Pick label="For" tags={data.people} value={it.only ? ONLY : it.personId} none="Unassigned" onPick={personId => set({ personId, only: null })}>
+          <Chip on={!!it.only} onClick={() => set({ only: data.me, personId: data.me ?? null, projectId: null })}><Lock />Only me</Chip>
         </Pick>
-        {it.only && <p className="explain">{other(data.me)} can’t see this anywhere in the app.{it.follows.length || it.leads.length || data.lists.some(l => l.itemId === it.id) ? ' That goes for everything in it too.' : ''}</p>}
+        {it.only && <p className="explain">{other(data.me)} can’t see this anywhere in the app.{was.projectId ? ' It leaves its project, as that is for both of you.' : ''}{it.follows.length || it.leads.length || data.lists.some(l => l.itemId === it.id) ? ' That goes for everything in it too.' : ''}</p>}
         {!event && <fieldset><legend>Status</legend><div className="chips">
           {STATUSES.map(s => <Chip key={s.id} on={!closed && it.status === s.id} onClick={() => { set({ status: s.id }); setClosed('') }}><StatusIcon status={s.id} />{s.name}</Chip>)}
           {!draft.isNew && ENDS.map(([v, l]) => <Chip key={v} on={closed === v} onClick={() => setClosed(v)}><StatusIcon status={v} />{l}</Chip>)}

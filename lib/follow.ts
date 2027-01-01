@@ -13,7 +13,7 @@ export function spawn(parent: Item, f: Follow, at: Moment, id: string): Item {
   const name = f.text || `After ${parent.title}`
   return {
     id, kind, title: (ask ? PICK + name : name).slice(0, 200), notes: f.rest?.notes ?? '', place: f.rest?.place ?? '', extras: f.rest?.extras ?? [],
-    categoryId: kind === 'event' ? null : f.rest?.categoryId ?? parent.categoryId, personId: f.personId ?? parent.personId, only: parent.only ?? null,
+    categoryId: kind === 'event' ? null : f.rest?.categoryId ?? parent.categoryId, personId: f.personId ?? parent.personId, only: parent.only ?? null, projectId: (ask || f.kind === 'todo') && parent.kind === 'todo' ? parent.projectId ?? null : null,
     date: due.day || null, endDate: null, time: due.time, endTime: null, repeat: 'none', skips: [],
     type: f.kind === 'event' ? f.rest?.type ?? null : null, leads: f.rest?.leads ?? [], follows: f.rest?.follows ?? [], awaiting: ask ? f.kind : null, deadline: false, startDate: null, status: 'open',
   }

@@ -36,6 +36,7 @@ import { keepApp, keepData, SAVED_AT } from './offline.ts'
 import Private from './Private.tsx'
 import Preferences from './Preferences.tsx'
 import { Bell } from './Remind.tsx'
+import Projects from './Projects.tsx'
 import PriorSheet from './PriorSheet.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Settings from './Settings.tsx'
@@ -44,7 +45,7 @@ import Versions from './Versions.tsx'
 import StatusIcon, { BundleIcon, Repeats, TypeIcon } from './StatusIcon.tsx'
 
 export type Send = (body: Record<string, unknown>, optimistic?: (d: Data) => Data) => Promise<string | null>
-type Tab = 'home' | 'calendar' | 'todo' | 'board' | 'lists' | 'trip'
+type Tab = 'home' | 'calendar' | 'todo' | 'board' | 'lists' | 'trip' | 'projects'
 
 export default function App() {
   const [data, setData] = useState<Data | null>(null)
@@ -67,6 +68,7 @@ export default function App() {
   const homeFilter = usePref(loadHomeFilter, () => noFilter)
   const [boardFilter, setBoardFilter] = useState(noFilter)
   const [completed, setCompleted] = useState(false)
+  const [project, setProject] = useState<string | null>(null)
   // Every change gets a number; an answer older than the newest change is ignored.
   const version = useRef(0)
   const pending = useRef(0)
@@ -195,7 +197,9 @@ export default function App() {
   // A new item starts with what is being looked at: the day, the person, or the one chosen category.
   const add = () => {
     if (tab === 'trip') return setPlanning(true)
-    if (tab === 'lists') { const box = document.getElementById('newlist'); box?.scrollIntoView({ block: 'center' }); return box?.focus() }
+    const into = tab === 'projects' ? data.projects?.find(x => x.id === project) : undefined
+    if (into) return setDraft({ item: { ...blank('todo', null), categoryId: into.categoryId, projectId: into.id, ...(into.only && { only: into.only, personId: into.only }) }, isNew: true, fixed: true })
+    if (tab === 'lists' || tab === 'projects') { const box = document.getElementById(tab === 'lists' ? 'newlist' : 'newproject'); box?.scrollIntoView({ block: 'center' }); return box?.focus() }
     const f = tab === 'todo' ? todoFilter : tab === 'calendar' ? calFilter : tab === 'board' ? boardFilter : noFilter
     const [only, more] = chosen(f, data)
     const categoryId = !more && only && !aboutEvents([only]) ? only : null
@@ -211,17 +215,19 @@ export default function App() {
       {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} filter={calFilter} setFilter={setCalFilter} />}
       {tab === 'todo' && completed && <Completed {...ctx} data={data} filter={todoFilter} setFilter={setTodoFilter} back={() => setCompleted(false)} />}
       {tab === 'todo' && !completed && <Todo {...ctx} send={send} goCompleted={() => { setCompleted(true); window.scrollTo(0, 0) }} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
-      {tab === 'board' && <Board data={data} done={done} now={now} filter={boardFilter} setFilter={setBoardFilter} tick={tick} setStatus={setStatus} open={openDraft} say={setToast} />}
+      {tab === 'projects' && <Projects key={project ?? ''} data={data} done={done} now={now} send={send} open={project} setOpen={id => { setProject(id); window.scrollTo(0, 0) }} row={(e, nested) => <Row {...ctx} data={data} e={e} nested={nested} showDay={!!e.day} inProject />} />}
+      {tab === 'board' && <Board data={{ ...data, items: data.items.filter(i => !i.projectId || !finished(i, data.done, now, Date.now(), KEEP_DAYS)) }} done={done} now={now} filter={boardFilter} setFilter={setBoardFilter} tick={tick} setStatus={setStatus} open={openDraft} say={setToast} />}
       {tab === 'lists' && <Lists {...lists} />}
       {tab === 'trip' && <Trip data={shown} done={done} now={now} send={send} open={item => openDraft({ item, isNew: false })} openList={setListId} adding={planning} added={() => setPlanning(false)} before={(e: Entry) => <Row key={e.id} {...ctx} e={e} showDay nested />} addPrior={(item, start) => setDraft({ item, isNew: false, start, priorId: newId().slice(0, 8) })} saved={savedFiles} newTrip={() => setDraft({ item: { ...blank('event', now), type: 'holiday', personId: BOTH }, isNew: true })} />}
       <nav aria-label="Main">
         <NavButton on={tab === 'home'} label="Home" onClick={() => setTab('home')} d="M4 11 12 4l8 7v9h-5.5v-5.5h-5V20H4z" />
         <NavButton on={tab === 'calendar'} label="Calendar" onClick={() => setTab('calendar')} d="M4 6h16v14H4zM4 10.5h16M8.5 3.5V7M15.5 3.5V7" />
         <NavButton on={tab === 'todo'} label="To-do" onClick={() => { setTab('todo'); setCompleted(false) }} d="m4 7 2 2 3.5-4M13 7h7M4 16l2 2 3.5-4M13 16h7" />
-        <NavButton on={tab === 'board'} label="Board" onClick={() => setTab('board')} d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z" />
+        <NavButton on={tab === 'projects'} label="Projects" onClick={() => { setTab('projects'); setProject(null) }} d="M4 6.500h6l2 2.500h8v10.500H4zM8 15.500l2.500 2 5-5" />
         <NavButton on={tab === 'lists'} label="Lists" onClick={() => setTab('lists')} d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
-        <button className="add" onClick={add}><svg viewBox="0 0 24 24" aria-hidden><path d="M12 5v14M5 12h14" /></svg>Add</button>
+        <NavButton on={tab === 'board'} label="Board" onClick={() => setTab('board')} d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z" />
         <NavButton on={tab === 'trip'} label="Trip" onClick={() => setTab('trip')} d="M4 8h16v11H4zM9 8V5h6v3M9 8v11M15 8v11" />
+        <button className="add" onClick={add}><svg viewBox="0 0 24 24" aria-hidden><path d="M12 5v14M5 12h14" /></svg>Add</button>
       </nav>
       {draft?.priorId && <PriorSheet key={draft.item.id + draft.priorId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, priorId: undefined })} />}
       {draft?.followId && <FollowSheet key={draft.item.id + draft.followId} draft={draft} lists={lists} data={data} send={send} close={() => setDraft(null)} openParent={() => setDraft({ ...draft, followId: undefined })} startNow={startNow} />}
@@ -276,7 +282,7 @@ function Time({ e, now }: { e: Entry; now: string }) {
   return <span className="time" data-near={near?.kind}>{e.time}{!e.lead && e.item.endTime && <small>{e.item.endTime}</small>}{near && <small className="near">{near.text}</small>}</span>
 }
 
-function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, deep, why }: Ctx & { e: Entry; showDay?: boolean; nested?: boolean; deep?: boolean; why?: string }) {
+function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, deep, why, inProject }: Ctx & { inProject?: boolean; e: Entry; showDay?: boolean; nested?: boolean; deep?: boolean; why?: string }) {
   const { item, lead } = e, usual = lead ? 'open' : usualStatus(item), own = lead ? lead.status ?? 'open' : item.status
   // A status is about the turn that is up. The later ones of something that repeats are only planned.
   const later = () => { const up = turnNow(item, done, now); return e.start > up && !(lead && done.has(`${item.id}#${up}|${lead.id}`)) }
@@ -302,6 +308,8 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, 
   else if (!lead && item.synced) bits.push('External')
   else if (!lead && item.type === 'birthday') { const p = partyOf(data, item.id); if (p?.date) bits.push(`${bits.length ? 'party' : 'Party'} ${p.date === e.start ? 'the same day' : fmt(p.date, { weekday: 'short', day: 'numeric', month: 'short' })}`) }
   else if (!lead && item.endDate) bits.push(`${bits.length ? 'until' : 'Until'} ${fmt(addDays(e.start, (Date.parse(item.endDate) - Date.parse(item.date!)) / 864e5), { weekday: 'short', day: 'numeric', month: 'short' })}`)
+  const project = !inProject && !lead && item.projectId ? data.projects?.find(p => p.id === item.projectId) : undefined
+  if (project) bits.push(project.name)
   return (
     <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-skipped={skipped} data-lead={!!lead} data-nested={!!nested} data-deep={!!deep} data-deadline={e.role === 'deadline'} data-trip={(!!lead && item.type === 'holiday') || undefined}>
       {e.tickable ? <Check on={e.done} label={`${skipped ? 'Skipped' : 'Done'}: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}

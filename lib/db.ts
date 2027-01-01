@@ -148,6 +148,12 @@ async function setup(pool: pg.Pool) {
     // Once: things that only one of you can see.
     const v27 = await c.query(`insert into meta values ('seenby') on conflict do nothing`)
     if (v27.rowCount) for (const t of ['items', 'lists', 'log']) await c.query(`alter table ${t} add column if not exists seen_by uuid`)
+    // Once: projects.
+    const v28 = await c.query(`insert into meta values ('projects') on conflict do nothing`)
+    if (v28.rowCount) {
+      await c.query(`create table if not exists projects (id uuid primary key, name text not null, category_id uuid references categories on delete set null, seen_by uuid, sort int, created_at timestamptz not null default clock_timestamp())`)
+      await c.query('alter table items add column if not exists project_id uuid references projects on delete set null, add column if not exists project_sort int')
+    }
     // What Su and Yoran each like, see components/prefs.ts.
     await c.query(`create table if not exists prefs (person_id uuid not null references people on delete cascade, name text not null, value jsonb not null, primary key (person_id, name))`)
     // Notifications: the phones that want them, and the keys to send them with.

@@ -120,6 +120,12 @@ export function cleanList(v: any) {
   const itemId = isId(v.itemId) ? v.itemId : null
   return { id: v.id, name, kind: (v.kind === 'checklist' ? 'checklist' : 'list') as ListKind, itemId, leadId: itemId && isLeadId(v.leadId) ? v.leadId : null }
 }
+export function cleanProject(v: any) {
+  if (!isId(v?.id)) throw new Invalid('This project has no valid id.')
+  const name = text(v.name, 60)
+  if (!name) throw new Invalid('Give the project a name first.')
+  return { id: v.id as string, name, categoryId: isId(v.categoryId) ? v.categoryId as string : null }
+}
 export const MAX_PLANS = 100
 function cleanLeg(v: any): Leg {
   const by = LEG_KINDS.find(k => k === v?.by) ?? 'other', code = (x: unknown) => { const t = text(x, 60); return by === 'flight' && t.length === 3 ? t.toUpperCase() : t }

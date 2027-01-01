@@ -7,10 +7,11 @@ export const maySee = (table: string, n: number) => `(${table}.seen_by is null o
 
 /** Whether a change is about something that only the other one can see. To whoever asks, it simply does not exist. */
 export async function outOfSight(b: any, me: string | null): Promise<boolean> {
-  const ids = [b.id, b.parentId, b.tripId, b.listId, b.item?.id, b.list?.id, b.entry?.id, ...(Array.isArray(b.ids) ? b.ids : [])].filter(isId)
+  const ids = [b.id, b.parentId, b.tripId, b.listId, b.item?.id, b.list?.id, b.entry?.id, b.project?.id, b.projectId, ...(Array.isArray(b.ids) ? b.ids : [])].filter(isId)
   if (!ids.length) return false
   return !!(await q(`select 1 from items i where i.id = any($1::uuid[]) and not ${maySee('i', 2)}
     union all select 1 from lists l where l.id = any($1::uuid[]) and not ${maySee('l', 2)}
+    union all select 1 from projects p where p.id = any($1::uuid[]) and not ${maySee('p', 2)}
     union all select 1 from list_entries e join lists l on l.id = e.list_id where e.id = any($1::uuid[]) and not ${maySee('l', 2)} limit 1`, [ids, me])).rowCount
 }
 /**

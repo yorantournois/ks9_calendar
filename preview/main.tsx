@@ -15,8 +15,9 @@ import { sniff } from '../lib/files.ts'
 import type { LogDay } from '../lib/log.ts'
 import Login from '../components/Login.tsx'
 import { again } from '../components/phone.ts'
+import { putIn } from '../lib/projects.ts'
 import { usualStatus } from '../lib/kinds.ts'
-import { cleanEntry, cleanItem, cleanList, cleanSpot, cleanPlan, cleanCategory, COLORS, Invalid } from '../lib/validate.ts'
+import { cleanEntry, cleanItem, cleanList, cleanSpot, cleanPlan, cleanProject, cleanCategory, COLORS, Invalid } from '../lib/validate.ts'
 
 const KEY = 'ks9-preview-3'
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -126,7 +127,7 @@ function sample(): Data {
 function upgrade(d: Data): Data {
   const categories = d.categories.filter(c => c.id !== id(2)).map(c => (COLORS.includes(c.color) ? c : { ...c, color: 'brown' }))
   const lists = d.lists ?? sampleLists(d.items.some(i => i.id === GROCERIES && i.leads.some(l => l.id === 'a')))
-  return { ...d, people: PEOPLE, places: d.places ?? samplePlaces(), lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, place: i.place ?? '', extras: i.extras ?? [], follows: i.follows ?? [], awaiting: i.awaiting ?? null, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open', type: i.type !== undefined ? i.type : i.title === "Mum's birthday" ? 'birthday' as const : i.title === 'Weekend in Ghent' ? 'holiday' as const : null })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
+  return { ...d, projects: d.projects ?? [], people: PEOPLE, places: d.places ?? samplePlaces(), lists: lists.map(l => ({ ...l, kind: l.kind ?? 'list' })), categories, items: d.items.map(i => ({ ...i, place: i.place ?? '', extras: i.extras ?? [], follows: i.follows ?? [], awaiting: i.awaiting ?? null, deadline: i.deadline ?? false, startDate: i.startDate ?? null, status: i.status ?? 'open', type: i.type !== undefined ? i.type : i.title === "Mum's birthday" ? 'birthday' as const : i.title === 'Weekend in Ghent' ? 'holiday' as const : null })).map(i => (i.kind === 'event' || i.categoryId === id(2) ? { ...i, categoryId: null } : i)) }
 }
 let data: Data
 try { const kept = localStorage.getItem(KEY); data = kept ? upgrade(JSON.parse(kept)) : sample() } catch { data = sample() }
@@ -165,6 +166,15 @@ try { if (localStorage.getItem(KEY + '-private') !== '1') { localStorage.setItem
   const y = PEOPLE[1].id, todo = id(987), e = (n: number, text: string) => ({ id: id(n), text, checked: false, late: false })
   if (!data.items.some(i => i.id === todo)) data.items = [...data.items, { ...cleanItem({ id: todo, kind: 'todo', title: 'Order the present for Su', date: today(), repeat: 'none', personId: y }), only: y }]
   if (!data.lists.some(l => l.id === id(988))) data.lists = [{ id: id(988), name: 'Surprise for Su', kind: 'list', itemId: null, leadId: null, closedKey: null, only: y, entries: [e(989, 'Table for two'), e(990, 'Flowers')] }, ...data.lists] } } catch {}
+// New in 3.6: projects.
+function withProjects(d: Data): Data {
+  const t = (n: number, title: string, p: Partial<Item> = {}) => ({ ...cleanItem({ id: id(n), kind: 'todo', title, repeat: 'none', categoryId: id(1), ...p }), projectId: null, ...p }) as Item, [su, yoran] = PEOPLE.map(p => p.id)
+  const make = [t(900, 'Call the electrician back', { projectId: id(930), personId: yoran }), t(901, 'Order the floor tiles', { projectId: id(930), date: addDays(today(), 2), personId: su }), t(902, 'Return the old furniture', { projectId: id(930), personId: su }), t(903, 'Paint the hallway', { projectId: id(930) }),
+    t(904, 'Measure the rooms', { projectId: id(930) }), t(905, 'Choose the colours', { projectId: id(930) }), t(906, 'Ask three painters for a price', { projectId: id(930) }),
+    t(907, 'Gym: hang up the rings', { personId: yoran }), t(908, 'Gym: buy a lamp'), t(909, 'Gym: sell the old bike', { categoryId: null }), t(910, 'Book the hotel', { projectId: id(931), only: yoran, personId: yoran, categoryId: null }), t(911, 'Ask for a day off', { projectId: id(931), only: yoran, personId: yoran, categoryId: null })]
+  return { ...d, projects: [{ id: id(930), name: 'Renovation', categoryId: id(1), only: null }, { id: id(931), name: 'Surprise weekend', categoryId: null, only: yoran }], items: [...d.items.filter(i => !make.some(m => m.id === i.id)), ...make], done: [...d.done, ...[904, 905, 906].map(n => ({ itemId: id(n), key: '', at: new Date(Date.now() - 3 * 864e5).toISOString() }))] }
+}
+try { if (localStorage.getItem(KEY + '-projects') !== '1') { localStorage.setItem(KEY + '-projects', '1'); data = withProjects(data) } } catch {}
 /** Whether someone cleared the trips, to add one from nothing. */
 const without = () => { try { return localStorage.getItem(KEY + '-notrips') === '1' } catch { return false } }
 data.items = [...data.items.filter(i => i.id !== id(991)), ...(without() ? [] : [liveTrip()])]
@@ -221,7 +231,7 @@ function apply(b: any) {
     data.items = data.items.map(i => (i.id === parent.id ? { ...i, follows: i.follows.filter(f => f.id !== b.followId) } : i))
   } else if (b.action === 'save') {
     born.delete(b.item?.id)
-    const old = data.items.find(i => i.id === b.item?.id), item = { ...cleanItem(b.item), synced: old?.synced, bundleId: b.item.kind === 'todo' && b.item.repeat === 'none' ? old?.bundleId : null, plans: old?.plans ?? [], only: b.item.only === undefined ? old?.only ?? null : b.item.only ? account : null }
+    const old = data.items.find(i => i.id === b.item?.id), item = { ...cleanItem(b.item), synced: old?.synced, bundleId: b.item.kind === 'todo' && b.item.repeat === 'none' ? old?.bundleId : null, plans: old?.plans ?? [], only: b.item.only === undefined ? old?.only ?? null : b.item.only ? account : null, projectId: b.item.kind !== 'todo' ? null : b.item.projectId === undefined ? old?.projectId ?? null : b.item.projectId, projectSort: old && old.projectId === b.item.projectId ? old.projectSort ?? null : null }
     if (item.only) { item.personId = item.only; data.lists = data.lists.map(l => (l.itemId === item.id ? { ...l, only: item.only } : l)) }
     if (old && old.date !== item.date && old.repeat === 'none' && item.repeat === 'none')
       data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith((old.date ?? '') + '|') ? { ...d, key: (item.date ?? '') + d.key.slice((old.date ?? '').length) } : d))
@@ -279,6 +289,15 @@ function apply(b: any) {
     data.categories = data.categories.filter(c => c.id !== b.id)
     data.items = data.items.map(i => (i.categoryId === b.id ? { ...i, categoryId: null } : i))
   }
+  else if (b.action === 'saveProject' || b.action === 'makeProject') {
+    const p = { ...cleanProject(b.project), only: b.project.only ? account : null }, all = data.projects ?? []
+    data.projects = all.some(x => x.id === p.id) ? all.map(x => (x.id === p.id ? p : x)) : [...all, p]
+    const names = new Map<string, string>((b.items ?? []).map((x: { id: string; title: string }) => [x.id, x.title]))
+    data.items = putIn(data.items, [...names.keys(), ...(p.only ? data.items.filter(i => i.projectId === p.id).map(i => i.id) : [])], p).map(i => (names.has(i.id) ? { ...i, title: names.get(i.id)! } : i))
+  } else if (b.action === 'deleteProject') { data.projects = data.projects?.filter(p => p.id !== b.id); data.items = data.items.map(i => (i.projectId === b.id ? { ...i, projectId: null } : i)) }
+  else if (b.action === 'toProject') data.items = putIn(data.items, b.ids, data.projects?.find(p => p.id === b.projectId) ?? null)
+  else if (b.action === 'sortProjects') data.projects = reorder(data.projects ?? [], b.ids)
+  else if (b.action === 'sortInProject') data.items = data.items.map(i => (b.ids.includes(i.id) ? { ...i, projectSort: b.ids.indexOf(i.id) } : i))
   else if (b.action === 'savePlace') { const p = cleanSpot(b.place); data.places = b.isNew ? [...data.places, p] : data.places.map(x => (x.id === p.id ? p : x)) }
   else if (b.action === 'deletePlace') data.places = data.places.filter(p => p.id !== b.id)
   else if (b.action === 'saveList') {
@@ -339,7 +358,7 @@ window.fetch = async (url, init) => {
     return Response.json({ error: e instanceof Invalid ? e.message : 'Something went wrong in the preview.' }, { status: 400 })
   }
   const mine = (x: { only?: string | null }) => !x.only || x.only === account
-  return Response.json({ ...data, items: data.items.filter(mine), lists: data.lists.filter(mine), yesterday: sampleYesterday(), me: account, prefs: prefs() })
+  return Response.json({ ...data, items: data.items.filter(mine), lists: data.lists.filter(mine), projects: (data.projects ?? []).filter(mine), yesterday: sampleYesterday(), me: account, prefs: prefs() })
 }
 // The preview frame does not send forms, so hand the submit straight to the app.
 const submit = (e: Event, form: HTMLFormElement | null) => { if (form) { e.preventDefault(); form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) } }
@@ -348,13 +367,13 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   const restart = (trips: boolean) => {
-    data = sample()
+    data = withProjects(sample())
     if (!trips) data.items = data.items.filter(i => i.type !== 'holiday')
     try { localStorage.setItem(KEY + '-notrips', trips ? '0' : '1'); localStorage.setItem(KEY, JSON.stringify(data)) } catch {}
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 14:39</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 16:07</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button></div>
     {account ? <App /> : <><p className="previewnote">Any password works here. Don’t use your real one.</p><Login /></>}
   </>
 }

@@ -11,7 +11,7 @@ import { loadAhead } from './Ahead.tsx'
 import { bars, blocks } from '../lib/bars.ts'
 import { settled } from '../lib/pause.ts'
 import { entriesBetween, leadMoment, line, overdue, own as parent, priors, runUp, turnNow, upcomingDeadlines, upcomingEvents, type Entry } from '../lib/occurrences.ts'
-import { BOTH, isFor, STATUSES, type Data, type Follow, type Item, type Lead, type Status, type Tag } from '../lib/types.ts'
+import { BOTH, isFor, STATUSES, type Data, type Follow, type Item, type Lead, type Project, type Status, type Tag } from '../lib/types.ts'
 import { VERSION } from '../lib/version.ts'
 import { picked, spawn, type Moment } from '../lib/follow.ts'
 import { partyOf } from '../lib/birthdays.ts'
@@ -195,10 +195,11 @@ export default function App() {
   const ctx: Ctx = { data: shown, done, now, tick, open: openDraft, openList: setListId, show: (item, lead) => setShowing({ item, lead }) }
   const lists = { data: shown, done, now, send, openList: setListId, tick }
   // A new item starts with what is being looked at: the day, the person, or the one chosen category.
+  const addTo = (x: Project, date: string | null = null) => setDraft({ item: { ...blank('todo', date), categoryId: x.categoryId, projectId: x.id, ...(x.only && { only: x.only, personId: x.only }) }, isNew: true })
   const add = () => {
     if (tab === 'trip') return setPlanning(true)
     const into = tab === 'projects' ? data.projects?.find(x => x.id === project) : undefined
-    if (into) return setDraft({ item: { ...blank('todo', null), categoryId: into.categoryId, projectId: into.id, ...(into.only && { only: into.only, personId: into.only }) }, isNew: true, fixed: true })
+    if (into) return addTo(into)
     if (tab === 'lists' || tab === 'projects') { const box = document.getElementById(tab === 'lists' ? 'newlist' : 'newproject'); box?.scrollIntoView({ block: 'center' }); return box?.focus() }
     const f = tab === 'todo' ? todoFilter : tab === 'calendar' ? calFilter : tab === 'board' ? boardFilter : noFilter
     const [only, more] = chosen(f, data)
@@ -215,7 +216,7 @@ export default function App() {
       {tab === 'calendar' && <Calendar {...ctx} day={day} setDay={setDay} filter={calFilter} setFilter={setCalFilter} />}
       {tab === 'todo' && completed && <Completed {...ctx} data={data} filter={todoFilter} setFilter={setTodoFilter} back={() => setCompleted(false)} />}
       {tab === 'todo' && !completed && <Todo {...ctx} send={send} goCompleted={() => { setCompleted(true); window.scrollTo(0, 0) }} filter={todoFilter} setFilter={setTodoFilter} onCategories={() => setSettings(true)} />}
-      {tab === 'projects' && <Projects key={project ?? ''} data={data} done={done} now={now} send={send} open={project} setOpen={id => { setProject(id); window.scrollTo(0, 0) }} row={(e, nested) => <Row {...ctx} data={data} e={e} nested={nested} showDay={!!e.day} inProject />} />}
+      {tab === 'projects' && <Projects key={project ?? ''} data={data} done={done} now={now} send={send} open={project} setOpen={id => { setProject(id); window.scrollTo(0, 0) }} row={(e, nested) => <Row {...ctx} data={data} e={e} nested={nested} showDay={!!e.day} inProject />} color={e => colorOf(e, data)} add={addTo} />}
       {tab === 'board' && <Board data={{ ...data, items: data.items.filter(i => !i.projectId || !finished(i, data.done, now, Date.now(), KEEP_DAYS)) }} done={done} now={now} filter={boardFilter} setFilter={setBoardFilter} tick={tick} setStatus={setStatus} open={openDraft} say={setToast} />}
       {tab === 'lists' && <Lists {...lists} />}
       {tab === 'trip' && <Trip data={shown} done={done} now={now} send={send} open={item => openDraft({ item, isNew: false })} openList={setListId} adding={planning} added={() => setPlanning(false)} before={(e: Entry) => <Row key={e.id} {...ctx} e={e} showDay nested />} addPrior={(item, start) => setDraft({ item, isNew: false, start, priorId: newId().slice(0, 8) })} saved={savedFiles} newTrip={() => setDraft({ item: { ...blank('event', now), type: 'holiday', personId: BOTH }, isNew: true })} />}

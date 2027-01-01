@@ -51,7 +51,7 @@ async function skipPaused() {
 /** Deletes completed to-dos after a week past events after a day and trips after a month; see lib/wipe.ts. Runs after endOfDay, so their lists are already dealt with. */
 async function wipe() {
   await q(`delete from items i using done d where d.item_id = i.id and i.kind = 'todo' and i.repeat = 'none' and i.project_id is null and d.key = coalesce(i.date, '') and d.at < now() - interval '${KEEP_DAYS} days'`)
-  await q(`delete from items where kind = 'event' and repeat = 'none' and coalesce(end_date, date) < to_char((now() at time zone 'Europe/Amsterdam')::date - case when type = 'holiday' then ${KEEP_TRIP} else 1 end, 'YYYY-MM-DD')
+  await q(`delete from items where kind = 'event' and repeat = 'none' and project_id is null and coalesce(end_date, date) < to_char((now() at time zone 'Europe/Amsterdam')::date - case when type = 'holiday' then ${KEEP_TRIP} else 1 end, 'YYYY-MM-DD')
     and created_at < now() - interval '24 hours'`)
 }
 
@@ -102,7 +102,7 @@ async function all(me: string | null) {
     q('select id, name, place from places order by name, id'),
     yesterday(me),
     q<{ name: string; value: unknown }>('select name, value from prefs where person_id = $1', [me]),
-    q(`select id, name, category_id "categoryId", seen_by "only" from projects where ${maySee('projects', 1)} order by sort nulls last, created_at, id`, [me]),
+    q(`select id, name, category_id "categoryId", seen_by "only", until, finished_at finished from projects where ${maySee('projects', 1)} order by sort nulls last, created_at, id`, [me]),
   ])
   return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows, places: places.rows, projects: projects.rows, yesterday: log, me, prefs: Object.fromEntries(prefs.rows.map(p => [p.name, p.value])) }, { headers: { 'Cache-Control': 'no-store' } })
 }
@@ -157,7 +157,7 @@ export const POST = (req: Request) => guarded(async me => {
         if (i.kind !== 'todo' || i.repeat !== 'none') await q('update items set bundle_id = null where id = $1 or bundle_id = $1', [i.id])
         // A list whose prior was removed stays, without a link.
         await q('update lists set item_id = null, lead_id = null, closed_key = null, closed_at = null where item_id = $1 and lead_id is not null and lead_id <> all($2::text[])', [i.id, [...i.leads, ...i.follows].map(l => l.id)])
-        if (i.kind !== 'todo') await q('update items set project_id = null, project_sort = null where id = $1 and project_id is not null', [i.id])
+        if (i.kind === 'event' && (i.type || i.partyOf)) await q('update items set project_id = null, project_sort = null where id = $1 and project_id is not null', [i.id])
         // Giving a one-time item another date, or none, keeps the priors that were already ticked.
         if (old && old.date !== i.date && old.repeat === 'none' && i.repeat === 'none') {
           await q(`update lists set closed_key = $3 || substr(closed_key, length($2::text) + 1) where item_id = $1 and closed_key like $2 || '|%'`, [i.id, old.date ?? '', i.date ?? ''])
@@ -165,7 +165,7 @@ export const POST = (req: Request) => guarded(async me => {
             insert into done (item_id, key, at) select $1, $3 || substr(key, length($2::text) + 1), at from moved on conflict do nothing`, [i.id, old.date ?? '', i.date ?? ''])
         }
       }
-      if (i.kind === 'todo' && b.item.projectId !== undefined) await together(c => intoProject(c, [i.id], isId(b.item.projectId) ? b.item.projectId : null, me))
+      if (b.item.projectId !== undefined) await together(c => intoProject(c, [i.id], isId(b.item.projectId) ? b.item.projectId : null, me))
       break
     }
     case 'saveProject':
@@ -176,7 +176,7 @@ export const POST = (req: Request) => guarded(async me => {
       const found = await together(async c => {
         if (b.isNew || make) await c.query('insert into projects (id, name, category_id, seen_by) values ($1, $2, (select id from categories where id = $3), $4) on conflict (id) do nothing', [p.id, p.name, p.categoryId, only])
         else {
-          const r = await c.query('update projects set name = $2, category_id = (select id from categories where id = $3), seen_by = $4 where id = $1', [p.id, p.name, p.categoryId, only])
+          const r = await c.query('update projects set name = $2, category_id = (select id from categories where id = $3), seen_by = $4, until = $5, finished_at = case when $6 then coalesce(finished_at, now()) end where id = $1', [p.id, p.name, p.categoryId, only, p.until, p.finished])
           if (!r.rowCount) return false
           if (only) await hide(c, (await c.query<{ id: string }>('select id from items where project_id = $1', [p.id])).rows.map(i => i.id), only)
         }

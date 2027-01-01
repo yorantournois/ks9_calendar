@@ -92,10 +92,10 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
   const setTitle = (title: string) => set({ title, ...(!byHand && !event && { categoryId: guess(title, data.categories)?.id ?? null }) })
   const [picked, setPicked] = useState(false)
   // One that only you see is not named in the form of something for both.
-  const projects = (data.projects ?? []).filter(p => !p.only || it.only || it.projectId === p.id)
+  const projects = (data.projects ?? []).filter(p => it.projectId === p.id || (!p.finished && (!p.only || it.only)))
   const learn = picked && !event && it.categoryId && hit?.id !== it.categoryId ? candidates(it.title) : []
   const birthday = event && it.type === 'birthday', holiday = event && it.type === 'holiday'
-  const setType = (v: string) => set(v === 'birthday' ? { type: 'birthday', repeat: 'yearly', endDate: null, skips: [] } : { type: v === 'holiday' ? v : null, ...(v === 'holiday' && !draft.item.place && { place: '' }), ...(v === 'holiday' && draft.isNew && !it.personId && { personId: BOTH }), ...((v === 'holiday' || birthday) && { repeat: 'none', skips: [] }) })
+  const setType = (v: string) => set(v === 'birthday' ? { projectId: null, type: 'birthday', repeat: 'yearly', endDate: null, skips: [] } : { ...(v && { projectId: null }), type: v === 'holiday' ? v : null, ...(v === 'holiday' && !draft.item.place && { place: '' }), ...(v === 'holiday' && draft.isNew && !it.personId && { personId: BOTH }), ...((v === 'holiday' || birthday) && { repeat: 'none', skips: [] }) })
   /** What only the other kind has, kept until saving so that switching back and forth loses nothing. */
   const [kept, setKept] = useState<Partial<Item>>({})
   const turnInto = (kind: Item['kind']) => {
@@ -242,9 +242,9 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
             <button type="button" className="link" disabled={busy} onClick={() => newCat.trim() ? addCategory() : setNewCat(null)}>{newCat.trim() ? 'Create' : 'Cancel'}</button>
           </div>}
         </Pick>}
-        {!event && projects.length > 0 && <Pick label="Project" tags={projects.map(p => ({ id: p.id, name: p.name, color: data.categories.find(c => c.id === p.categoryId)?.color ?? 'grey' }))} value={it.projectId ?? null} none="None" onPick={id => {
+        {!it.type && !it.partyOf && projects.length > 0 && <Pick label="Project" tags={projects.map(p => ({ id: p.id, name: p.name, color: data.categories.find(c => c.id === p.categoryId)?.color ?? 'grey' }))} value={it.projectId ?? null} none="None" onPick={id => {
           const p = data.projects!.find(x => x.id === id)
-          set({ projectId: id, ...(p?.categoryId && (!byHand || !it.categoryId) && { categoryId: p.categoryId }), ...(p?.only && { only: p.only, personId: p.only }) })
+          set({ projectId: id, ...(p?.categoryId && !event && (!byHand || !it.categoryId) && { categoryId: p.categoryId }), ...(p?.only && { only: p.only, personId: p.only }) })
           if (p?.categoryId) setByHand(true)
         }} />}
         {guessed && <p className="explain">Picked because of {guessed.words.map(w => `“${w}”`).join(' and ')}.</p>}

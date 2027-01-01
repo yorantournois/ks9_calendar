@@ -124,7 +124,7 @@ export function cleanProject(v: any) {
   if (!isId(v?.id)) throw new Invalid('This project has no valid id.')
   const name = text(v.name, 60)
   if (!name) throw new Invalid('Give the project a name first.')
-  return { id: v.id as string, name, categoryId: isId(v.categoryId) ? v.categoryId as string : null }
+  return { id: v.id as string, name, categoryId: isId(v.categoryId) ? v.categoryId as string : null, until: isDate(v.until) ? v.until as string : null, finished: !!v.finished }
 }
 export const MAX_PLANS = 100
 function cleanLeg(v: any): Leg {

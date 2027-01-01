@@ -53,7 +53,7 @@ export type Item = {
   personId: string | null
   /** Who is the only one that can see it; without one it is for both. The server never sends it to the other one. */
   only?: string | null
-  /** The project a to-do is in, and its place there. */
+  /** The project this is in, and its place there. Birthdays, parties and trips are not in one. */
   projectId?: string | null; projectSort?: number | null
   /** The day of an event or to-do. When `deadline` is set, the day it must be finished. */
   date: string | null
@@ -118,7 +118,7 @@ export type List = { id: string; name: string; kind: ListKind; itemId: string | 
 /** A favourite place, to pick as a location. place is an address or a link, or empty when the name alone finds it. */
 export type Spot = { id: string; name: string; place: string }
 /** Something with many steps. Its to-dos are to-dos like any other; what is added to it gets its category. */
-export type Project = { id: string; name: string; categoryId: string | null; only?: string | null }
+export type Project = { id: string; name: string; categoryId: string | null; only?: string | null; /** The day it should be ready. */ until?: string | null; /** When it was finished and put away. */ finished?: string | null }
 export type Data = { projects?: Project[]; places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[]; yesterday?: LogDay; me?: string | null; prefs?: Record<string, unknown> }
 
 /** 'other' is for papers, like the insurance: it belongs to the whole trip, so its date means nothing. */

@@ -1,4 +1,6 @@
-import type { Item, Project } from './types.ts'
+import { clockIn, HOME_ZONE } from './zones.ts'
+import { own, type Entry } from './occurrences.ts'
+import type { Done, Item, Project } from './types.ts'
 
 /** What is in a project, in its own order; what was added last and never moved comes last. */
 export const inProject = (items: Item[], id: string): Item[] =>
@@ -28,7 +30,14 @@ export function ideas(items: Item[], done: Set<string>): Idea[] {
   })
 }
 
+/** To-dos and ordinary events can be in a project. */
+export const canJoin = (i: Item) => i.kind === 'todo' || (!i.type && !i.synced && !i.partyOf)
+/** What was done without having a day of its own, on the day that it was ticked. */
+export const doneOn = (items: Item[], done: Done[]): Entry[] => items.flatMap(i => {
+  const d = i.kind === 'todo' && !i.date ? done.find(x => x.itemId === i.id && x.key === '') : undefined
+  return d ? [{ ...own(i, '', true), day: clockIn(HOME_ZONE, Date.parse(d.at)).day }] : []
+})
 /** Puts to-dos in a project: they get its category if they had none, and what goes in one that only you see is only for you as well. */
-export const putIn = (items: Item[], ids: string[], p: Project | null): Item[] => items.map(i => (!ids.includes(i.id) || i.kind !== 'todo' ? i : {
-  ...i, projectId: p?.id ?? null, projectSort: i.projectId === (p?.id ?? null) ? i.projectSort : null, categoryId: i.categoryId ?? p?.categoryId ?? null, ...(p?.only && { only: p.only, personId: p.only }),
+export const putIn = (items: Item[], ids: string[], p: Project | null): Item[] => items.map(i => (!ids.includes(i.id) || !canJoin(i) ? i : {
+  ...i, projectId: p?.id ?? null, projectSort: i.projectId === (p?.id ?? null) ? i.projectSort : null, categoryId: i.categoryId ?? (i.kind === 'todo' ? p?.categoryId : null) ?? null, ...(p?.only && { only: p.only, personId: p.only }),
 }))

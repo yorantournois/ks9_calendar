@@ -1,14 +1,14 @@
 import { clockIn, HOME_ZONE } from './zones.ts'
 import { send } from '@vercel/queue'
 import { q } from './db.ts'
-import { notify, phonesFor } from './push.ts'
+import { notify, phonesFor, phonesOf } from './push.ts'
 import { settled } from './pause.ts'
 import { dueBetween, keyParts, wording } from './remind.ts'
 import type { Done, Item } from './types.ts'
 
 export const TOPIC = 'reminders'
 const AHEAD = 26 * 36e5
-const WHAT = `select id, kind, title, place, person_id "personId", date, end_date "endDate", time, repeat, until, leads, skips, deadline, remind, plans, type, pause from items`
+const WHAT = `select id, kind, title, place, person_id "personId", date, end_date "endDate", time, repeat, until, leads, skips, deadline, remind, plans, type, pause, seen_by "only" from items`
 /** What needs no reminder any more, also because of a trip. */
 const ticks = async (items: Item[]) => {
   const [done, trips] = await Promise.all([q<Done>('select item_id "itemId", key, at from done where item_id = any($1::uuid[])', [items.map(i => i.id)]), q<Item>(`${WHAT} where kind = 'event' and type = 'holiday'`)])
@@ -44,7 +44,7 @@ export async function remindNow(key: string): Promise<string> {
   if (!d) return 'changed'
   if (!(await q('update reminders set sent_at = now() where key = $1 and sent_at is null', [key])).rowCount) return 'sent before'
   const message = { ...wording(d), tag: key }
-  const results = await Promise.all((await phonesFor(d.lead?.personId ?? d.item.personId)).map(async p => {
+  const results = await Promise.all((await (d.item.only ? phonesOf(d.item.only) : phonesFor(d.lead?.personId ?? d.item.personId))).map(async p => {
     const r = await notify(p, message)
     if (r !== 'failed') return r
     await new Promise(ok => setTimeout(ok, 3000))

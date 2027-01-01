@@ -267,3 +267,4 @@ section > h2 + .dayrows { margin-top: 8px } .dayrows > .dayrow:first-child { mar
 .block[data-first=true] { border-radius: 8px 8px 0 0 } .block[data-last=true] { border-radius: 0 0 8px 8px } .block[data-first=true][data-last=true] { border-radius: 8px }
 .block[data-last=false] { -webkit-mask: linear-gradient(#000 calc(100% - 28px), transparent); mask: linear-gradient(#000 calc(100% - 28px), transparent) }
 .time24 { font-variant-numeric: tabular-nums } .time24[aria-invalid=true] { border-color: var(--red, #ff7a6e) !important; outline-color: #ff7a6e }
+.lock { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px } .title .lock, .listlink .lock { margin: 0 6px 0 0; color: var(--soft) } .listlink .lock { margin: 0 0 0 6px } .who.only { --c: var(--soft); max-width: none } .who .lock { margin-right: 4px }

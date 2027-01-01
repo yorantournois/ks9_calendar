@@ -35,6 +35,10 @@ export async function phonesFor(person: string | null): Promise<Phone[]> {
   return rows.filter(r => !person || person === BOTH || !r.person || r.person === person).map(r => ({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }))
 }
 
+/** Strictly the phones of one of you, for what the other one may not see. */
+export const phonesOf = async (person: string): Promise<Phone[]> =>
+  (await q<{ endpoint: string; p256dh: string; auth: string }>('select endpoint, p256dh, auth from phones where person_id = $1', [person])).rows.map(r => ({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }))
+
 /** Sends one message. 'gone' means that the phone no longer takes them; it is then forgotten. */
 export async function notify(phone: Phone, message: Message): Promise<'sent' | 'gone' | 'failed'> {
   const { publicKey, privateKey } = await keys()

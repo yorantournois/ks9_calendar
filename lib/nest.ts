@@ -21,12 +21,15 @@ const due = (at: Pick<Lead, 'amount' | 'unit' | 'time'>, deadline: boolean, run 
 const along = (x: { notes?: string; extras?: Lead['extras']; status?: Lead['status']; categoryId?: string | null; remind?: number | null }): Partial<Lead> =>
   ({ ...(x.notes && { notes: x.notes }), ...(x.extras?.length && { extras: x.extras }), ...(x.status && x.status !== 'open' && { status: x.status }), ...(x.categoryId && { categoryId: x.categoryId }), ...(x.remind != null && { remind: x.remind }) })
 
+/** Something private inside something for both would show after all, and the other way around it would disappear for the other one. */
+const together = (a: Item, b: Item) => { if ((a.only ?? null) !== (b.only ?? null)) throw new Invalid(`Only you can see ${a.only ? a.title : b.title}, so the two cannot go together.`) }
 /**
  * Moves a to-do under another item as a prior. Its own open priors move along beside it, and it keeps everything it has.
  * start is the turn of the parent to count back from. ids tells which prior took over from what ('' is the to-do itself).
  */
 export function nest(todo: Item, parent: Item, start: string, done: Set<string>, newId: () => string): { parent: Item; ids: Record<string, string> } {
   if (todo.id === parent.id) throw new Invalid('A to-do cannot be a prior of itself.')
+  together(todo, parent)
   if (todo.kind !== 'todo') throw new Invalid('Only a to-do can become a prior.')
   if (todo.repeat !== 'none') throw new Invalid('A repeating to-do cannot become a prior. Set Repeat to Never first.')
   const own = `${todo.id}#${todo.date ?? ''}`
@@ -53,7 +56,7 @@ export function unnest(parent: Item, leadId: string, start: string, id: string):
   return {
     parent: { ...parent, leads: parent.leads.filter(l => l.id !== leadId) },
     todo: {
-      id, kind: 'todo', title: lead.text || `Get ready for ${parent.title}`.slice(0, 200), notes: lead.notes ?? '', place: lead.place ?? '', extras: lead.extras ?? [], categoryId: lead.categoryId ?? parent.categoryId, personId: lead.personId ?? parent.personId,
+      id, kind: 'todo', title: lead.text || `Get ready for ${parent.title}`.slice(0, 200), notes: lead.notes ?? '', place: lead.place ?? '', extras: lead.extras ?? [], categoryId: lead.categoryId ?? parent.categoryId, personId: lead.personId ?? parent.personId, only: parent.only ?? null,
       date: day || null, endDate: null, time, endTime: null, repeat: 'none', leads: [], skips: [], follows: [], awaiting: null, deadline: !!lead.deadline && !!day, startDate: lead.deadline && lead.run && day ? addDays(day, -lead.run) : null, status: lead.status ?? 'open', remind: day ? lead.remind ?? null : null,
     },
   }
@@ -62,6 +65,7 @@ export function unnest(parent: Item, leadId: string, start: string, id: string):
 /** Moves an item under another one as a posterior: it waits there, with everything it has but its date, until the other is done. */
 export function nestAfter(item: Item, parent: Item, since: string, done: Set<string>, id: string): { parent: Item; follow: Follow } {
   if (item.id === parent.id) throw new Invalid('Something cannot come after itself.')
+  together(item, parent)
   if (item.repeat !== 'none') throw new Invalid('Something that repeats cannot become a posterior. Set Repeat to Never first.')
   if (done.has(`${item.id}#${item.date ?? ''}`)) throw new Invalid('This to-do is already done.')
   if (parent.follows.length >= MAX_LEADS) throw new Invalid(`${parent.title} would get more than ${MAX_LEADS} posteriors.`)

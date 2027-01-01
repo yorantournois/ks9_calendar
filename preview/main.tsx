@@ -160,6 +160,11 @@ try {
 } catch {}
 // New in 3.4: events of several days.
 try { if (localStorage.getItem(KEY + '-days') !== '1') { localStorage.setItem(KEY + '-days', '1'); const ids = [id(985), id(986)]; data.items = [...data.items.filter(i => !ids.includes(i.id)), ...sample().items.filter(i => ids.includes(i.id))] } } catch {}
+// New in 3.5: things that only one of you sees.
+try { if (localStorage.getItem(KEY + '-private') !== '1') { localStorage.setItem(KEY + '-private', '1')
+  const y = PEOPLE[1].id, todo = id(987), e = (n: number, text: string) => ({ id: id(n), text, checked: false, late: false })
+  if (!data.items.some(i => i.id === todo)) data.items = [...data.items, { ...cleanItem({ id: todo, kind: 'todo', title: 'Order the present for Su', date: today(), repeat: 'none', personId: y }), only: y }]
+  if (!data.lists.some(l => l.id === id(988))) data.lists = [{ id: id(988), name: 'Surprise for Su', kind: 'list', itemId: null, leadId: null, closedKey: null, only: y, entries: [e(989, 'Table for two'), e(990, 'Flowers')] }, ...data.lists] } } catch {}
 /** Whether someone cleared the trips, to add one from nothing. */
 const without = () => { try { return localStorage.getItem(KEY + '-notrips') === '1' } catch { return false } }
 data.items = [...data.items.filter(i => i.id !== id(991)), ...(without() ? [] : [liveTrip()])]
@@ -216,7 +221,8 @@ function apply(b: any) {
     data.items = data.items.map(i => (i.id === parent.id ? { ...i, follows: i.follows.filter(f => f.id !== b.followId) } : i))
   } else if (b.action === 'save') {
     born.delete(b.item?.id)
-    const old = data.items.find(i => i.id === b.item?.id), item = { ...cleanItem(b.item), synced: old?.synced, bundleId: b.item.kind === 'todo' && b.item.repeat === 'none' ? old?.bundleId : null, plans: old?.plans ?? [] }
+    const old = data.items.find(i => i.id === b.item?.id), item = { ...cleanItem(b.item), synced: old?.synced, bundleId: b.item.kind === 'todo' && b.item.repeat === 'none' ? old?.bundleId : null, plans: old?.plans ?? [], only: b.item.only === undefined ? old?.only ?? null : b.item.only ? account : null }
+    if (item.only) { item.personId = item.only; data.lists = data.lists.map(l => (l.itemId === item.id ? { ...l, only: item.only } : l)) }
     if (old && old.date !== item.date && old.repeat === 'none' && item.repeat === 'none')
       data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith((old.date ?? '') + '|') ? { ...d, key: (item.date ?? '') + d.key.slice((old.date ?? '').length) } : d))
     data.lists = data.lists.map(l => (l.itemId === item.id && l.leadId && ![...item.leads, ...item.follows].some(x => x.id === l.leadId) ? { ...l, itemId: null, leadId: null, closedKey: null } : l))
@@ -276,7 +282,7 @@ function apply(b: any) {
   else if (b.action === 'savePlace') { const p = cleanSpot(b.place); data.places = b.isNew ? [...data.places, p] : data.places.map(x => (x.id === p.id ? p : x)) }
   else if (b.action === 'deletePlace') data.places = data.places.filter(p => p.id !== b.id)
   else if (b.action === 'saveList') {
-    const l = cleanList(b.list)
+    const c = cleanList(b.list), on = data.items.find(i => i.id === c.itemId)?.only, l = { ...c, only: on ?? (b.list.only ? account : null) }
     if (b.isNew) data.lists = [...data.lists, { ...l, closedKey: null, entries: (b.entries ?? []).map((e: unknown) => ({ ...cleanEntry(e), checked: false, late: false })) }]
     else change(l.id, x => ({ ...x, ...l, closedKey: x.itemId === l.itemId && x.leadId === l.leadId ? x.closedKey : null }))
   } else if (b.action === 'deleteList') data.lists = data.lists.filter(l => l.id !== b.id)
@@ -332,7 +338,8 @@ window.fetch = async (url, init) => {
   try { if (init?.method === 'POST') apply(JSON.parse(String(init.body))) } catch (e) {
     return Response.json({ error: e instanceof Invalid ? e.message : 'Something went wrong in the preview.' }, { status: 400 })
   }
-  return Response.json({ ...data, yesterday: sampleYesterday(), me: account, prefs: prefs() })
+  const mine = (x: { only?: string | null }) => !x.only || x.only === account
+  return Response.json({ ...data, items: data.items.filter(mine), lists: data.lists.filter(mine), yesterday: sampleYesterday(), me: account, prefs: prefs() })
 }
 // The preview frame does not send forms, so hand the submit straight to the app.
 const submit = (e: Event, form: HTMLFormElement | null) => { if (form) { e.preventDefault(); form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) } }
@@ -347,7 +354,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 11:34</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 14:22</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button></div>
     {account ? <App /> : <><p className="previewnote">Any password works here. Don’t use your real one.</p><Login /></>}
   </>
 }

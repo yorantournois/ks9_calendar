@@ -145,6 +145,9 @@ async function setup(pool: pg.Pool) {
     // Once: the days of the municipality were called pick-ups. A name somebody gave one stays.
     const v26 = await c.query(`insert into meta values ('wastename') on conflict do nothing`)
     if (v26.rowCount) await c.query(`update items set title = 'Waste collection: ' || substr(title, 10) where source is not null and title like 'Pick-up: %'`)
+    // Once: things that only one of you can see.
+    const v27 = await c.query(`insert into meta values ('seenby') on conflict do nothing`)
+    if (v27.rowCount) for (const t of ['items', 'lists', 'log']) await c.query(`alter table ${t} add column if not exists seen_by uuid`)
     // What Su and Yoran each like, see components/prefs.ts.
     await c.query(`create table if not exists prefs (person_id uuid not null references people on delete cascade, name text not null, value jsonb not null, primary key (person_id, name))`)
     // Notifications: the phones that want them, and the keys to send them with.

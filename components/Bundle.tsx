@@ -29,9 +29,11 @@ export function BundleSheet({ data, done, now, send, close, first, into }: { dat
     const ids = on.filter(id => free.some(i => i.id === id))
     if (!target && !name.trim()) return setError('Give the bundle a name first.')
     if (ids.length < (target ? 1 : 2)) return setError(target ? 'Choose at least one to-do.' : 'Choose at least two to-dos.')
+    const mine = [...(target ? [target] : []), ...ids].map(id => data.items.find(i => i.id === id)?.only ?? null)
+    if (new Set(mine).size > 1) return setError('Some of these only you can see. Bundle those apart.')
     setBusy(true); setError('')
     const cats = [...new Set(ids.map(id => free.find(i => i.id === id)!.categoryId))]
-    const item: Item = { ...blank('todo', date || null), title: name.trim(), personId: who, categoryId: cats.length === 1 ? cats[0] : null }
+    const item: Item = { ...blank('todo', date || null), title: name.trim(), personId: mine[0] ?? who, only: mine[0], categoryId: cats.length === 1 ? cats[0] : null }
     const failed = (!target && await send({ action: 'save', item, isNew: true })) || await send({ action: 'bundle', id: target || item.id, ids })
     if (failed) { setError(failed); return setBusy(false) }
     close()

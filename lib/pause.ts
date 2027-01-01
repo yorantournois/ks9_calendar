@@ -3,8 +3,8 @@ import { doneSet, horizon, starts } from './occurrences.ts'
 import { isTrip } from './trips.ts'
 import { BOTH, type Done, type Item } from './types.ts'
 
-/** Whether a trip takes along whoever has to do this. With one of you at home, only that one's to-dos go on. */
-const away = (trip: Item, item: Item) => !trip.personId || trip.personId === BOTH || trip.personId === item.personId
+/** Whether a trip takes along whoever has to do this. With one of you at home, only that one's to-dos go on. A trip that one of you keeps private changes nothing the other one sees. */
+const away = (trip: Item, item: Item) => (!trip.only || trip.only === item.only) && (!trip.personId || trip.personId === BOTH || trip.personId === item.personId)
 
 /**
  * The turns that are skipped because of a trip, from its first day up to its last. Worked out each time and not stored,

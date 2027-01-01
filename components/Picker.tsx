@@ -7,6 +7,7 @@ import { isFor } from '../lib/types.ts'
 import type { Data, Item } from '../lib/types.ts'
 import { followName } from './Follow.tsx'
 import useFilters, { EVENTS, groupOf, noFilter, passes, Switch } from './Filters.tsx'
+import Private from './Private.tsx'
 import Sheet from './Sheet.tsx'
 
 export type Picked = { itemId: string; leadId: string | null; start: string }
@@ -34,11 +35,11 @@ export default function Picker({ data, done, now, title, withPriors, without, cl
   const groups = [{ id: EVENTS, name: 'Events', color: 'red' }, ...data.categories, { id: '', name: data.categories.length ? 'No category' : 'To-dos', color: 'grey' }]
   const pick = (p: Picked) => { onPick(p); close() }
   const name = (id: string | null) => data.people.find(p => p.id === id)
-  const row = (key: string, text: string, sub: string, person: string | null, color: string, nested: boolean, p: Picked) => (
+  const row = (key: string, text: string, sub: string, person: string | null, color: string, nested: boolean, p: Picked, secret = !!data.items.find(i => i.id === p.itemId)?.only) => (
     <li key={key} className={`row c-${color}`} data-nested={nested}>
       <span className="bar" aria-hidden />
       <button type="button" className="body" onClick={() => pick(p)}><span className="title">{text}</span>{sub && <span className="sub">{sub}</span>}</button>
-      {name(person) && <span className={`who c-${name(person)!.color}`}>{name(person)!.name}</span>}
+      {secret ? <Private /> : name(person) && <span className={`who c-${name(person)!.color}`}>{name(person)!.name}</span>}
     </li>
   )
   return (

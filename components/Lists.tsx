@@ -11,6 +11,7 @@ import { followName } from './Follow.tsx'
 import { newId } from './ItemSheet.tsx'
 import Picker from './Picker.tsx'
 import Places from './Places.tsx'
+import { Lock, other } from './Private.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Sheet from './Sheet.tsx'
 import useSort from './useSort.ts'
@@ -18,6 +19,7 @@ import useSort from './useSort.ts'
 type Base = { data: Data; done: Set<string>; now: string; send: Send; openList: (id: string) => void }
 
 const PEEK = 5
+const SEEN: [string, string][] = [['', 'Both of you'], ['me', 'Only me']]
 const KINDS: [string, string][] = [['list', 'List'], ['checklist', 'Checklist']]
 const EXPLAIN: Record<ListKind, string> = {
   list: 'For things you deal with once, like groceries. Remove what you have. Empties when it is done. Hold an item to move it.',
@@ -33,8 +35,8 @@ function addEntry(send: Send, l: List, text: string) {
   const entry: ListEntry = { id: newId(), text, checked: false, late: l.closedKey !== null }
   return send({ action: 'addEntry', listId: l.id, entry }, d => patch(d, l.id, x => ({ ...x, entries: [...x.entries, entry] })))
 }
-export function createList(send: Send, name: string, itemId: string | null = null, leadId: string | null = null, kind: ListKind = 'list') {
-  const list: List = { id: newId(), name, kind, itemId, leadId, closedKey: null, entries: [] }
+export function createList(send: Send, name: string, itemId: string | null = null, leadId: string | null = null, kind: ListKind = 'list', only: string | null = null) {
+  const list: List = { id: newId(), name, kind, itemId, leadId, closedKey: null, entries: [], ...(only && { only }) }
   return { id: list.id, saved: send({ action: 'saveList', list, isNew: true }, d => ({ ...d, lists: [...d.lists, list] })) }
 }
 const when = (day: string, time?: string | null) => fmt(day, { weekday: 'short', day: 'numeric', month: 'short' }) + (time ? ` ${time}` : '')
@@ -53,6 +55,7 @@ function target(l: List, { data, done, now }: Pick<Base, 'data' | 'done' | 'now'
 export default function Lists(p: Base) {
   const { data, send, openList } = p
   const [kind, setKind] = useState<ListKind>('list')
+  const [only, setOnly] = useState(false)
   const sort = useSort(ids => send({ action: 'sortLists', ids: reorder(data.lists, ids).map(l => l.id) }, d => ({ ...d, lists: reorder(d.lists, ids) })))
   return (
     <main ref={sort.box} data-moving={sort.moving}>
@@ -65,7 +68,7 @@ export default function Lists(p: Base) {
         return (
           <section key={l.id} className="listcard" {...sort.line(l.id, 'lists')}>
             <button className="listhead" onClick={() => openList(l.id)}>
-              <span className="title">{l.name}</span><span className="count">{count(l)}</span>
+              <span className="title">{l.only && <Lock label="Only you can see this" />}{l.name}</span><span className="count">{count(l)}</span>
               {l.id === PACKING && !t && <span className="sub">For every trip</span>}
               {t && <span className="sub">{l.closedKey !== null ? `${t.title} is done. ${l.kind === 'checklist' ? 'Unticked tonight for next time.' : t.item.repeat === 'none' ? 'This list goes away tonight.' : 'Clears tonight for next time.'}` : `For ${t.title}${t.at && `, ${t.at}`}`}</span>}
               {open.length > 0 && <span className="peek">
@@ -80,8 +83,10 @@ export default function Lists(p: Base) {
       <section><h2>{kind === 'list' ? 'New list' : 'New checklist'}</h2>
         <Switch label="Kind of list" value={kind} options={KINDS} onPick={k => setKind(k as ListKind)} />
         <p className="explain">{EXPLAIN[kind]}</p>
+        <Switch label="Who can see it" value={only ? 'me' : ''} options={SEEN} onPick={v => setOnly(!!v)} />
+        {only && <p className="explain">{other(data.me)} can’t see this list.</p>}
         <QuickAdd id="newlist" label="a list" placeholder={`Name of the ${kind}`} what="a list" add={async name => {
-          const l = createList(send, name, null, null, kind), e = await l.saved
+          const l = createList(send, name, null, null, kind, only ? data.me : null), e = await l.saved
           if (!e) openList(l.id)
           return e
         }} />
@@ -109,7 +114,7 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
     const list = { ...l, ...c }
     const moved = list.itemId !== l.itemId || list.leadId !== l.leadId
     if (moved) list.closedKey = null
-    return send({ action: 'saveList', list }, d => patch(d, id, x => ({ ...x, name: list.name, kind: list.kind, itemId: list.itemId, leadId: list.leadId, closedKey: list.closedKey })))
+    return send({ action: 'saveList', list }, d => patch(d, id, x => ({ ...x, name: list.name, kind: list.kind, itemId: list.itemId, leadId: list.leadId, closedKey: list.closedKey, only: list.only })))
   }
   const remove = (ids: string[]) => send({ action: 'deleteEntries', ids }, d => patch(d, id, x => ({ ...x, entries: x.entries.filter(e => !ids.includes(e.id)) })))
   const closed = l.closedKey !== null, check = l.kind === 'checklist'
@@ -151,6 +156,9 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
         {t && !closed && <p className="explain">{t.after ? 'Moves along when its turn comes.' : check ? (t.item.kind === 'event' && !l.leadId ? 'Stays here. Untick everything yourself when you want to use it again.' : 'Stays here. Everything is unticked at the end of the day you tick that.') : t.item.kind === 'event' && !l.leadId ? 'Stays until you delete it, because an event has nothing to tick.'
           : t.item.repeat === 'none' ? 'Goes away at the end of the day you tick that.' : 'Emptied at the end of the day you tick that, ready for next time.'}</p>}
         <fieldset><legend>Kind</legend><Switch label="Kind of list" value={l.kind} options={KINDS} onPick={k => save({ kind: k as ListKind })} /><p className="explain">{EXPLAIN[l.kind]}</p></fieldset>
+        {id !== PACKING && <fieldset><legend>Who can see it</legend>
+          {t?.item.only ? <p className="explain">Only you, like {t.item.title}.</p> : <><Switch label="Who can see it" value={l.only ? 'me' : ''} options={SEEN} onPick={v => save({ only: v ? data.me : null })} />{l.only && <p className="explain">{other(data.me)} can’t see this list.</p>}</>}
+        </fieldset>}
         <label>Name<input key={l.name} defaultValue={l.name} maxLength={60} onBlur={e => { const n = e.target.value.trim(); if (!n) e.target.value = l.name; else if (n !== l.name) save({ name: n }) }} /></label>
         <div className="danger"><button className="link red" onClick={async () => { if (!sure) return setSure(true); if (!(await send({ action: 'deleteList', id }))) close() }}>{sure ? `Yes, delete this ${l.kind}` : `Delete ${l.kind}`}</button></div>
       </div>
@@ -175,7 +183,7 @@ export function LinkedLists({ item, leadId, start, ...p }: Base & { item: Item; 
   const loose = p.data.lists.filter(l => !l.itemId && l.id !== PACKING)
   return (
     <fieldset><legend>Lists</legend>
-      {mine.map(l => <button type="button" key={l.id} className="listlink" onClick={() => p.openList(l.id)}><ListIcon /><span>{l.name}</span><small>{l.closedKey !== null ? tonight(l) : count(l)}</small></button>)}
+      {mine.map(l => <button type="button" key={l.id} className="listlink" onClick={() => p.openList(l.id)}><ListIcon /><span>{l.name}{l.only && !item.only && <Lock label="Only you can see this" />}</span><small>{l.closedKey !== null ? tonight(l) : count(l)}</small></button>)}
       {adding ? <div className="newlink">
         {loose.map(l => <button type="button" key={l.id} className="chip" onClick={async () => {
           if (!(await p.send({ action: 'saveList', list: { ...l, itemId: item.id, leadId } }, d => patch(d, l.id, x => ({ ...x, itemId: item.id, leadId }))))) setAdding(false)

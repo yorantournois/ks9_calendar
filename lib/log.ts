@@ -11,7 +11,7 @@ export type LogRow = { what: 'added' | 'given' | 'done' | 'skipped' | 'moved' | 
 export type Logged = LogRow & { at: string }
 export type LogDay = { day: string; rows: Logged[] }
 /** What the thing was before the change, as far as the log needs it. */
-export type Was = { item?: Pick<Item, 'id' | 'kind' | 'type' | 'title' | 'date' | 'time' | 'personId' | 'leads'> & { plans?: Plan[] }; list?: string }
+export type Was = { item?: Pick<Item, 'id' | 'kind' | 'type' | 'title' | 'date' | 'time' | 'personId' | 'leads' | 'only'> & { plans?: Plan[] }; list?: string }
 type Change = { add: Omit<LogRow, 'by'>[]; drop: Pick<LogRow, 'what' | 'itemId' | 'key'>[] }
 
 const kindOf = (i: Pick<Item, 'kind' | 'type' | 'date'>): LogRow['kind'] => (isTrip(i as Item) ? 'trip' : i.type === 'birthday' ? 'birthday' : i.kind)

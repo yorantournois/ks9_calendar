@@ -7,6 +7,7 @@ import { isFor, STATUSES, type Data, type Item, type Lead, type Status } from '.
 import { DAY, KEEP_DAYS } from '../lib/wipe.ts'
 import useFilters, { passesBundle, passesPrior, Switch, type Filter } from './Filters.tsx'
 import type { Draft } from './ItemSheet.tsx'
+import Private from './Private.tsx'
 import StatusIcon, { BundleIcon, Repeats, TypeIcon } from './StatusIcon.tsx'
 
 type Column = Status | 'closed' | 'skipped'
@@ -184,7 +185,7 @@ function Face({ card: { item, lead, start, at, col, open, parts = 0 }, data, now
       {parts > 0 && <span>{parts === 1 ? '1 to-do' : `${parts} to-dos`} in it</span>}
       {open > 0 && <span>{open === 1 ? '1 prior first' : `${open} priors first`}</span>}
       {cat && <span className={`c-${cat.color}`}><i aria-hidden />{cat.name}</span>}
-      {person && <span className={`who c-${person.color}`}>{person.name}</span>}
+      {item.only ? <Private /> : person && <span className={`who c-${person.color}`}>{person.name}</span>}
     </span>}
   </>
 }

@@ -33,6 +33,7 @@ import Yesterday from './Yesterday.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import { Pin } from './Places.tsx'
 import { keepApp, keepData, SAVED_AT } from './offline.ts'
+import Private from './Private.tsx'
 import Preferences from './Preferences.tsx'
 import { Bell } from './Remind.tsx'
 import PriorSheet from './PriorSheet.tsx'
@@ -315,7 +316,7 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, 
       {!e.done && extras.length > 0 && <DetailsButton item={{ title, extras }} show={() => show(item, lead ?? undefined)} />}
       {(!item.endDate || e.lead || e.day === (e.start < now ? now : e.start)) && <ListLabels data={data} done={done} now={now} openList={openList} item={item} leadId={lead?.id ?? null} start={e.start} />}</div>
       {where && !where.label && <PlaceLink {...where} />}
-      <Who data={data} id={personOf(e)} />
+      {item.only ? <Private /> : <Who data={data} id={personOf(e)} />}
       {e.time && !nested && <Time e={e} now={now} />}
     </li>
   )

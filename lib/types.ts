@@ -51,6 +51,8 @@ export type Item = {
   /** Only to-dos have a category. */
   categoryId: string | null
   personId: string | null
+  /** Who is the only one that can see it; without one it is for both. The server never sends it to the other one. */
+  only?: string | null
   /** The day of an event or to-do. When `deadline` is set, the day it must be finished. */
   date: string | null
   endDate: string | null
@@ -110,7 +112,7 @@ export type ListKind = 'list' | 'checklist'
  * Ticking what it is linked to closes it. It stays visible until the day ends; then a list of a repeating item is
  * emptied for the next turn, and any other list is removed. A checklist is only unticked, and let go of a one-time item. Unticking before that opens it again.
  */
-export type List = { id: string; name: string; kind: ListKind; itemId: string | null; leadId: string | null; closedKey: string | null; entries: ListEntry[]; own?: boolean }
+export type List = { id: string; name: string; kind: ListKind; itemId: string | null; leadId: string | null; closedKey: string | null; entries: ListEntry[]; own?: boolean; only?: string | null }
 /** A favourite place, to pick as a location. place is an address or a link, or empty when the name alone finds it. */
 export type Spot = { id: string; name: string; place: string }
 export type Data = { places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[]; yesterday?: LogDay; me?: string | null; prefs?: Record<string, unknown> }

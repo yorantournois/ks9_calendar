@@ -1,4 +1,5 @@
 'use client'
+import { Lock, ONLY, other } from './Private.tsx'
 import TimeInput from './TimeInput.tsx'
 import { useState } from 'react'
 import { addDays, diffDays, fmt, today, weekday } from '../lib/dates.ts'
@@ -133,7 +134,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
   const canMove = !holds && !it.plans?.length && it.repeat === 'none' && !lists.done.has(`${it.id}#${it.date ?? ''}`) && data.items.some(i => i.id !== it.id)
   const canNest = canMove && !event && !it.follows.length
   const under = canMove && into && (into.as === 'after' || canNest) ? data.items.find(i => i.id === into.id) : undefined
-  const target = under && into ? { i: under, start: into.start, as: into.as } : null
+  const target = under && into && (under.only ?? null) === (it.only ?? null) ? { i: under, start: into.start, as: into.as } : null
 
   async function run(body: Record<string, unknown>) {
     setBusy(true)
@@ -180,7 +181,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
       failed ??= loose ? await send({ action: 'saveList', list: { ...loose, itemId: it.id, leadId: null } }) : await createList(send, l.name, it.id).saved
     }
     if (!failed) failed = await sendChecklists(send, it, extra)
-    if (!failed && birthday && party && !has) failed = await send({ action: 'save', isNew: true, item: { ...blank('event', party.date || turnsOn), title: partyTitle(it.title), time: party.time || null, personId: it.personId, partyOf: it.id } })
+    if (!failed && birthday && party && !has) failed = await send({ action: 'save', isNew: true, item: { ...blank('event', party.date || turnsOn), title: partyTitle(it.title), time: party.time || null, personId: it.personId, only: it.only ?? null, partyOf: it.id } })
     if (!failed && target) failed = await send(target.as === 'prior' ? { action: 'nest', id: it.id, parentId: target.i.id, start: target.start } : { action: 'nestAfter', id: it.id, parentId: target.i.id, since: now })
     if (failed) { setError(failed); return setBusy(false) }
     // Closing comes first: the tick may open the form of a posterior.
@@ -240,7 +241,10 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
         {guessed && <p className="explain">Picked because of {guessed.words.map(w => `“${w}”`).join(' and ')}.</p>}
         {learn.length > 0 && <div className="learn"><p className="explain">Always pick {data.categories.find(c => c.id === it.categoryId)?.name} for:</p>
           <div className="chips">{learn.map(w => <button type="button" key={w} className="chip new" onClick={async () => { for (const tag of teach(w, it.categoryId!, data.categories)) { const e = await send({ action: 'saveCategory', tag, isNew: false }); if (e) return setError(e) } }}>{w}</button>)}</div></div>}
-        <Pick label="For" tags={data.people} value={it.personId} none="Unassigned" onPick={personId => set({ personId })} />
+        <Pick label="For" tags={data.people} value={it.only ? ONLY : it.personId} none="Unassigned" onPick={personId => set({ personId, only: null })}>
+          <Chip on={!!it.only} onClick={() => set({ only: data.me, personId: data.me ?? null })}><Lock />Only me</Chip>
+        </Pick>
+        {it.only && <p className="explain">{other(data.me)} can’t see this anywhere in the app.{it.follows.length || it.leads.length || data.lists.some(l => l.itemId === it.id) ? ' That goes for everything in it too.' : ''}</p>}
         {!event && <fieldset><legend>Status</legend><div className="chips">
           {STATUSES.map(s => <Chip key={s.id} on={!closed && it.status === s.id} onClick={() => { set({ status: s.id }); setClosed('') }}><StatusIcon status={s.id} />{s.name}</Chip>)}
           {!draft.isNew && ENDS.map(([v, l]) => <Chip key={v} on={closed === v} onClick={() => setClosed(v)}><StatusIcon status={v} />{l}</Chip>)}
@@ -315,7 +319,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
           {sure && holds && <p className="explain">What is in it stays, as separate to-dos.</p>}
         </div>}
       </form>
-      {picking && <Picker data={data} done={lists.done} now={now} title={picking === 'prior' ? 'Add as prior to' : 'Add as posterior of'} without={it.id} close={() => setPicking(null)} onPick={x => { setInto({ id: x.itemId, start: x.start, as: picking }); setError('') }} />}
+      {picking && <Picker data={{ ...data, items: data.items.filter(i => (i.only ?? null) === (it.only ?? null)) }} done={lists.done} now={now} title={picking === 'prior' ? 'Add as prior to' : 'Add as posterior of'} without={it.id} close={() => setPicking(null)} onPick={x => { setInto({ id: x.itemId, start: x.start, as: picking }); setError('') }} />}
     </Sheet>
   )
 }

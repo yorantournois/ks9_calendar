@@ -52,16 +52,37 @@ function target(l: List, { data, done, now }: Pick<Base, 'data' | 'done' | 'now'
   return { item, title: lead ? lead.text || `Get ready for ${item.title}` : item.title, at: at?.day ? when(at.day, at.time) : '', after: false }
 }
 
+type Shown = { seen: 'both' | 'me' | 'all'; kind: '' | ListKind }
+/** What is only for you stays out of sight until you ask for it, as the other one can be looking along. Starts over each time the tab opens. */
+const USUAL: Shown = { seen: 'both', kind: '' }
+const NAMES = { both: 'For both', me: 'Only me', all: 'All', '': 'All', list: 'Lists', checklist: 'Checklists' }
+
 export default function Lists(p: Base) {
   const { data, send, openList } = p
   const [kind, setKind] = useState<ListKind>('list')
   const [only, setOnly] = useState(false)
+  const [filter, setFilter] = useState(USUAL), [open, setOpen] = useState(false)
+  const set = (c: Partial<Shown>) => { setFilter({ ...filter, ...c }); if (c.seen) setOnly(c.seen === 'me'); if (c.kind) setKind(c.kind) }
+  const shown = data.lists.filter(l => (filter.seen === 'all' || (filter.seen === 'me') === !!l.only) && (!filter.kind || l.kind === filter.kind))
+  const active = [...(filter.seen !== USUAL.seen ? [{ label: filter.seen === 'all' ? 'Also only me' : NAMES[filter.seen], off: () => set({ seen: USUAL.seen }) }] : []), ...(filter.kind ? [{ label: NAMES[filter.kind], off: () => set({ kind: '' }) }] : [])]
   const sort = useSort(ids => send({ action: 'sortLists', ids: reorder(data.lists, ids).map(l => l.id) }, d => ({ ...d, lists: reorder(d.lists, ids) })))
   return (
     <main ref={sort.box} data-moving={sort.moving}>
-      <header className="month"><h1>Lists</h1></header>
-      {!data.lists.length && <p className="empty">Collect things here as you think of them: groceries, a packing list, questions for the landlord.</p>}
-      {data.lists.map(l => {
+      <header className="month"><h1>Lists</h1>
+        <button className="filterbtn" aria-expanded={open} onClick={() => setOpen(!open)}><svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h16M7 12h10M10 17h4" /></svg>Filter{active.length > 0 && <b>{active.length}</b>}</button>
+      </header>
+      {open ? <div className="filters">
+        <h3>Visible to</h3>
+        <Switch label="Visible to" value={filter.seen} options={(['both', 'me', 'all'] as const).map(v => [v, NAMES[v]])} onPick={v => set({ seen: v as Shown['seen'] })} />
+        <h3>Kind</h3>
+        <Switch label="Kind" value={filter.kind} options={(['', 'list', 'checklist'] as const).map(v => [v, NAMES[v]])} onPick={v => set({ kind: v as Shown['kind'] })} />
+        <div className="filterend">{active.length > 0 && <button className="link" onClick={() => set(USUAL)}>Clear</button>}<button className="link" onClick={() => setOpen(false)}>Done</button></div>
+      </div> : active.length > 0 && <div className="chips active" role="group" aria-label="Active filters">
+        {active.map(a => <button key={a.label} className="chip" onClick={a.off} aria-label={`Stop filtering on ${a.label}`}>{a.label}<svg viewBox="0 0 24 24" aria-hidden><path d="M7 7l10 10M17 7 7 17" /></svg></button>)}
+      </div>}
+      {!shown.length && active.length > 0 && <p className="empty">{filter.seen === 'me' ? 'Nothing here that is only for you.' : 'No lists like this.'}</p>}
+      {!shown.length && !active.length && <p className="empty">Collect things here as you think of them: groceries, a packing list, questions for the landlord.</p>}
+      {shown.map(l => {
         const t = target(l, p), open = openEntries(l)
         // In your own order if there is one. Otherwise the newest first, so what was just added is always in sight. "1 more" would take the line of the item itself.
         const peek = (l.own ? open : [...open].reverse()).slice(0, open.length > PEEK + 1 ? PEEK : PEEK + 1)
@@ -84,9 +105,10 @@ export default function Lists(p: Base) {
         <Switch label="Kind of list" value={kind} options={KINDS} onPick={k => setKind(k as ListKind)} />
         <p className="explain">{EXPLAIN[kind]}</p>
         <Switch label="Who can see it" value={only ? 'me' : ''} options={SEEN} onPick={v => setOnly(!!v)} />
-        {only && <p className="explain">{other(data.me)} can’t see this list.</p>}
+        {only && <p className="explain">{other(data.me)} can’t see this list. It stays out of sight for you too, until you choose Only me under Filter.</p>}
         <QuickAdd id="newlist" label="a list" placeholder={`Name of the ${kind}`} what="a list" add={async name => {
           const l = createList(send, name, null, null, kind, only ? data.me : null), e = await l.saved
+          if (filter.kind && filter.kind !== kind) setFilter({ ...filter, kind: '' })
           if (!e) openList(l.id)
           return e
         }} />

@@ -117,7 +117,7 @@ function Edit({ project: x, data, send, close, gone }: { project: Project; data:
 
 function Choose({ project: x, data, done, now, send, close }: { project: Project; data: Data; done: Set<string>; now: string; send: Send; close: () => void }) {
   const [on, setOn] = useState<string[]>([]), [search, setSearch] = useState('')
-  const free = data.items.filter(i => i.kind === 'todo' && !i.projectId && !i.awaiting && line(i, done, now)), words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  const free = data.items.filter(i => i.kind === 'todo' && !i.projectId && !i.awaiting && (x.only || !i.only) && line(i, done, now)), words = search.toLowerCase().split(/\s+/).filter(Boolean)
   const list = free.filter(i => on.includes(i.id) || words.every(w => i.title.toLowerCase().includes(w)))
   const groups = [...data.categories, { id: '', name: 'No category', color: 'grey' }].sort((a, b) => Number(b.id === x.categoryId) - Number(a.id === x.categoryId))
   return <Sheet title={`Add to ${x.name}`} close={close}><div className="spot">

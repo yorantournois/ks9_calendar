@@ -1,4 +1,5 @@
 'use client'
+import { alike } from './Private.tsx'
 import { useState } from 'react'
 import { bundleOf, canBundle, openParts, partsOf } from '../lib/bundle.ts'
 import { relative } from '../lib/dates.ts'
@@ -19,8 +20,8 @@ export function BundleSheet({ data, done, now, send, close, first, into }: { dat
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const free = data.items.filter(i => i.id !== target && canBundle(data.items, done, i))
-  const bundles = data.items.filter(i => openParts(data.items, done, i.id).length && bundleOf(data.items, done, { ...i, bundleId: i.id }))
+  const free = data.items.filter(i => i.id !== target && canBundle(data.items, done, i) && alike(i, data.items.find(x => x.id === target) ?? first ?? {}))
+  const bundles = data.items.filter(i => openParts(data.items, done, i.id).length && alike(i, first ?? {}) && bundleOf(data.items, done, { ...i, bundleId: i.id }))
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
   // What is chosen stays in sight, also while searching for something else.
   const list = free.filter(i => on.includes(i.id) || words.every(w => i.title.toLowerCase().includes(w)))

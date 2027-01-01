@@ -1,5 +1,5 @@
 'use client'
-import { Lock, ONLY, other } from './Private.tsx'
+import { alike, Lock, ONLY, other } from './Private.tsx'
 import TimeInput from './TimeInput.tsx'
 import { useState } from 'react'
 import { addDays, diffDays, fmt, today, weekday } from '../lib/dates.ts'
@@ -180,6 +180,8 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
     let failed = await send(body)
     if (!failed && draft.isNew) for (const l of links) {
       const loose = data.lists.find(x => x.id === l.id)
+      // Chosen before this became private, or the other way around.
+      if (loose && !alike(loose, it)) continue
       failed ??= loose ? await send({ action: 'saveList', list: { ...loose, itemId: it.id, leadId: null } }) : await createList(send, l.name, it.id).saved
     }
     if (!failed) failed = await sendChecklists(send, it, extra)
@@ -314,7 +316,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
           {target?.as === 'after' && <Under text="Comes after" title={target.i.title} change={() => setPicking('after')} cancel={() => setInto(null)}
             hint={`It waits under ${target.i.title}${it.date ? ' and loses its date' : ''}. When that is ${target.i.kind === 'event' ? 'over' : 'done'}, you pick the date.${target.i.repeat !== 'none' ? ' That repeats, so this comes after it every time.' : ''}`} />}
         </fieldset>
-        {draft.isNew ? <NewLists data={data} links={links} setLinks={setLinks} /> : <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
+        {draft.isNew ? <NewLists item={it} data={data} links={links.filter(l => { const x = data.lists.find(y => y.id === l.id); return !x || alike(x, it) })} setLinks={setLinks} /> : <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
         {/* A trip goes to several places, which its stays know. One that had a location from before can still lose it. */}
         {(!holiday || !!draft.item.place) && <PlaceField value={it.place} set={place => set({ place })} places={data.places} send={send} />}
         <DetailsField extras={it.extras} change={f => { setIt(x => ({ ...x, extras: f(x.extras) })); setError('') }} setBusy={setBusy} />

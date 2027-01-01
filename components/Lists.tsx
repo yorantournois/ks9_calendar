@@ -11,7 +11,7 @@ import { followName } from './Follow.tsx'
 import { newId } from './ItemSheet.tsx'
 import Picker from './Picker.tsx'
 import Places from './Places.tsx'
-import { Lock, other } from './Private.tsx'
+import { alike, Lock, other } from './Private.tsx'
 import QuickAdd from './QuickAdd.tsx'
 import Sheet from './Sheet.tsx'
 import useSort from './useSort.ts'
@@ -184,7 +184,7 @@ export function ListSheet({ id, close, ...p }: Base & { id: string; close: () =>
         <label>Name<input key={l.name} defaultValue={l.name} maxLength={60} onBlur={e => { const n = e.target.value.trim(); if (!n) e.target.value = l.name; else if (n !== l.name) save({ name: n }) }} /></label>
         <div className="danger"><button className="link red" onClick={async () => { if (!sure) return setSure(true); if (!(await send({ action: 'deleteList', id }))) close() }}>{sure ? `Yes, delete this ${l.kind}` : `Delete ${l.kind}`}</button></div>
       </div>
-      {picking && <Picker data={data} done={done} now={now} title="Link this list to" withPriors close={() => setPicking(false)} onPick={x => save({ itemId: x.itemId, leadId: x.leadId })} />}
+      {picking && <Picker data={{ ...data, items: data.items.filter(i => alike(i, l)) }} done={done} now={now} title="Link this list to" withPriors close={() => setPicking(false)} onPick={x => save({ itemId: x.itemId, leadId: x.leadId })} />}
     </Sheet>
   )
 }
@@ -202,7 +202,7 @@ function EditEntry({ text, save, cancel }: { text: string; save: (text: string) 
 export function LinkedLists({ item, leadId, start, ...p }: Base & { item: Item; leadId: string | null; start: string }) {
   const [adding, setAdding] = useState(false)
   const mine = p.data.lists.filter(l => (l.itemId === item.id && l.leadId === leadId) || forTrip(l, item, leadId, p.now))
-  const loose = p.data.lists.filter(l => !l.itemId && l.id !== PACKING)
+  const loose = p.data.lists.filter(l => !l.itemId && l.id !== PACKING && alike(l, item))
   return (
     <fieldset><legend>Lists</legend>
       {mine.map(l => <button type="button" key={l.id} className="listlink" onClick={() => p.openList(l.id)}><ListIcon /><span>{l.name}{l.only && !item.only && <Lock label="Only you can see this" />}</span><small>{l.closedKey !== null ? tonight(l) : count(l)}</small></button>)}
@@ -217,9 +217,9 @@ export function LinkedLists({ item, leadId, start, ...p }: Base & { item: Item; 
 }
 export type NewLink = { id: string; name: string }
 /** Choosing lists for an item that is still being added; they are linked once it is saved. */
-export function NewLists({ data, links, setLinks }: { data: Data; links: NewLink[]; setLinks: (l: NewLink[]) => void }) {
+export function NewLists({ item, data, links, setLinks }: { item: Item; data: Data; links: NewLink[]; setLinks: (l: NewLink[]) => void }) {
   const [adding, setAdding] = useState(false)
-  const loose = data.lists.filter(l => !l.itemId && l.id !== PACKING && !links.some(x => x.id === l.id))
+  const loose = data.lists.filter(l => !l.itemId && l.id !== PACKING && alike(l, item) && !links.some(x => x.id === l.id))
   const add = (l: NewLink) => { setLinks([...links, l]); setAdding(false) }
   return (
     <fieldset><legend>Lists</legend>

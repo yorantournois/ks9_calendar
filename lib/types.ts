@@ -119,7 +119,8 @@ export type List = { id: string; name: string; kind: ListKind; itemId: string | 
 export type Spot = { id: string; name: string; place: string }
 /** Something with many steps, always for both of you. Its to-dos are to-dos like any other; what is added to it gets its category. */
 export type Project = { id: string; name: string; categoryId: string | null; /** The day it should be ready. */ until?: string | null; /** When it was finished and put away. */ finished?: string | null }
-export type Data = { projects?: Project[]; places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[]; yesterday?: LogDay; me?: string | null; prefs?: Record<string, unknown> }
+/** noIdeas: beginnings of names, in small letters, that should not be suggested as a project. */
+export type Data = { noIdeas?: string[]; projects?: Project[]; places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[]; yesterday?: LogDay; me?: string | null; prefs?: Record<string, unknown> }
 
 /** 'other' is for papers, like the insurance: it belongs to the whole trip, so its date means nothing. */
 export type PlanKind = 'travel' | 'stay' | 'activity' | 'other'

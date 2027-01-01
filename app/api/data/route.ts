@@ -91,7 +91,7 @@ async function all(me: string | null) {
   await follow()
   await skipPaused()
   await wipe()
-  const [items, categories, people, done, lists, places, log, prefs, projects] = await Promise.all([
+  const [items, categories, people, done, lists, places, log, prefs, projects, noIdeas] = await Promise.all([
     q(`${ITEMS} where ${maySee('items', 1)} order by created_at, id`, [me]),
     q('select id, name, color, words from categories order by created_at, id'),
     q('select id, name, color from people order by created_at, id'),
@@ -103,8 +103,9 @@ async function all(me: string | null) {
     yesterday(),
     q<{ name: string; value: unknown }>('select name, value from prefs where person_id = $1', [me]),
     q(`select id, name, category_id "categoryId", until, finished_at finished from projects order by sort nulls last, created_at, id`),
+    q<{ value: string[] }>(`select value from settings where key = 'no-ideas'`),
   ])
-  return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows, places: places.rows, projects: projects.rows, yesterday: log, me, prefs: Object.fromEntries(prefs.rows.map(p => [p.name, p.value])) }, { headers: { 'Cache-Control': 'no-store' } })
+  return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows, places: places.rows, projects: projects.rows, noIdeas: noIdeas.rows[0]?.value ?? [], yesterday: log, me, prefs: Object.fromEntries(prefs.rows.map(p => [p.name, p.value])) }, { headers: { 'Cache-Control': 'no-store' } })
 }
 async function guarded(run: (me: string | null) => Promise<Response>) {
   const s = await session()
@@ -184,6 +185,13 @@ export const POST = (req: Request) => guarded(async me => {
         return true
       })
       if (!found) return no('Someone just removed that project. The list is now up to date.', 409)
+      break
+    }
+    case 'idea': {
+      const name = typeof b.name === 'string' ? b.name.trim().toLowerCase().slice(0, 40) : ''
+      if (!name) throw new Invalid('Unknown suggestion.')
+      await q(`insert into settings (key, value) values ('no-ideas', case when $2 then '[]'::jsonb else jsonb_build_array($1::text) end)
+        on conflict (key) do update set value = (settings.value - $1::text) || case when $2 then '[]'::jsonb else jsonb_build_array($1::text) end`, [name, b.on === true])
       break
     }
     case 'deleteProject':

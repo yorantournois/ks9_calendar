@@ -294,7 +294,8 @@ function apply(b: any) {
     data.projects = all.some(x => x.id === p.id) ? all.map(x => (x.id === p.id ? p : x)) : [...all, p]
     const names = new Map<string, string>((b.items ?? []).map((x: { id: string; title: string }) => [x.id, x.title]))
     data.items = putIn(data.items, [...names.keys()], p).map(i => (names.has(i.id) ? { ...i, title: names.get(i.id)! } : i))
-  } else if (b.action === 'deleteProject') { data.projects = data.projects?.filter(p => p.id !== b.id); data.items = data.items.map(i => (i.projectId === b.id ? { ...i, projectId: null } : i)) }
+  } else if (b.action === 'idea') data.noIdeas = [...(data.noIdeas ?? []).filter(n => n !== b.name), ...(b.on ? [] : [b.name])]
+  else if (b.action === 'deleteProject') { data.projects = data.projects?.filter(p => p.id !== b.id); data.items = data.items.map(i => (i.projectId === b.id ? { ...i, projectId: null } : i)) }
   else if (b.action === 'toProject') data.items = putIn(data.items, b.ids, data.projects?.find(p => p.id === b.projectId) ?? null)
   else if (b.action === 'sortProjects') data.projects = reorder(data.projects ?? [], b.ids)
   else if (b.action === 'sortInProject') data.items = data.items.map(i => (b.ids.includes(i.id) ? { ...i, projectSort: b.ids.indexOf(i.id) } : i))
@@ -373,7 +374,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 16:37</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 16:40</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button></div>
     {account ? <App /> : <><p className="previewnote">Any password works here. Don’t use your real one.</p><Login /></>}
   </>
 }

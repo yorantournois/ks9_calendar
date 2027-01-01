@@ -1,5 +1,5 @@
 'use client'
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { bars } from '../lib/bars.ts'
 import { addDays, addMonths, diffDays, fmt, monthStart, relative, weekStart } from '../lib/dates.ts'
 import { canJoin, doneOn, ideas, inProject, progress, putIn, type Idea } from '../lib/projects.ts'
@@ -23,10 +23,11 @@ const Bar = ({ done, of }: { done: number; of: number }) => <span className="pro
 export default function Projects(p: Props) {
   const { data, done, now, send, open, setOpen } = p
   const all = data.projects ?? [], one = all.find(x => x.id === open)
-  const [no, setNo] = useState(refused), [look, setLook] = useState<string | null>(null), [past, setPast] = useState(false)
+  const [gone, setGone] = useState<string | null>(null), [look, setLook] = useState<string | null>(null), [past, setPast] = useState(false)
   const sort = useSort(ids => send({ action: 'sortProjects', ids: reorder(all, ids).map(x => x.id) }, d => ({ ...d, projects: reorder(d.projects ?? [], ids) })))
   if (one) return <One key={one.id} {...p} project={one} />
   const shown = all.filter(x => !x.finished), over = all.filter(x => x.finished)
+  const no = data.noIdeas ?? []
   const found = ideas(data.items, done).filter(i => !no.includes(i.name.toLowerCase()))
   const make = async (i: Idea) => {
     const there = all.find(x => !x.finished && x.name.toLowerCase() === i.name.toLowerCase())
@@ -34,7 +35,9 @@ export default function Projects(p: Props) {
     const names = new Map(i.items.map(x => [x.id, x.title]))
     if (!(await send({ action: 'makeProject', project, items: i.items }, d => ({ ...d, projects: there ? d.projects : [...(d.projects ?? []), project], items: putIn(d.items, [...names.keys()], project).map(x => (names.has(x.id) ? { ...x, title: names.get(x.id)! } : x)) })))) setOpen(project.id)
   }
-  const refuse = (i: Idea) => { const n = [...no, i.name.toLowerCase()]; setNo(n); try { localStorage.setItem(NO, JSON.stringify(n)) } catch {} }
+  const suggest = (name: string, on: boolean) => send({ action: 'idea', name: name.toLowerCase(), on }, d => ({ ...d, noIdeas: [...(d.noIdeas ?? []).filter(n => n !== name.toLowerCase()), ...(on ? [] : [name.toLowerCase()])] }))
+  // In 3.6 each phone kept these for itself.
+  useEffect(() => { const old = refused(); if (old.length) { try { localStorage.removeItem(NO) } catch {} for (const n of old) suggest(n, false) } }, [])
   return <main ref={sort.box} data-moving={sort.moving}>
     <header className="month"><h1>Projects</h1></header>
     {!shown.length && <p className="empty">For something with many steps, like a renovation. The to-dos in it stay in all the other tabs too.</p>}
@@ -56,12 +59,14 @@ export default function Projects(p: Props) {
         return e
       }} />
     </section>
-    {found.length > 0 && <section><h2>From your to-dos</h2><p className="explain">These already begin with the same name, so they could be a project.</p>
+    {(found.length > 0 || gone) && <section><h2>From your to-dos</h2>{found.length > 0 && <p className="explain">These already begin with the same name, so they could be a project.</p>}
+      {gone && <p className="undo" role="status"><span>{gone} is no longer suggested</span><button type="button" className="link" onClick={() => { suggest(gone, true); setGone(null) }}>Undo</button></p>}
       {found.map(i => <div key={i.name} className="listcard idea">
-        <button className="listhead" aria-expanded={look === i.name} onClick={() => setLook(look === i.name ? null : i.name)}><span className="title">{i.name}</span><span className="count">{i.items.length} to-dos</span></button>
+        <div className="ideahead"><button className="listhead" aria-expanded={look === i.name} onClick={() => setLook(look === i.name ? null : i.name)}><span className="title">{i.name}</span><span className="count">{i.items.length} to-dos</span></button>
+          <button className="icon" aria-label={`Don’t suggest ${i.name}`} onClick={() => { suggest(i.name, false); setGone(i.name) }}><svg viewBox="0 0 24 24" aria-hidden><path d="M7 7l10 10M17 7 7 17" /></svg></button></div>
         {look === i.name && <div className="ideas"><ul>{i.items.map(x => <li key={x.id}>{x.title}</li>)}</ul>
           <p className="explain">“{i.name}:” goes from their names, as the project says that.</p>
-          <div className="filterend"><button className="link" onClick={() => refuse(i)}>Don’t suggest</button><button className="primary" onClick={() => make(i)}>Make project</button></div></div>}
+          <div className="filterend"><button className="primary" onClick={() => make(i)}>Make project</button></div></div>}
       </div>)}</section>}
     {over.length > 0 && <section><button className="yhead donehead" aria-expanded={past} onClick={() => setPast(!past)}><b>Finished</b><span>{over.length}</span><svg viewBox="0 0 24 24" aria-hidden><path d="m6 9.500 6 6 6-6" /></svg></button>
       {past && over.map(x => <div key={x.id} className="listcard idea"><button className="listhead" onClick={() => setOpen(x.id)}><span className="title">{x.name}</span><span className="count">{fmt(x.finished!.slice(0, 10), { month: 'short', year: 'numeric' })}</span></button></div>)}</section>}

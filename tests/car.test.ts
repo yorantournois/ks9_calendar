@@ -30,3 +30,4 @@ test('how to get there is only asked for somewhere else', () => {
   assert.deepEqual(['', ' ', 'Thuis', 'Home, street 1', 'Homerton 4'].map(place => canGo({ place, type: null })), [false, false, false, false, true])
   assert.equal(canGo({ place: 'x', type: 'holiday' }), false)
 })
+test('an empty battery', () => { assert.deepEqual(ask([ev('a', T)], 0, { a: 20 }), [20, 'a']) })

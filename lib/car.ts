@@ -23,7 +23,8 @@ export function charge(items: Item[], done: Set<string>, now: string, clock: str
   const need = going.reduce((km, e) => km + drives[e.item.id] * 2, 0) * MARGIN
   return need > car.range ? { to: upTo(need, car), items: going.map(e => e.item) } : null
 }
-const perKm = (car: Car) => car.percent / car.range
+/** Percent of the battery per km. Empty says nothing about that, so then it is what a full one of 370 km needs. */
+const perKm = (car: Car) => (car.percent && car.range ? car.percent / car.range : 100 / 370)
 /** Rounded up to ten percent, never more than full. */
 const upTo = (km: number, car: Car) => Math.min(100, Math.ceil((km * perKm(car)) / 10) * 10)
 /** What is left in the battery after going there and back. */

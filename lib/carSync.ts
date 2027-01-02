@@ -1,11 +1,33 @@
 import { charge, CHARGE, soon, withCharge } from './car.ts'
 import { q, together } from './db.ts'
+import { homeOf, locate, road } from './distance.ts'
 import { readCar } from './pleos.ts'
 import type { Car, Item } from './types.ts'
 import { clockIn, HOME_ZONE } from './zones.ts'
 
 type Prior = { id: string; start: string }
 type Known = { car: Car | null; /** What it was asked for. */ for: string[] }
+const set = (key: string, value: unknown) => q('insert into settings (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value', [key, JSON.stringify(value)])
+/** How many km it is from home to each of these. Looked up once for every location, and only for what starts within 24 hours. */
+async function distances(items: Item[]): Promise<Record<string, number>> {
+  const key = process.env.ORS_API_KEY?.trim(), { rows } = await q<{ key: string; value: any }>(`select key, value from settings where key in ('roads', 'drives')`)
+  const was = (k: string) => rows.find(r => r.key === k)?.value ?? {}
+  const home = key ? homeOf((await q<{ name: string; place: string }>('select name, place from places')).rows) : ''
+  const known: Record<string, number | null> = was('roads'), name = (i: Item) => `${home} > ${i.place}`
+  const todo = [...new Set(items.map(i => i.place))].filter(p => !(`${home} > ${p}` in known))
+  if (key && home && todo.length && (await q('insert into meta values ($1) on conflict do nothing', [`road-${Math.floor(Date.now() / 3e5)}`])).rowCount) {
+    await q(`delete from meta where key like 'road-%' and key <> $1`, [`road-${Math.floor(Date.now() / 3e5)}`])
+    try {
+      const from = await locate(home, { key })
+      if (!from) console.error('distance: home not found')
+      else for (const p of todo) { const to = await locate(p, { key }, from); known[`${home} > ${p}`] = to && (await road(from, to, { key })); console.info(`distance ${known[`${home} > ${p}`] === null ? 'not found' : 'found'}`) }
+    } catch (e) { console.error('distance:', e instanceof Error ? e.message : 'unknown') }
+    await set('roads', Object.fromEntries(Object.entries(known).filter(([k]) => items.some(i => name(i) === k))))
+  }
+  const drives = Object.fromEntries(items.flatMap(i => (known[name(i)] ? [[i.id, known[name(i)]!]] : [])))
+  if (JSON.stringify(drives) !== JSON.stringify(was('drives'))) await set('drives', drives)
+  return drives
+}
 /**
  * Asks how the car is, only when that matters: once for everything that goes by car, as soon as it starts within 24 hours.
  * While it has to be charged it asks again every hour, so the prior gets ticked off after charging. Never more than once
@@ -19,8 +41,8 @@ export async function syncCar() {
   const todo = await get<Prior>('car-prior')
   if (!rows.length && !todo) return
   const done = await q<{ k: string }>(`select item_id || '#' || key k from done where item_id = any($1::uuid[])`, [rows.map(i => i.id)])
-  const now = clockIn(HOME_ZONE, Date.now()), ticked = new Set(done.rows.map(d => d.k)), drives = (await get<Record<string, number>>('drives')) ?? {}
-  const due = soon(rows, ticked, now.day, now.time).map(e => `${e.item.id}#${e.start}`)
+  const now = clockIn(HOME_ZONE, Date.now()), ticked = new Set(done.rows.map(d => d.k))
+  const next = soon(rows, ticked, now.day, now.time), due = next.map(e => `${e.item.id}#${e.start}`), drives = await distances(next.map(e => e.item))
   const last = await get<Known>('car'), need = (car?: Car | null) => (car ? charge(rows, ticked, now.day, now.time, car, drives) : null)
   let car = last?.car
   const fresh = due.some(k => !last?.for?.includes(k))

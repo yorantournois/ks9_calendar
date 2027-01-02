@@ -14,5 +14,5 @@ export function Enough({ data, item, km, now }: { data: Data; item: Item; km?: n
   if (!car) return null
   if (!km) return <p className="explain">The car has {car.percent}% {since(car.at, now)}, good for {car.guess ? 'roughly' : 'about'} {car.range} km.</p>
   const there = `About ${Math.round(km)} km, ${Math.round(km * 2)} km there and back.`
-  return <p className="explain">{there} {km * 2 * MARGIN > car.range ? `The car has ${car.percent}% ${since(car.at, now)}, which is not enough.` : `The car has ${car.percent}% ${since(car.at, now)}, and about ${left(km, car)}% when you are back.`}</p>
+  return <p className="explain">{there} {km * 2 * MARGIN > car.range ? `The car has ${car.percent}% ${since(car.at, now)}, which is not enough.` : `The car has ${car.percent}% ${since(car.at, now)}, and about ${left(km, car)}% when you are back.`} <small>Distance: openrouteservice.org by HeiGIT, map data © OpenStreetMap contributors.</small></p>
 }

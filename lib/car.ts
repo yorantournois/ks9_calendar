@@ -1,6 +1,6 @@
 import { addDays } from './dates.ts'
 import { entriesBetween, type Entry } from './occurrences.ts'
-import { GOING, type Car, type Going, type Item } from './types.ts'
+import { GOING, type Car, type Data, type Going, type Item } from './types.ts'
 
 /** Whether a location is your own home, where nobody has to travel to. */
 export const atHome = (place: string) => /^(home|thuis)\b/i.test(place.trim())
@@ -29,3 +29,15 @@ const perKm = (car: Car) => (car.percent && car.range ? car.percent / car.range 
 const upTo = (km: number, car: Car) => Math.min(100, Math.ceil((km * perKm(car)) / 10) * 10)
 /** What is left in the battery after going there and back. */
 export const left = (km: number, car: Car) => Math.max(0, Math.round(car.percent - km * 2 * perKm(car)))
+/** What to say behind "by car", once it starts within 24 hours and both the car and the distance are known. Null before that. */
+export function verdict(item: Item, data: Pick<Data, 'items' | 'car' | 'drives'>, done: Set<string>, now: string, clock: string): boolean | null {
+  const { car, drives = {} } = data
+  if (!car || !drives[item.id] || !soon([item], done, now, clock).length) return null
+  return !charge(data.items, done, now, clock, car, drives)?.items.some(i => i.id === item.id)
+}
+/** The to-do for it: today, for whoever goes, and only seen by who sees all that it is for. */
+export function chargeTodo(c: Charge, now: string) {
+  const people = [...new Set(c.items.map(i => i.personId))], only = [...new Set(c.items.map(i => i.only ?? null))]
+  const open = c.items.filter(i => !i.only)
+  return { title: `Charge the car to ${c.to}%`, notes: (only.length > 1 ? open : c.items).map(i => `For ${i.title}`).join('\n'), date: now, personId: people.length === 1 ? people[0] : null, only: only.length === 1 ? only[0] : null }
+}

@@ -21,3 +21,9 @@ test('says what went wrong, without the number of the car', async () => {
   await assert.rejects(readCar('a', 'b', server({ ...ok, batteries: [403, { error: { code: 403 } }] })), (e: Error) => e.message === 'batteries answered 403 (403)')
   await assert.rejects(readCar('a', 'b', server({ ...ok, powertrains: [200, { data: {} }] })), (e: Error) => /left something out: it has charge/.test(e.message) && !e.message.includes('VIN1'))
 })
+test('codes with spaces, or in each other’s place', async () => {
+  const tries: any[] = [], pick = (good: string) => (async (url: any, o: any) => { if (!String(url).endsWith('personal-token')) return server(ok)(url, o); const b = JSON.parse(o.body); tries.push(b); return new Response(JSON.stringify(b.clientId === good ? { data: { accessToken: 'T' } } : { error: { code: 4002, details: [{ field: 'clientId', issue: 'secret stuff' }] } }), { status: b.clientId === good ? 200 : 400 }) }) as typeof fetch
+  assert.equal((await readCar(' "id"\n', 'sec\u200Bret ', pick('id'))).percent, 63); assert.deepEqual(tries, [{ clientId: 'id', clientSecret: 'secret' }])
+  assert.equal((await readCar('secret', 'id', pick('id'))).percent, 63)
+  await assert.rejects(readCar('abc', 'de***', pick('id')), (e: Error) => e.message === 'personal-token answered 400 (4002) about clientId; the id has 3 characters, the secret 5 characters, partly hidden')
+})

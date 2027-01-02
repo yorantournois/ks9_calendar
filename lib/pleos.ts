@@ -10,7 +10,11 @@ const ask = (brand: string, call: typeof fetch): Get => {
     const answer = await r.json().catch(() => null)
     // Never the whole address or answer in an error: those hold the number of the car.
     const code = answer?.error?.code ?? answer?.meta?.code
-    if (!r.ok || answer?.error) throw new Error(`${path.split('/').at(-1)} answered ${r.status}${/^\w{1,12}$/.test(String(code)) ? ` (${code})` : ''}`)
+    if (!r.ok || answer?.error) {
+      // Which field it is about, when it says so. Only names, never what was in them.
+      const about = [answer?.error?.details ?? answer?.details ?? []].flat().map((d: any) => d?.field).filter((f: unknown) => typeof f === 'string' && /^[a-zA-Z.]{1,30}$/.test(f))
+      throw new Error(`${path.split('/').at(-1)} answered ${r.status}${/^\w{1,12}$/.test(String(code)) ? ` (${code})` : ''}${about.length ? ` about ${about.join(', ')}` : ''}`)
+    }
     if (body) bearer = answer?.data?.accessToken ?? ''
     return answer?.data
   }
@@ -25,9 +29,17 @@ export function toCar(batteries: any, powertrains: any): Car | null {
   if (percent === null || percent < 0 || percent > 100 || !value || value < 0 || !at) return null
   return { percent: Math.round(percent), range: Math.round(/^mi/i.test(far.unit ?? '') ? value * 1.609344 : value), at: new Date(at).toISOString() }
 }
+/** What gets along with copying: spaces, line ends, quotes and characters that do not show. */
+const tidy = (v: string) => v.replace(/[\s"'\u200B-\u200D\u2060\uFEFF]/g, '')
+/** How a code looks, to find a copy that went wrong, without saying anything of the code itself. */
+const looks = (v: string) => `${v.length} characters${/[*•…]/.test(v) ? ', partly hidden' : ''}${/[^\w\-.~+/=*•…]/.test(v) ? ', some odd' : ''}`
 export async function readCar(clientId: string, clientSecret: string, call: typeof fetch = fetch): Promise<Car> {
   const get = ask('kia', call)
-  await get('/auth/personal-token', { clientId, clientSecret })
+  const [id, secret] = [tidy(clientId), tidy(clientSecret)]
+  // The two codes look alike, so they are easily put in each other's place. Then it works the other way around.
+  await get('/auth/personal-token', { clientId: id, clientSecret: secret }).catch(async (e: Error) => {
+    await get('/auth/personal-token', { clientId: secret, clientSecret: id }).catch(() => { throw new Error(`${e.message}; the id has ${looks(id)}, the secret ${looks(secret)}`) })
+  })
   const cars = (await get('/vehicles/consent'))?.vehicles
   if (!Array.isArray(cars) || !cars.length) throw new Error('the key works, but there is no car behind it')
   const path = `/vehicles/${encodeURIComponent(cars[0].vin)}`

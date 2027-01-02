@@ -24,5 +24,7 @@ const TYPES: Record<EventType, React.ReactNode> = {
 export function TypeIcon({ type }: { type: EventType }) {
   return <><svg className="sicon typeicon" viewBox="0 0 24 24" aria-hidden>{TYPES[type]}</svg><span className="vh">{TYPE_NAMES[type]}: </span></>
 }
+/** In front of the name of a prior: an arrow up to a line, as it has to happen before something else. */
+export const PriorIcon = () => <><svg className="sicon typeicon prioricon" viewBox="0 0 24 24" aria-hidden><path d="M3.500 12h12M10.500 6.500 16 12l-5.500 5.500M20.500 5v14" /></svg><span className="vh">prior: </span></>
 /** In front of the name of a bundle: a box. */
 export const BundleIcon = () => <><svg className="sicon typeicon" viewBox="0 0 24 24" aria-hidden><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8" /></svg><span className="vh">bundle: </span></>

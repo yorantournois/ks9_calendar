@@ -44,7 +44,7 @@ import QuickAdd from './QuickAdd.tsx'
 import Settings from './Settings.tsx'
 import Trip from './Trip.tsx'
 import Versions from './Versions.tsx'
-import StatusIcon, { BundleIcon, Repeats, TypeIcon } from './StatusIcon.tsx'
+import StatusIcon, { BundleIcon, PriorIcon, Repeats, TypeIcon } from './StatusIcon.tsx'
 
 export type Send = (body: Record<string, unknown>, optimistic?: (d: Data) => Data) => Promise<string | null>
 type Tab = 'home' | 'calendar' | 'todo' | 'board' | 'lists' | 'trip' | 'projects'
@@ -318,7 +318,7 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, 
     <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-skipped={skipped} data-lead={!!lead} data-nested={!!nested} data-deep={!!deep} data-deadline={e.role === 'deadline'} data-trip={(!!lead && item.type === 'holiday') || undefined}>
       {e.tickable ? <Check on={e.done} label={`${skipped ? 'Skipped' : 'Done'}: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}
       <div className="cellbody"><button className="body" onClick={() => open({ item, isNew: false, start: e.start, priorId: lead?.id })}>
-        <span className="title">{item.type && (!lead || (item.type === 'holiday' && !nested)) && <TypeIcon type={item.type} />}{parts > 0 && <BundleIcon />}{title}{item.repeat !== 'none' && !nested && <Repeats />}{!e.done && (lead ? lead.remind ?? lead.travel : item.remind) != null && <Bell />}</span>
+        <span className="title">{lead && <PriorIcon />}{item.type && (!lead || (item.type === 'holiday' && !nested)) && <TypeIcon type={item.type} />}{parts > 0 && <BundleIcon />}{title}{item.repeat !== 'none' && !nested && <Repeats />}{!e.done && (lead ? lead.remind ?? lead.travel : item.remind) != null && <Bell />}</span>
         {bits.length > 0 && <span className="sub">{bits.join(', ')}</span>}
         {!e.done && (lead || item.kind === 'todo') && status !== usual && <span className="status"><StatusIcon status={status} />{STATUSES.find(s => s.id === status)?.name}</span>}
         {skipped && <span className="status"><StatusIcon status="skipped" />Skipped</span>}

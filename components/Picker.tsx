@@ -1,4 +1,5 @@
 'use client'
+import { PriorIcon } from './StatusIcon.tsx'
 import { Fragment, useState } from 'react'
 import { relative } from '../lib/dates.ts'
 import { listTurn } from '../lib/lists.ts'
@@ -38,7 +39,7 @@ export default function Picker({ data, done, now, title, withPriors, without, cl
   const row = (key: string, text: string, sub: string, person: string | null, color: string, nested: boolean, p: Picked, secret = !!data.items.find(i => i.id === p.itemId)?.only) => (
     <li key={key} className={`row c-${color}`} data-nested={nested}>
       <span className="bar" aria-hidden />
-      <button type="button" className="body" onClick={() => pick(p)}><span className="title">{text}</span>{sub && <span className="sub">{sub}</span>}</button>
+      <button type="button" className="body" onClick={() => pick(p)}><span className="title">{p.leadId && sub !== 'Posterior' && <PriorIcon />}{text}</span>{sub && <span className="sub">{sub}</span>}</button>
       {secret ? <Private /> : name(person) && <span className={`who c-${name(person)!.color}`}>{name(person)!.name}</span>}
     </li>
   )

@@ -5,7 +5,7 @@ import { readCar } from './pleos.ts'
 import type { Car, Item } from './types.ts'
 import { clockIn, HOME_ZONE } from './zones.ts'
 
-type Prior = { id: string; start: string }
+type Prior = { id: string; start: string; /** How full the car was, to tell charging from a distance that turned out to be shorter. */ percent?: number }
 type Known = { car: Car | null; /** What it was asked for. */ for: string[] }
 const set = (key: string, value: unknown) => q('insert into settings (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value', [key, JSON.stringify(value)])
 /** How many km it is from home to each of these. Looked up once for every location, and only for what starts within 24 hours. */
@@ -13,14 +13,14 @@ async function distances(items: Item[]): Promise<Record<string, number>> {
   const key = process.env.ORS_API_KEY?.trim(), { rows } = await q<{ key: string; value: any }>(`select key, value from settings where key in ('roads', 'drives')`)
   const was = (k: string) => rows.find(r => r.key === k)?.value ?? {}
   const home = key ? homeOf((await q<{ name: string; place: string }>('select name, place from places')).rows) : ''
-  const known: Record<string, number | null> = was('roads'), name = (i: Item) => `${home} > ${i.place}`
-  const todo = [...new Set(items.map(i => i.place))].filter(p => !(`${home} > ${p}` in known))
+  const known: Record<string, number | null> = was('roads'), route = (p: string) => `2 ${home} > ${p}`, name = (i: Item) => route(i.place)
+  const todo = [...new Set(items.map(i => i.place))].filter(p => !(route(p) in known))
   if (key && home && todo.length && (await q('insert into meta values ($1) on conflict do nothing', [`road-${Math.floor(Date.now() / 3e5)}`])).rowCount) {
     await q(`delete from meta where key like 'road-%' and key <> $1`, [`road-${Math.floor(Date.now() / 3e5)}`])
     try {
       const from = await locate(home, { key })
       if (!from) console.error('distance: home not found')
-      else for (const p of todo) { const to = await locate(p, { key }, from); known[`${home} > ${p}`] = to && (await road(from, to, { key })); console.info(`distance ${known[`${home} > ${p}`] === null ? 'not found' : 'found'}`) }
+      else for (const p of todo) { const to = await locate(p, { key }, from); known[route(p)] = to && (await road(from, to, { key })); console.info(`distance ${known[route(p)] === null ? 'not found' : 'found'}`) }
     } catch (e) { console.error('distance:', e instanceof Error ? e.message : 'unknown') }
     await set('roads', Object.fromEntries(Object.entries(known).filter(([k]) => items.some(i => name(i) === k))))
   }
@@ -69,7 +69,8 @@ export async function syncCar() {
       const open = item?.leads.some(l => l.id === CHARGE) && !(await t.query('select 1 from done where item_id = $1 and key = $2', [at.id, key])).rowCount
       if (open && goes && c?.some(i => i.id === at.id)) return
       // There is enough in it: ticked. Nobody goes there by car any more: gone. What is over stays as it was, but a repeating event starts without it again.
-      if (open && goes) await t.query('insert into done (item_id, key) values ($1, $2) on conflict do nothing', [at.id, key])
+      if (open && goes && (car?.percent ?? 0) > (at.percent ?? 100)) await t.query('insert into done (item_id, key) values ($1, $2) on conflict do nothing', [at.id, key])
+      else if (open && goes) { await keep(at.id, item.leads.filter(l => l.id !== CHARGE)); await t.query('delete from meta where key = $1', [`charge ${at.id}#${at.start}`]) }
       else if (item && !goes && (at.start > now.day ? open : item.repeat !== 'none' || open)) await keep(at.id, item.leads.filter(l => l.id !== CHARGE))
       await t.query(`delete from settings where key = 'car-prior'`)
     }
@@ -80,6 +81,6 @@ export async function syncCar() {
     const item = made.rowCount ? await fetch(first.item.id) : null
     if (!item) return
     await keep(item.id, withCharge(item))
-    await t.query(`insert into settings (key, value) values ('car-prior', $1) on conflict (key) do update set value = excluded.value`, [JSON.stringify({ id: item.id, start: first.start })])
+    await t.query(`insert into settings (key, value) values ('car-prior', $1) on conflict (key) do update set value = excluded.value`, [JSON.stringify({ id: item.id, start: first.start, percent: car!.percent })])
   })
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fromMaps, homeOf, locate, queries, road } from '../lib/distance.ts'
+import { dutch, fits, fromMaps, homeOf, locate, queries, road } from '../lib/distance.ts'
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status })
 const hit = (lng: number, lat: number, confidence = 1) => json({ features: [{ geometry: { coordinates: [lng, lat] }, properties: { confidence } }] })
 
@@ -12,7 +12,7 @@ test('where a long link leads', () => {
   assert.deepEqual(fromMaps('https://evil.example/maps/place/Dam+1/@1.0,2.0'), { at: null, text: '', near: null })
 })
 test('the address before the name', () => {
-  assert.deepEqual(queries('Café X, Dam 1, 1012 JS Amsterdam'), ['Dam 1, 1012 JS Amsterdam', 'Café X, Dam 1, 1012 JS Amsterdam'])
+  assert.deepEqual(queries('Café X, Dam 1, 1012 JS Amsterdam'), ['Dam 1, 1012 JS Amsterdam', 'Café X, Dam 1, 1012 JS Amsterdam', '1012 JS Amsterdam', 'Amsterdam'])
   assert.deepEqual(queries('Dam 1, Amsterdam'), ['Dam 1, Amsterdam']); assert.deepEqual(queries('IKEA Utrecht'), ['IKEA Utrecht'])
 })
 test('a short link, an address, and nowhere', async () => {
@@ -27,3 +27,13 @@ test('km by road', async () => {
   let n = 0; assert.equal(await road([1, 2], [3, 4], { key: 'k', call: (async () => (n++ ? json({ routes: [{ summary: { distance: 5000 } }] }) : json({}, 404))) as typeof fetch }), 5)
   assert.equal(homeOf([{ name: 'Vet', place: 'x' }, { name: 'Home', place: 'Street 1' }]), 'Street 1'); assert.equal(homeOf([]), '')
 })
+test('an address in the Netherlands is not looked up abroad', async () => {
+  assert.deepEqual(dutch("''t Huis, Laan 1, 1234 AB Dorp aan de Beek'"), { digits: '1234', code: '1234 AB', town: 'Dorp aan de Beek' }); assert.equal(dutch('Dam 1, Amsterdam'), null)
+  const f = (p: any) => ({ geometry: { coordinates: [5, 52] }, properties: p }), a = 'Kon. Laan 9, 1234 AB Dorp'
+  assert.equal(fits(f({ country_a: 'SWE', postalcode: '1234', confidence: 1 }), a), false); assert.equal(fits(f({ country_a: 'NLD', postalcode: '9999', locality: 'Elders', confidence: 1 }), a), false)
+  assert.equal(fits(f({ country_a: 'NLD', postalcode: '1234AB' }), a), true); assert.equal(fits(f({ country_a: 'NLD', locality: 'Dorp', confidence: 0.4 }), a), true)
+  const seen: string[] = []
+  assert.deepEqual(await locate(a, { key: 'k', call: (async (u: any) => { const q = new URL(u).searchParams; assert.equal(q.get('boundary.country'), 'NLD'); seen.push(q.get('text')!); return json({ features: seen.length < 3 ? [f({ country_a: 'NLD', locality: 'Elders' })] : [f({ country_a: 'NLD', name: 'Dorp' })] }) }) as typeof fetch }), [5, 52])
+  assert.deepEqual(seen, [a, '1234 AB Dorp', 'Dorp'])
+})
+test('too far to be a drive', async () => { assert.equal(await road([1, 2], [3, 4], { key: 'k', call: (async () => json({ routes: [{ summary: { distance: 1356600 } }] })) as typeof fetch }), null) })

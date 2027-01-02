@@ -30,7 +30,7 @@ import ItemSheet, { blank, newId, type Draft } from './ItemSheet.tsx'
 import { claimPhone } from './phone.ts'
 import { prefsNow, takePrefs, usePref } from './prefs.ts'
 import { clockIn, HOME_ZONE } from '../lib/zones.ts'
-import { canGo, goingName, verdict } from '../lib/car.ts'
+import { canGo, enough, goingName } from '../lib/car.ts'
 import Yesterday from './Yesterday.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import { Pin } from './Places.tsx'
@@ -313,7 +313,7 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, 
   else if (!lead && item.endDate) bits.push(`${bits.length ? 'until' : 'Until'} ${fmt(addDays(e.start, (Date.parse(item.endDate) - Date.parse(item.date!)) / 864e5), { weekday: 'short', day: 'numeric', month: 'short' })}`)
   const project = !inProject && !lead && item.projectId ? data.projects?.find(p => p.id === item.projectId) : undefined
   if (project) bits.push(project.name)
-  if (!lead && !e.done && item.going && canGo(item)) { const by = item.going === 'other' ? '' : `by ${goingName(item.going)!.toLowerCase()}`, ok = item.going === 'car' ? verdict(item, data, done, now, clockIn(HOME_ZONE, Date.now()).time) : null; if (by) bits.push(bits.length ? by : by[0].toUpperCase() + by.slice(1)); if (ok !== null) bits.push(`${bits.pop()} (${ok ? 'sufficient charge' : 'car needs charging'})`) }
+  if (!lead && !e.done && item.going && canGo(item)) { const by = item.going === 'other' ? '' : `by ${goingName(item.going)!.toLowerCase()}`, ok = item.going === 'car' && enough(item, data, done, now, clockIn(HOME_ZONE, Date.now()).time); if (by) bits.push(bits.length ? by : by[0].toUpperCase() + by.slice(1)); if (ok) bits.push(`${bits.pop()} (sufficient charge)`) }
   return (
     <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-skipped={skipped} data-lead={!!lead} data-nested={!!nested} data-deep={!!deep} data-deadline={e.role === 'deadline'} data-trip={(!!lead && item.type === 'holiday') || undefined}>
       {e.tickable ? <Check on={e.done} label={`${skipped ? 'Skipped' : 'Done'}: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}

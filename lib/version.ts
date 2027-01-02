@@ -4,6 +4,7 @@
  * only goes up (and the last one back to 0) when Yoran calls it a new version; that one also gets its own branch.
  */
 export const VERSIONS: { v: string; at: string; added: string[] }[] = [
+  { v: '3.8', at: '2027-01-02T18:45', added: ['KS9 Home knows how full the battery of the car is. You see it in anything that you go to by car', 'Home says so when the car is under 20%'] },
   { v: '3.7', at: '2027-01-02T18:05', added: ['Say how you get to a location: by car, taxi, train or something else', 'Priors have an arrow in front of their name, so you see that they come before something else'] },
   { v: '3.6', at: '2027-01-01T16:42', added: ['Projects: a tab of their own for things with many steps. Their to-dos stay in all the other tabs', 'A project has a usual category, which every to-do you add to it gets', 'A small calendar in every project, with its events and to-dos, and what is open, in progress or blocked', 'A project can have a day it should be ready, and can be finished', 'Suggestions for projects can be removed, for both of you', 'What is only for you no longer shows in Yesterday, or when you choose lists and to-dos for something shared'] },
   { v: '3.5', at: '2027-01-01T15:55', added: ['You type a time on the 24-hour clock, like 2300 for 23:00', 'Lists, to-dos and events can be only for you: the other one does not see them anywhere', 'A filter for lists. Lists that are only for you show when you ask for them'] },

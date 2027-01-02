@@ -15,6 +15,7 @@ import { intoProject } from '../../../lib/intoProject.ts'
 import { goAlong, hideListLog, maySee, outOfSight } from '../../../lib/private.ts'
 import { planReminders } from '../../../lib/reminders.ts'
 import { sweep } from '../../../lib/store.ts'
+import { syncCar } from '../../../lib/carSync.ts'
 import { syncPickups } from '../../../lib/sync.ts'
 import { GOING, STATUSES, type Follow, type Item, type Plan } from '../../../lib/types.ts'
 import { KEEP_DAYS, KEEP_TRIP } from '../../../lib/wipe.ts'
@@ -91,7 +92,7 @@ async function all(me: string | null) {
   await follow()
   await skipPaused()
   await wipe()
-  const [items, categories, people, done, lists, places, log, prefs, projects, noIdeas] = await Promise.all([
+  const [items, categories, people, done, lists, places, log, prefs, projects, noIdeas, car] = await Promise.all([
     q(`${ITEMS} where ${maySee('items', 1)} order by created_at, id`, [me]),
     q('select id, name, color, words from categories order by created_at, id'),
     q('select id, name, color from people order by created_at, id'),
@@ -104,8 +105,9 @@ async function all(me: string | null) {
     q<{ name: string; value: unknown }>('select name, value from prefs where person_id = $1', [me]),
     q(`select id, name, category_id "categoryId", until, finished_at finished from projects order by sort nulls last, created_at, id`),
     q<{ value: string[] }>(`select value from settings where key = 'no-ideas'`),
+    q<{ value: unknown }>(`select value from settings where key = 'car'`),
   ])
-  return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows, places: places.rows, projects: projects.rows, noIdeas: noIdeas.rows[0]?.value ?? [], yesterday: log, me, prefs: Object.fromEntries(prefs.rows.map(p => [p.name, p.value])) }, { headers: { 'Cache-Control': 'no-store' } })
+  return Response.json({ items: items.rows, categories: categories.rows, people: people.rows, done: done.rows, lists: lists.rows, places: places.rows, projects: projects.rows, noIdeas: noIdeas.rows[0]?.value ?? [], yesterday: log, me, ...(car.rows[0] && { car: car.rows[0].value }), prefs: Object.fromEntries(prefs.rows.map(p => [p.name, p.value])) }, { headers: { 'Cache-Control': 'no-store' } })
 }
 async function guarded(run: (me: string | null) => Promise<Response>) {
   const s = await session()
@@ -128,6 +130,7 @@ export const GET = () => guarded(async me => {
   // After the answer, so nobody waits for it.
   after(() => sweep().catch(e => console.error('files not cleaned up', e)))
   after(() => syncPickups().catch(e => console.error('pick-up days not synced', e)))
+  after(() => syncCar().catch(e => console.error('car not read:', e instanceof Error ? e.message : 'unknown')))
   // The night does this too; now and then in between, in case that was missed.
   if (Date.now() - planned > 36e5) { planned = Date.now(); after(remindLater) }
   return all(me)

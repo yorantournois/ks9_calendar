@@ -17,9 +17,10 @@ export function ChargeCar({ data, done, now, open }: { data: Data; done: Set<str
     <span className="title"><svg className="sicon typeicon" viewBox="0 0 24 24" aria-hidden><path d="M13 3 5 14h6l-1 7 8-11h-6z" /></svg>Charge the car to {c.to}%</span><span className="sub">{why}</span><span className="sub">{car.percent}% {since(car.at, now)}</span></button></div></li></ul>
 }
 /** In the form of something that you go to by car. */
-export function Enough({ data, item, now }: { data: Data; item: Item; now: string }) {
-  const { car } = data, km = data.drives?.[item.id]
-  if (!car || !km) return null
+export function Enough({ data, km, now }: { data: Data; km?: number; now: string }) {
+  const { car } = data
+  if (!car) return null
+  if (!km) return <p className="explain">The car has {car.percent}% {since(car.at, now)}, good for about {car.range} km.</p>
   const there = `About ${Math.round(km)} km, ${Math.round(km * 2)} km there and back.`
   return <p className="explain">{there} {km * 2 * 1.2 > car.range ? `The car has ${car.percent}% ${since(car.at, now)}, which is not enough.` : `The car has ${car.percent}% ${since(car.at, now)}, and about ${left(km, car)}% when you are back.`}</p>
 }

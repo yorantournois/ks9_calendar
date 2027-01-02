@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { readCar, toCar } from '../lib/pleos.ts'
+const at = '2027-01-02T16:20:00Z', B = { charge: { stateOfCharge: 63 }, timestamp: at }, P = { distanceToEmpties: [{ type: 'ICE', value: '9' }, { type: 'EV', value: '241', unit: 'km' }], batteries: [{ type: 'main', remainRatio: 62 }], timestamp: at }
+const server = (answers: Record<string, [number, unknown]>, seen: any[] = []) => (async (url: any, o: any) => { const k = String(url).split('/').at(-1)!; seen.push([o.method, String(url), o.headers, o.body]); const [s, b] = answers[k]; return new Response(JSON.stringify(b), { status: s }) }) as typeof fetch
+const ok = { 'personal-token': [200, { data: { accessToken: 'T' } }], consent: [200, { data: { vehicles: [{ vin: 'VIN1' }] } }], batteries: [200, { data: B }], powertrains: [200, { data: P }] } as Record<string, [number, unknown]>
+
+test('reads the battery and how far it goes', async () => {
+  const seen: any[] = []
+  assert.deepEqual(await readCar('a', 'b', server(ok, seen)), { percent: 63, range: 241, at: '2027-01-02T16:20:00.000Z' })
+  assert.deepEqual(seen.map(s => s[0]), ['POST', 'GET', 'GET', 'GET']); assert.equal(seen[1][2].Authorization, 'Bearer T'); assert.ok(seen.every(s => s[2].Brand === 'kia'))
+})
+test('the other battery field, miles, and something missing', () => {
+  assert.equal(toCar({ timestamp: at }, P)?.percent, 62)
+  assert.equal(toCar(B, { distanceToEmpties: [{ type: 'EV', value: 100, unit: 'mile' }] })?.range, 161)
+  for (const [b, p] of [[B, {}], [null, null], [{ charge: { stateOfCharge: 300 }, timestamp: at }, P], [{ charge: B.charge }, { ...P, timestamp: 'x' }]]) assert.equal(toCar(b, p), null)
+})
+test('says what went wrong, without the number of the car', async () => {
+  await assert.rejects(readCar('a', 'b', server({ ...ok, 'personal-token': [400, { meta: { code: 40001 } }] })), /personal-token answered 400 \(40001\)/)
+  await assert.rejects(readCar('a', 'b', server({ ...ok, consent: [200, { data: { vehicles: [] } }] })), /no car behind it/)
+  await assert.rejects(readCar('a', 'b', server({ ...ok, batteries: [403, { error: { code: 403 } }] })), (e: Error) => e.message === 'batteries answered 403 (403)')
+  await assert.rejects(readCar('a', 'b', server({ ...ok, powertrains: [200, { data: {} }] })), (e: Error) => /left something out: it has charge/.test(e.message) && !e.message.includes('VIN1'))
+})

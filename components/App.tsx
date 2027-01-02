@@ -29,6 +29,8 @@ import useFilters, { aboutEvents, chosen, EVENTS, EXTERNAL, groupOf, loadHomeFil
 import ItemSheet, { blank, newId, type Draft } from './ItemSheet.tsx'
 import { claimPhone } from './phone.ts'
 import { prefsNow, takePrefs, usePref } from './prefs.ts'
+import { canGo, goingName } from '../lib/car.ts'
+import { ChargeCar } from './Car.tsx'
 import Yesterday from './Yesterday.tsx'
 import Lists, { ListLabels, ListSheet } from './Lists.tsx'
 import { Pin } from './Places.tsx'
@@ -311,6 +313,7 @@ function Row({ e, data, done, now, tick, open, openList, show, showDay, nested, 
   else if (!lead && item.endDate) bits.push(`${bits.length ? 'until' : 'Until'} ${fmt(addDays(e.start, (Date.parse(item.endDate) - Date.parse(item.date!)) / 864e5), { weekday: 'short', day: 'numeric', month: 'short' })}`)
   const project = !inProject && !lead && item.projectId ? data.projects?.find(p => p.id === item.projectId) : undefined
   if (project) bits.push(project.name)
+  if (!lead && !e.done && item.going && canGo(item)) { const by = item.going === 'other' ? '' : `by ${goingName(item.going)!.toLowerCase()}`; if (by) bits.push(bits.length ? by : by[0].toUpperCase() + by.slice(1)) }
   return (
     <li className={`row c-${colorOf(e, data)}`} data-done={e.done} data-skipped={skipped} data-lead={!!lead} data-nested={!!nested} data-deep={!!deep} data-deadline={e.role === 'deadline'} data-trip={(!!lead && item.type === 'holiday') || undefined}>
       {e.tickable ? <Check on={e.done} label={`${skipped ? 'Skipped' : 'Done'}: ${title}`} onChange={v => tick(item, e.key, v)} /> : <span className="bar" aria-hidden />}
@@ -385,6 +388,7 @@ function Home({ filter, setFilter, all: everything, onCategories, ...p }: Ctx & 
       <Yesterday key={now} data={everything} now={now} open={item => p.open({ item, isNew: false })} />
       {late.length > 0 && <section><h2 className="late">Still open</h2><ul>{late.map(e => <RowWithPriors key={e.id} {...p} e={e} only={fits} showDay />)}</ul></section>}
       <section><h2>Today</h2>
+        <ChargeCar data={everything} done={done} now={now} open={item => p.open({ item, isNew: false })} />
         {todays.length ? <ul>{todays.map(e => <RowWithPriors key={e.id} {...p} e={e} only={fits} />)}</ul> : nothing(all.some(e => e.done && e.day === now) ? 'All done for today.' : 'Nothing planned today.')}
       </section>
       {deadlines.length > 0 && <section><h2>Upcoming deadlines</h2>

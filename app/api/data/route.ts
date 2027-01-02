@@ -16,11 +16,11 @@ import { goAlong, hideListLog, maySee, outOfSight } from '../../../lib/private.t
 import { planReminders } from '../../../lib/reminders.ts'
 import { sweep } from '../../../lib/store.ts'
 import { syncPickups } from '../../../lib/sync.ts'
-import { STATUSES, type Follow, type Item, type Plan } from '../../../lib/types.ts'
+import { GOING, STATUSES, type Follow, type Item, type Plan } from '../../../lib/types.ts'
 import { KEEP_DAYS, KEEP_TRIP } from '../../../lib/wipe.ts'
 import { cleanEntry, cleanFollows, cleanItem, cleanList, cleanSpot, cleanCategory, Invalid, isId, isLeadId, cleanPlan, cleanProject, MAX_PLANS } from '../../../lib/validate.ts'
 
-const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf", bundle_id "bundleId", until, remind, restart, plans, pause, seen_by "only", project_id "projectId", project_sort "projectSort" from items`
+const ITEMS = `select id, kind, title, notes, category_id "categoryId", person_id "personId", date, end_date "endDate", time, end_time "endTime", repeat, leads, skips, deadline, start_date "startDate", status, follows, awaiting, place, extras, source is not null synced, type, party_of "partyOf", bundle_id "bundleId", until, remind, restart, plans, pause, seen_by "only", project_id "projectId", project_sort "projectSort", going from items`
 const no = (error: string, status: number) => Response.json({ error }, { status })
 
 /** Closed lists last until the end of the day at home; see List in lib/types.ts for what happens then. */
@@ -166,6 +166,8 @@ export const POST = (req: Request) => guarded(async me => {
             insert into done (item_id, key, at) select $1, $3 || substr(key, length($2::text) + 1), at from moved on conflict do nothing`, [i.id, old.date ?? '', i.date ?? ''])
         }
       }
+      // An app from before this does not know it, and then it stays. Without a location there is no way to get there.
+      if (b.item.going !== undefined || !i.place) await q('update items set going = $2 where id = $1 and going is distinct from $2', [i.id, i.place && GOING.some(g => g.id === b.item.going) ? b.item.going : null])
       if (b.item.projectId !== undefined) await together(c => intoProject(c, [i.id], isId(b.item.projectId) ? b.item.projectId : null))
       break
     }

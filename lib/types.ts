@@ -53,6 +53,8 @@ export type Item = {
   personId: string | null
   /** Who is the only one that can see it; without one it is for both. The server never sends it to the other one. */
   only?: string | null
+  /** How to get to its location. */
+  going?: Going | null
   /** The project this is in, and its place there. Birthdays, parties and trips are not in one. */
   projectId?: string | null; projectSort?: number | null
   /** The day of an event or to-do. When `deadline` is set, the day it must be finished. */
@@ -117,10 +119,14 @@ export type ListKind = 'list' | 'checklist'
 export type List = { id: string; name: string; kind: ListKind; itemId: string | null; leadId: string | null; closedKey: string | null; entries: ListEntry[]; own?: boolean; only?: string | null }
 /** A favourite place, to pick as a location. place is an address or a link, or empty when the name alone finds it. */
 export type Spot = { id: string; name: string; place: string }
+export type Going = 'car' | 'taxi' | 'train' | 'other'
+export const GOING: { id: Going; name: string }[] = [{ id: 'car', name: 'Car' }, { id: 'taxi', name: 'Taxi' }, { id: 'train', name: 'Train' }, { id: 'other', name: 'Other' }]
+/** The car, as it last told how it is: how full the battery is and how many km that is good for. */
+export type Car = { percent: number; range: number; at: string }
 /** Something with many steps, always for both of you. Its to-dos are to-dos like any other; what is added to it gets its category. */
 export type Project = { id: string; name: string; categoryId: string | null; /** The day it should be ready. */ until?: string | null; /** When it was finished and put away. */ finished?: string | null }
 /** noIdeas: beginnings of names, in small letters, that should not be suggested as a project. */
-export type Data = { noIdeas?: string[]; projects?: Project[]; places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[]; yesterday?: LogDay; me?: string | null; prefs?: Record<string, unknown> }
+export type Data = { car?: Car; /** How many km it is to an item, one way. */ drives?: Record<string, number>; noIdeas?: string[]; projects?: Project[]; places: Spot[]; items: Item[]; categories: Category[]; people: Tag[]; done: Done[]; lists: List[]; yesterday?: LogDay; me?: string | null; prefs?: Record<string, unknown> }
 
 /** 'other' is for papers, like the insurance: it belongs to the whole trip, so its date means nothing. */
 export type PlanKind = 'travel' | 'stay' | 'activity' | 'other'

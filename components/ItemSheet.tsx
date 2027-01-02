@@ -1,4 +1,6 @@
 'use client'
+import { canGo } from '../lib/car.ts'
+import { Enough } from './Car.tsx'
 import { alike, Lock, ONLY, other } from './Private.tsx'
 import TimeInput from './TimeInput.tsx'
 import { useState } from 'react'
@@ -11,7 +13,7 @@ import { leadMoment, starts } from '../lib/occurrences.ts'
 import { canRestart } from '../lib/late.ts'
 import { leadOf, missing, onDays, usualFor, type Planned } from '../lib/usual.ts'
 import { MAX, parse, period, write, type Rule, type Unit } from '../lib/repeat.ts'
-import { BOTH, STATUSES, TYPE_NAMES, type Data, type End, type EventType, type Extra, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
+import { GOING, BOTH, STATUSES, TYPE_NAMES, type Data, type End, type EventType, type Extra, type Follow, type Item, type Lead, type Repeat, type Spot, type Tag } from '../lib/types.ts'
 import { MAX_LEADS, nextColor } from '../lib/validate.ts'
 import type { Send } from './App.tsx'
 import { bundleOf, partsOf } from '../lib/bundle.ts'
@@ -317,7 +319,10 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
         </fieldset>
         {draft.isNew ? <NewLists item={it} data={data} links={links.filter(l => { const x = data.lists.find(y => y.id === l.id); return !x || alike(x, it) })} setLinks={setLinks} /> : <LinkedLists {...lists} item={draft.item} leadId={null} start={draft.start ?? ''} />}
         {/* A trip goes to several places, which its stays know. One that had a location from before can still lose it. */}
-        {(!holiday || !!draft.item.place) && <PlaceField value={it.place} set={place => set({ place })} places={data.places} send={send} />}
+        {(!holiday || !!draft.item.place) && <PlaceField value={it.place} set={place => set({ place, ...(!place.trim() && { going: null }) })} places={data.places} send={send} />}
+        {canGo(it) && <fieldset><legend>How do you get there?</legend>
+          <div className="chips">{GOING.map(g => <Chip key={g.id} on={it.going === g.id} onClick={() => set({ going: it.going === g.id ? null : g.id })}>{g.name}</Chip>)}</div>
+          {it.going === 'car' && it.place === draft.item.place && <Enough data={data} item={it} now={now} />}</fieldset>}
         <DetailsField extras={it.extras} change={f => { setIt(x => ({ ...x, extras: f(x.extras) })); setError('') }} setBusy={setBusy} />
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
         {error && <p className="error" role="alert">{error}</p>}

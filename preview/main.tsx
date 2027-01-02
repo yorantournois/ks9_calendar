@@ -1,4 +1,5 @@
 // The real screens on a pretend server, so changes can be tried without touching real data.
+import { GOING } from '../lib/types.ts'
 import { createRoot } from 'react-dom/client'
 import App from '../components/App.tsx'
 import { addDays, today, weekStart } from '../lib/dates.ts'
@@ -103,7 +104,7 @@ function sample(): Data {
     lists: sampleLists(),
     items: [sampleTrip(), liveTrip(), ...samplePickups(),
       it({ id: id(985), kind: 'event', title: 'Friends staying over', date: D(5), endDate: D(9), personId: PEOPLE[2].id }), it({ id: id(986), kind: 'event', title: 'Painters in the house', date: D(12), endDate: D(15), personId: yoran }),
-      it({ kind: 'event', title: 'Dentist', place: 'Dam 1, Amsterdam', date: D(0), time: '16:30', endTime: '17:00', personId: su, remind: 30 }),
+      it({ kind: 'event', title: 'Dentist', place: 'Dam 1, Amsterdam', going: 'train', date: D(0), time: '16:30', endTime: '17:00', personId: su, remind: 30 }),
       it({ kind: 'event', title: "Mum's birthday", type: 'birthday', date: D(3), repeat: 'yearly', leads: [{ id: 'a', text: 'Buy a present', amount: 3, unit: 'days', personId: null, place: 'Bookshop, Oudegracht 20, Utrecht', status: 'progress', categoryId: id(960), notes: 'She wants the new cookbook' }] }),
       it({ title: 'Groceries delivered', date: saturday, time: '11:00', repeat: 'weekly', categoryId: house, leads: [{ id: 'a', text: 'Fill the order up to the minimum', amount: 48, unit: 'hours', personId: su }] }),
       it({ title: 'Put the bins out', date: D(1), repeat: 'weekly', personId: yoran, categoryId: house }),
@@ -175,6 +176,13 @@ function withProjects(d: Data): Data {
   return { ...d, projects: [{ id: id(930), name: 'Renovation', categoryId: id(1), until: addDays(today(), 24) }], items: [...d.items.filter(i => !make.some(m => m.id === i.id)), ...make], done: [...d.done, ...[904, 905, 906].map(n => ({ itemId: id(n), key: '', at: new Date(Date.now() - 3 * 864e5).toISOString() }))] }
 }
 try { if (localStorage.getItem(KEY + '-projects') !== '3') { localStorage.setItem(KEY + '-projects', '3'); data = withProjects(data) } } catch {}
+// New in 3.7: a made-up car, how to get somewhere, and whether there is enough in the battery for it.
+const CAR = [50, 12, 90]
+function carAt() { try { return Number(localStorage.getItem(KEY + '-car') ?? 50) } catch { return 50 } }
+function nextCar() { try { localStorage.setItem(KEY + '-car', String(CAR[(CAR.indexOf(carAt()) + 1) % CAR.length])) } catch {} location.reload() }
+const withDrives = (d: Data): Data => { const e = (n: number, title: string, place: string, days: number, time: string): Item => ({ ...cleanItem({ id: id(n), kind: 'event', title, place, date: addDays(today(), days), time, repeat: 'none', personId: PEOPLE[2].id }), going: 'car' })
+  const more = [e(914, 'Dinner by the river', 'Restaurant De Vecht, Loenen', 1, '18:15'), e(915, 'Visit to the coast', 'Boulevard 1, Zandvoort', 4, '11:00')]; return { ...d, items: [...d.items.filter(i => !more.some(m => m.id === i.id)), ...more] } }
+try { if (localStorage.getItem(KEY + '-drives') !== '1') { localStorage.setItem(KEY + '-drives', '1'); data = withDrives(data) } } catch {}
 /** Whether someone cleared the trips, to add one from nothing. */
 const without = () => { try { return localStorage.getItem(KEY + '-notrips') === '1' } catch { return false } }
 data.items = [...data.items.filter(i => i.id !== id(991)), ...(without() ? [] : [liveTrip()])]
@@ -231,7 +239,7 @@ function apply(b: any) {
     data.items = data.items.map(i => (i.id === parent.id ? { ...i, follows: i.follows.filter(f => f.id !== b.followId) } : i))
   } else if (b.action === 'save') {
     born.delete(b.item?.id)
-    const old = data.items.find(i => i.id === b.item?.id), item = { ...cleanItem(b.item), synced: old?.synced, bundleId: b.item.kind === 'todo' && b.item.repeat === 'none' ? old?.bundleId : null, plans: old?.plans ?? [], only: b.item.only === undefined ? old?.only ?? null : b.item.only ? account : null, projectId: b.item.kind !== 'todo' && b.item.type ? null : b.item.projectId === undefined ? old?.projectId ?? null : b.item.projectId, projectSort: old && old.projectId === b.item.projectId ? old.projectSort ?? null : null }
+    const old = data.items.find(i => i.id === b.item?.id), item = { ...cleanItem(b.item), synced: old?.synced, bundleId: b.item.kind === 'todo' && b.item.repeat === 'none' ? old?.bundleId : null, plans: old?.plans ?? [], only: b.item.only === undefined ? old?.only ?? null : b.item.only ? account : null, projectId: b.item.kind !== 'todo' && b.item.type ? null : b.item.projectId === undefined ? old?.projectId ?? null : b.item.projectId, going: GOING.some(g => g.id === b.item.going) && b.item.place ? b.item.going : null, projectSort: old && old.projectId === b.item.projectId ? old.projectSort ?? null : null }
     if (item.only) { item.personId = item.only; item.projectId = null; data.lists = data.lists.map(l => (l.itemId === item.id ? { ...l, only: item.only } : l)) }
     if (old && old.date !== item.date && old.repeat === 'none' && item.repeat === 'none')
       data.done = data.done.map(d => (d.itemId === item.id && d.key.startsWith((old.date ?? '') + '|') ? { ...d, key: (item.date ?? '') + d.key.slice((old.date ?? '').length) } : d))
@@ -359,7 +367,7 @@ window.fetch = async (url, init) => {
     return Response.json({ error: e instanceof Invalid ? e.message : 'Something went wrong in the preview.' }, { status: 400 })
   }
   const mine = (x: { only?: string | null }) => !x.only || x.only === account
-  return Response.json({ ...data, items: data.items.filter(mine), lists: data.lists.filter(mine), projects: data.projects ?? [], yesterday: sampleYesterday(), me: account, prefs: prefs() })
+  return Response.json({ ...data, items: data.items.filter(mine), lists: data.lists.filter(mine), car: { percent: carAt(), range: carAt() * 3.8, at: new Date(Date.now() - 40 * 6e4).toISOString() }, drives: Object.fromEntries(data.items.filter(i => i.place).map(i => [i.id, i.id === id(914) ? 20 : i.id === id(915) ? 85 : 35])), projects: data.projects ?? [], yesterday: sampleYesterday(), me: account, prefs: prefs() })
 }
 // The preview frame does not send forms, so hand the submit straight to the app.
 const submit = (e: Event, form: HTMLFormElement | null) => { if (form) { e.preventDefault(); form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) } }
@@ -368,13 +376,13 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isCompos
 
 function Preview() {
   const restart = (trips: boolean) => {
-    data = withProjects(sample())
+    data = withDrives(withProjects(sample()))
     if (!trips) data.items = data.items.filter(i => i.type !== 'holiday')
     try { localStorage.setItem(KEY + '-notrips', trips ? '0' : '1'); localStorage.setItem(KEY, JSON.stringify(data)) } catch {}
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 16:40</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button></div>
+    <div className="previewbar"><span>Preview of 17:59</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button><button className="link" onClick={nextCar}>Car at {carAt()}%</button></div>
     {account ? <App /> : <><p className="previewnote">Any password works here. Don’t use your real one.</p><Login /></>}
   </>
 }

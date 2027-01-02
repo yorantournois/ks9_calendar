@@ -1,0 +1,25 @@
+'use client'
+import { charge, left } from '../lib/car.ts'
+import { fmt, relative } from '../lib/dates.ts'
+import { clockIn, HOME_ZONE } from '../lib/zones.ts'
+import type { Data, Item } from '../lib/types.ts'
+
+const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0])
+/** When the car last said so, as it only does that now and then. */
+const since = (at: string, now: string) => { const c = clockIn(HOME_ZONE, Date.parse(at)); return c.day === now ? `at ${c.time}` : `on ${fmt(c.day, { weekday: 'short', day: 'numeric', month: 'short' })}` }
+/** On Home while the car has to be charged. It goes away by itself once there is enough in it. */
+export function ChargeCar({ data, done, now, open }: { data: Data; done: Set<string>; now: string; open: (i: Item) => void }) {
+  const car = data.car
+  const c = car && charge(data.items, done, now, clockIn(HOME_ZONE, Date.now()).time, car, data.drives ?? {})
+  if (!car || !c) return null
+  const why = c.items.length ? `For ${list(c.items.map(i => i.title))}, ${relative(c.day!, now).toLowerCase()}${c.items[0].time ? ` ${c.items[0].time}` : ''}` : 'The battery is low'
+  return <ul className="charge"><li className="row c-yellow"><span className="bar" aria-hidden /><div className="cellbody"><button className="body" disabled={!c.items.length} onClick={() => open(c.items[0])}>
+    <span className="title"><svg className="sicon typeicon" viewBox="0 0 24 24" aria-hidden><path d="M13 3 5 14h6l-1 7 8-11h-6z" /></svg>Charge the car to {c.to}%</span><span className="sub">{why}</span><span className="sub">{car.percent}% {since(car.at, now)}</span></button></div></li></ul>
+}
+/** In the form of something that you go to by car. */
+export function Enough({ data, item, now }: { data: Data; item: Item; now: string }) {
+  const { car } = data, km = data.drives?.[item.id]
+  if (!car || !km) return null
+  const there = `About ${Math.round(km)} km, ${Math.round(km * 2)} km there and back.`
+  return <p className="explain">{there} {km * 2 * 1.2 > car.range ? `The car has ${car.percent}% ${since(car.at, now)}, which is not enough.` : `The car has ${car.percent}% ${since(car.at, now)}, and about ${left(km, car)}% when you are back.`}</p>
+}

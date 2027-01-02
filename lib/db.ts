@@ -154,6 +154,9 @@ async function setup(pool: pg.Pool) {
       await c.query(`create table if not exists projects (id uuid primary key, name text not null, category_id uuid references categories on delete set null, sort int, until text, finished_at timestamptz, created_at timestamptz not null default clock_timestamp())`)
       await c.query('alter table items add column if not exists project_id uuid references projects on delete set null, add column if not exists project_sort int')
     }
+    // Once: how to get to a location.
+    const v29 = await c.query(`insert into meta values ('going') on conflict do nothing`)
+    if (v29.rowCount) await c.query('alter table items add column if not exists going text')
     // What Su and Yoran each like, see components/prefs.ts.
     await c.query(`create table if not exists prefs (person_id uuid not null references people on delete cascade, name text not null, value jsonb not null, primary key (person_id, name))`)
     // Notifications: the phones that want them, and the keys to send them with.

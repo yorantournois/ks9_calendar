@@ -179,10 +179,10 @@ try { if (localStorage.getItem(KEY + '-projects') !== '3') { localStorage.setIte
 // New in 3.7: a made-up car, how to get somewhere, and whether there is enough in the battery for it.
 const CAR = [50, 12, 90]
 function carAt() { try { return Number(localStorage.getItem(KEY + '-car') ?? 50) } catch { return 50 } }
-function nextCar() { try { localStorage.setItem(KEY + '-car', String(CAR[(CAR.indexOf(carAt()) + 1) % CAR.length])) } catch {} location.reload() }
+function nextCar() { try { localStorage.setItem(KEY, JSON.stringify(data)); localStorage.setItem(KEY + '-car', String(CAR[(CAR.indexOf(carAt()) + 1) % CAR.length])) } catch {} location.reload() }
 const withDrives = (d: Data): Data => { const e = (n: number, title: string, place: string, days: number, time: string): Item => ({ ...cleanItem({ id: id(n), kind: 'event', title, place, date: addDays(today(), days), time, repeat: 'none', personId: PEOPLE[2].id }), going: 'car' })
   const more = [e(914, 'Dinner by the river', 'Restaurant De Vecht, Loenen', 1, '18:15'), e(915, 'Visit to the coast', 'Boulevard 1, Zandvoort', 4, '11:00')]; return { ...d, items: [...d.items.filter(i => !more.some(m => m.id === i.id)), ...more] } }
-try { if (localStorage.getItem(KEY + '-drives') !== '1') { localStorage.setItem(KEY + '-drives', '1'); data = withDrives(data) } } catch {}
+try { if (localStorage.getItem(KEY + '-drives') !== '2') { localStorage.setItem(KEY + '-drives', '2'); data = withDrives(data) } } catch {}
 /** Whether someone cleared the trips, to add one from nothing. */
 const without = () => { try { return localStorage.getItem(KEY + '-notrips') === '1' } catch { return false } }
 data.items = [...data.items.filter(i => i.id !== id(991)), ...(without() ? [] : [liveTrip()])]
@@ -382,7 +382,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 18:03</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button><button className="link" onClick={nextCar}>Car at {carAt()}%</button></div>
+    <div className="previewbar"><span>Preview of 18:33</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button><button className="link" onClick={nextCar}>Car at {carAt()}%</button></div>
     {account ? <App /> : <><p className="previewnote">Any password works here. Don’t use your real one.</p><Login /></>}
   </>
 }

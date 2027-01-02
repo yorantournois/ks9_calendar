@@ -382,7 +382,7 @@ function Preview() {
     root.render(<Preview key={Date.now()} />)
   }
   return <>
-    <div className="previewbar"><span>Preview of 18:33</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button><button className="link" onClick={nextCar}>Car at {carAt()}%</button></div>
+    <div className="previewbar"><span>Preview of 19:02</span><button className="link" onClick={() => restart(false)}>Clear trips</button><button className="link" onClick={() => restart(true)}>Show examples</button><button className="link" onClick={nextCar}>Car at {carAt()}%</button></div>
     {account ? <App /> : <><p className="previewnote">Any password works here. Don’t use your real one.</p><Login /></>}
   </>
 }

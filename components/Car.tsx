@@ -1,5 +1,5 @@
 'use client'
-import { charge, left, MARGIN } from '../lib/car.ts'
+import { charge, left, MARGIN, soon } from '../lib/car.ts'
 import { addDays, fmt, relative } from '../lib/dates.ts'
 import { clockIn, HOME_ZONE } from '../lib/zones.ts'
 import { entriesBetween } from '../lib/occurrences.ts'
@@ -19,10 +19,12 @@ export function ChargeCar({ data, done, now, open }: { data: Data; done: Set<str
     <span className="title"><svg className="sicon typeicon" viewBox="0 0 24 24" aria-hidden><path d="M13 3 5 14h6l-1 7 8-11h-6z" /></svg>Charge the car to {c.to}%</span><span className="sub">{why}</span><span className="sub">{car.percent}% {since(car.at, now)}</span></button></div></li></ul>
 }
 /** In the form of something that you go to by car. */
-export function Enough({ data, km, now }: { data: Data; km?: number; now: string }) {
+export function Enough({ data, item, km, now }: { data: Data; item: Item; km?: number; now: string }) {
   const { car } = data
+  // The car is only asked shortly before. What it said for something else, days ago, says nothing about this.
+  if (!soon([{ ...item, going: 'car' }], new Set(), now, clockIn(HOME_ZONE, Date.now()).time).length) return <p className="explain">24 hours before, KS9 Home checks the battery of the car.</p>
   if (!car) return null
-  if (!km) return <p className="explain">The car has {car.percent}% {since(car.at, now)}, good for about {car.range} km.</p>
+  if (!km) return <p className="explain">The car has {car.percent}% {since(car.at, now)}, good for {car.guess ? 'roughly' : 'about'} {car.range} km.</p>
   const there = `About ${Math.round(km)} km, ${Math.round(km * 2)} km there and back.`
   return <p className="explain">{there} {km * 2 * MARGIN > car.range ? `The car has ${car.percent}% ${since(car.at, now)}, which is not enough.` : `The car has ${car.percent}% ${since(car.at, now)}, and about ${left(km, car)}% when you are back.`}</p>
 }

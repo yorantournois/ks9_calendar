@@ -1,5 +1,5 @@
 import { addDays } from './dates.ts'
-import { entriesBetween } from './occurrences.ts'
+import { entriesBetween, type Entry } from './occurrences.ts'
 import { GOING, type Car, type Going, type Item } from './types.ts'
 
 /** Whether a location is your own home, where nobody has to travel to. */
@@ -11,14 +11,15 @@ export const goingName = (g?: Going | null) => GOING.find(x => x.id === g)?.name
 /** More than the distance itself, for a detour, a headwind or a cold day. */
 export const MARGIN = 1.2
 export type Charge = { to: number; items: Item[] }
+/** What starts in the next 24 hours and goes by car. Without a time it counts from the day before. */
+export const soon = (items: Item[], done: Set<string>, now: string, clock: string): Entry[] => entriesBetween(items, done, now, addDays(now, 1)).filter(e => !e.lead && !e.done && e.day === e.start && e.role !== 'start' && e.item.going === 'car' && canGo(e.item)
+  && (!e.time || (e.day === now ? e.time >= clock : e.time <= clock)))
 /**
  * Whether the car has to be charged for what starts in the next 24 hours, and up to how much. Only for what goes by car,
- * there and back, and only when the distance is known. All of those drives count together. Without a time it counts from the day before.
+ * there and back, and only when the distance is known. All of those drives count together.
  */
 export function charge(items: Item[], done: Set<string>, now: string, clock: string, car: Car, drives: Record<string, number>): Charge | null {
-  const tomorrow = addDays(now, 1)
-  const going = entriesBetween(items, done, now, tomorrow).filter(e => !e.lead && !e.done && e.day === e.start && e.role !== 'start' && e.item.going === 'car' && canGo(e.item) && drives[e.item.id]
-    && (!e.time || (e.day === now ? e.time >= clock : e.time <= clock)))
+  const going = soon(items, done, now, clock).filter(e => drives[e.item.id])
   const need = going.reduce((km, e) => km + drives[e.item.id] * 2, 0) * MARGIN
   return need > car.range ? { to: upTo(need, car), items: going.map(e => e.item) } : null
 }

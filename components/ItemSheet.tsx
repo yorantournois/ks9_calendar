@@ -322,7 +322,7 @@ export default function ItemSheet({ draft, lists, data, send, skip, close, openI
         {(!holiday || !!draft.item.place) && <PlaceField value={it.place} set={place => set({ place, ...(!place.trim() && { going: null }) })} places={data.places} send={send} />}
         {canGo(it) && <fieldset><legend>How do you get there?</legend>
           <div className="chips">{GOING.map(g => <Chip key={g.id} on={it.going === g.id} onClick={() => set({ going: it.going === g.id ? null : g.id })}>{g.name}</Chip>)}</div>
-          {it.going === 'car' && <Enough data={data} km={it.place === draft.item.place ? data.drives?.[it.id] : undefined} now={now} />}</fieldset>}
+          {it.going === 'car' && <Enough data={data} item={it} km={it.place === draft.item.place ? data.drives?.[it.id] : undefined} now={now} />}</fieldset>}
         <DetailsField extras={it.extras} change={f => { setIt(x => ({ ...x, extras: f(x.extras) })); setError('') }} setBusy={setBusy} />
         <label>Notes<textarea rows={2} value={it.notes} maxLength={4000} onChange={e => set({ notes: e.target.value })} /></label>
         {error && <p className="error" role="alert">{error}</p>}

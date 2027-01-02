@@ -122,7 +122,7 @@ export type Spot = { id: string; name: string; place: string }
 export type Going = 'car' | 'taxi' | 'train' | 'other'
 export const GOING: { id: Going; name: string }[] = [{ id: 'car', name: 'Car' }, { id: 'taxi', name: 'Taxi' }, { id: 'train', name: 'Train' }, { id: 'other', name: 'Other' }]
 /** The car, as it last told how it is: how full the battery is and how many km that is good for. */
-export type Car = { percent: number; range: number; at: string }
+export type Car = { percent: number; range: number; at: string; /** The range is worked out, as the car did not say. */ guess?: boolean }
 /** Something with many steps, always for both of you. Its to-dos are to-dos like any other; what is added to it gets its category. */
 export type Project = { id: string; name: string; categoryId: string | null; /** The day it should be ready. */ until?: string | null; /** When it was finished and put away. */ finished?: string | null }
 /** noIdeas: beginnings of names, in small letters, that should not be suggested as a project. */
